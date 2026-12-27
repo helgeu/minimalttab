@@ -13,7 +13,7 @@ scan_pushed_refs() {
   local local_sha remote_sha
   while read -r _ local_sha _ remote_sha; do
     [ "$local_sha" = "$ZERO" ] && continue
-    if [ "$remote_sha" = "$ZERO" ]; then
+    if [ "$remote_sha" = "$ZERO" ] || ! git cat-file -e "${remote_sha}^{commit}" 2>/dev/null; then
       scan_range "$local_sha --not --remotes"
     else
       scan_range "${remote_sha}..${local_sha}"

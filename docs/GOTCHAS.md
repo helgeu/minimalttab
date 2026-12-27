@@ -10,6 +10,9 @@ one. Keep each entry short: the symptom, the cause, the fix.
   `core.hooksPath=.beads/hooks`. Fix: this repo uses its own `.githooks/`.
   Run `scripts/install-hooks.sh` after you clone. If a `bd` command changes
   `core.hooksPath` again, run the script again.
+- **`swift-format` comes with Xcode.** Call it as `xcrun swift-format`. Do not
+  install it separately.
+- **macOS has no `timeout` and no `python`.** Use `python3`.
 
 ## Git hooks and secrets
 
@@ -21,9 +24,6 @@ one. Keep each entry short: the symptom, the cause, the fix.
   and `.beads/issues.jsonl` is git-ignored. The export changed in every PR and
   caused conflicts. Dolt data lives in `refs/dolt/data` on the git remote.
 - **GitHub secret scanning and push protection are on.** Do not bypass them.
-- **`swift-format` comes with Xcode.** Call it as `xcrun swift-format`. Do not
-  install it separately.
-- **macOS has no `timeout` and no `python`.** Use `python3`.
 
 ## macOS
 

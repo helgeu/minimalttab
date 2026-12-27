@@ -9,7 +9,7 @@ scan_secrets() {
 }
 
 staged_files() {
-  git diff --cached --name-only --diff-filter=ACM -z -- "$@"
+  git diff --cached --name-only --diff-filter=ACMR -z -- "$@"
 }
 
 lint_shell() {
