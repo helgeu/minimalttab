@@ -48,7 +48,7 @@ one. Keep each entry short: the symptom, the cause, the fix.
   `MARKETING_VERSION` has the marker `x-release-please-version`. Keep it.
 - **Local Xcode prints CoreSimulator and DVT plug-in errors.** They are noise
   when the CoreSimulator framework is older than Xcode. Builds still work.
-- **CI uses `macos-15` with `Xcode_26.3`.** Pin the Xcode path with
+- **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with
   `xcode-select`. Check the runner-images readme before you change it.
 - **PRs that release-please opens with `GITHUB_TOKEN` do not start CI.** A
   required status check then blocks the merge. Use a PAT or a GitHub App token
