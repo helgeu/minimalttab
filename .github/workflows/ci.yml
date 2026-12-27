@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: check
+    runs-on: macos-15
+    timeout-minutes: 30
+    env:
+      XCODEGEN_VERSION: 2.44.1
+      GITLEAKS_VERSION: 8.30.1
+      CODE_SIGNING_ALLOWED: "NO"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_26.3.app
+      - name: Install tools
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          gh release download "$XCODEGEN_VERSION" -R yonaskolb/XcodeGen -p xcodegen.zip -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/bin/." "$RUNNER_TEMP/bin/"
+          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/share" "$RUNNER_TEMP/share"
+          gh release download "v$GITLEAKS_VERSION" -R gitleaks/gitleaks \
+            -p "gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" -D "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Show versions
+        run: |
+          xcodebuild -version
+          swift --version
+          xcodegen --version
+          gitleaks version
+          shellcheck --version
+      - name: Check
+        run: scripts/check.sh
+
+  pr-title:
+    name: pr-title
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    steps:
+      - uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5 # v6.1.5
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
