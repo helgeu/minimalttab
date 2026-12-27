@@ -34,6 +34,7 @@ jobs:
             -p "gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" -D "$RUNNER_TEMP"
           tar -xzf "$RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          HOMEBREW_NO_AUTO_UPDATE=1 brew install shellcheck
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Show versions
