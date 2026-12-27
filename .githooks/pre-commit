@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=.githooks/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+scan_secrets() {
+  require_tool gitleaks "Install it with the nix setup."
+  gitleaks git --staged --no-banner --redact
+}
+
+staged_files() {
+  git diff --cached --name-only --diff-filter=ACM -z -- "$@"
+}
+
+lint_shell() {
+  local files=()
+  while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '*.sh' '.githooks/*')
+  [ "${#files[@]}" -eq 0 ] && return 0
+  require_tool shellcheck "Install it with the nix setup."
+  shellcheck -x "${files[@]}"
+}
+
+lint_swift() {
+  local files=()
+  while IFS= read -r -d '' f; do files+=("$f"); done < <(staged_files '*.swift')
+  [ "${#files[@]}" -eq 0 ] && return 0
+  require_tool xcrun "Install Xcode."
+  xcrun swift-format lint --strict "${files[@]}"
+}
+
+scan_secrets
+lint_shell
+lint_swift
+run_bd_hook pre-commit "$@"

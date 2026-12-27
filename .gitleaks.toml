@@ -1,0 +1,8 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "app-store-connect-p8-key"
+description = "App Store Connect API private key (.p8 content)"
+regex = '''-----BEGIN PRIVATE KEY-----[\s\S]{40,}?-----END PRIVATE KEY-----'''
+keywords = ["begin private key"]

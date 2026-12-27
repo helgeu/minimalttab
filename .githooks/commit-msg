@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=.githooks/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+readonly MSG_FILE="$1"
+readonly TYPES='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+readonly PATTERN="^(${TYPES})(\([a-z0-9._/-]+\))?!?: .+"
+
+subject="$(grep -v '^#' "$MSG_FILE" | sed -n '1p')"
+
+is_generated() {
+  case "$subject" in
+    Merge\ * | Revert\ \"* | fixup!\ * | squash!\ * | amend!\ *) return 0 ;;
+  esac
+  return 1
+}
+
+check_subject() {
+  [[ "$subject" =~ $PATTERN ]] ||
+    die "subject must be 'type(scope)!: description'. Types: ${TYPES//|/ }. Got: $subject"
+  [ "${#subject}" -le 72 ] || die "subject has ${#subject} characters. The limit is 72."
+  [[ "$subject" != *. ]] || die "subject must not end with a period."
+}
+
+check_vale() {
+  has_tool vale-commit || return 0
+  grep -v '^#' "$MSG_FILE" | vale-commit - >&2 ||
+    die "vale-commit found problems in the message."
+}
+
+if ! is_generated; then
+  check_subject
+  check_vale
+fi

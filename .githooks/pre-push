@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=.githooks/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+readonly ZERO='0000000000000000000000000000000000000000'
+
+scan_range() {
+  gitleaks git --no-banner --redact --log-opts="$1"
+}
+
+scan_pushed_refs() {
+  local local_sha remote_sha
+  while read -r _ local_sha _ remote_sha; do
+    [ "$local_sha" = "$ZERO" ] && continue
+    if [ "$remote_sha" = "$ZERO" ]; then
+      scan_range "$local_sha --not --remotes"
+    else
+      scan_range "${remote_sha}..${local_sha}"
+    fi
+  done
+}
+
+require_tool gitleaks "Install it with the nix setup."
+scan_pushed_refs
+run_bd_hook pre-push "$@"

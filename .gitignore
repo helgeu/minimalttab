@@ -4,3 +4,44 @@
 .beads-credential-key
 .beads/proxieddb/
 *.gate.lock*
+
+# Secrets and credentials
+.env
+.env.*
+*.local
+secrets.json
+*.user
+*.pem
+*.key
+*.pfx
+*.p12
+*.keystore
+id_rsa*
+id_ed25519*
+.aws/
+.azure/
+gcloud/
+serviceAccountKey.json
+credentials.json
+kubeconfig
+.npmrc
+.pypirc
+.netrc
+
+# Apple signing and Xcode
+Local.xcconfig
+*.p8
+AuthKey_*.p8
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+build/
+DerivedData/
+*.xcodeproj/
+*.xcworkspace/
+xcuserdata/
+.DS_Store
+
+# Beads export (sync uses bd dolt push)
+.beads/issues.jsonl
