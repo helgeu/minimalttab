@@ -1,0 +1,75 @@
+# minimalttab — plan
+
+This file is the resume point. Read it first after a context reset.
+Beads (`bd`) is the source of truth for task status. This file holds the spec
+and the decisions.
+
+## Goal
+
+A small, reliable macOS menu bar app that replaces alt-tab-macos for daily use.
+Option+Tab shows the windows on the current Space, most recent first, and
+switches to the selected window.
+
+## Decisions
+
+| Area | Decision |
+|---|---|
+| Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. No cancel key. |
+| Item | App icon + window title. If the title is empty, use the app name. |
+| Windows | Current Space, minimized windows, windows of hidden apps. No fullscreen windows in v1. |
+| Order | MRU (most recently used first). Start-up order comes from `CGWindowList` z-order. |
+| Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
+| Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |
+| App shell | Menu bar app (`LSUIElement`), no Dock icon. Menu: Accessibility status, Launch at login, Quit. |
+| Language | Swift 6, strict concurrency, `@MainActor` for UI and AX. |
+| Style | Functional core, imperative shell. See `docs/ARCHITECTURE.md`. |
+| Project | `project.yml` + xcodegen. The `.xcodeproj` is generated and not committed. |
+| Signing (dev) | Apple Development certificate. Team ID lives in git-ignored `Local.xcconfig`. |
+| Distribution | Developer ID + notarization. GitHub Releases + Homebrew tap `helgeu/homebrew-tap`. No Mac App Store (the sandbox blocks the Accessibility API). |
+| Versions | release-please from Conventional Commits. |
+| CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
+| License | MIT. Clean-room: no code, structure, or assets from alt-tab-macos (GPL-3.0). Nobody reads its source. |
+| Bundle ID | `io.github.helgeu.minimalttab` |
+| Repo | `github.com/helgeu/minimalttab` (public) |
+
+## Known limits (document in README)
+
+- Option+Tab does not work while macOS secure input is on (password fields).
+- No Mac App Store build.
+
+## Steps (beads epic `mtt-zp3`)
+
+Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
+
+0. `mtt-zp3.12` Git hygiene: portable hooks, gitleaks, `.gitignore`, push protection
+1. `mtt-zp3.1` Scaffold: project, scripts, CI, release-please
+2. `mtt-zp3.2` Accessibility permission
+3. `mtt-zp3.3` Hotkey + pure state machine
+4. `mtt-zp3.4` Window cache
+5. `mtt-zp3.5` Start-up MRU order (private API)
+6. `mtt-zp3.6` MRU tracking
+7. `mtt-zp3.7` Switcher panel
+8. `mtt-zp3.8` Focus the selected window
+9. `mtt-zp3.9` Release pipeline (signed, notarized, Homebrew)
+10. `mtt-zp3.10` Launch at login
+11. `mtt-zp3.11` Daily-driver hardening
+
+Backlog: epic `mtt-ale` (Improvements). Do not start before v1 is closed.
+
+## Workflow
+
+- Orchestrator (Opus 5.5): plans, writes acceptance criteria, starts agents,
+  merges, closes issues. Does not write production code. Does not review code.
+- Implementer (Sonnet 5.5, `github-copilot/claude-sonnet-5.5`): one beads issue
+  per session. Follows `docs/ai/IMPLEMENT.md`.
+- Reviewer (Opus 5.5, `github-copilot/claude-opus-5.5`): always a new session,
+  never the implementer's session. Follows `docs/ai/REVIEW.md`.
+- Fix loop: findings go back to the implementer. A new reviewer session checks
+  the fix.
+- Merge: squash-merge the PR when CI is green and the reviewer approves.
+  The PR title is the Conventional Commits subject (release-please reads it).
+
+## Bootstrap note
+
+The first commits (beads init, these docs) went straight to `main` before the
+GitHub repo existed. From `mtt-zp3.12` onward, all work uses branches and PRs.

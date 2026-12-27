@@ -1,3 +1,42 @@
+# minimalttab — agent guide
+
+A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-room.
+
+## Read first
+
+| File | Use |
+|---|---|
+| `docs/PLAN.md` | Spec, decisions, step order. The resume point. |
+| `docs/ARCHITECTURE.md` | Modules, functional core / imperative shell, code style |
+| `docs/GOTCHAS.md` | Known traps. Add to it when you learn one. |
+| `docs/ai/IMPLEMENT.md` | Workflow for implementer agents |
+| `docs/ai/REVIEW.md` | Workflow and checklist for reviewer agents |
+
+## Hard rules
+
+- **Clean-room.** Never open, search, or copy alt-tab-macos (GPL-3.0) or other
+  GPL window switchers. Use Apple documentation only.
+- **Separate review.** The agent that writes code never reviews it. A new
+  reviewer session does.
+- **One issue, one branch, one PR.** Branch from up-to-date `main`. Squash-merge.
+- **Gate.** `scripts/check.sh` must pass before every commit and push. Never use
+  `--no-verify`.
+- **Hooks.** Run `scripts/install-hooks.sh` once after you clone.
+- **Functional style.** Pure logic in `Core/` with tests. Thin shell adapters.
+- **No secrets.** No team IDs, certificates, keys, or `.p8`/`.p12` files in git.
+  `Local.xcconfig` is git-ignored.
+- **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
+
+## Git profile for this repo
+
+Implementer agents may commit, push their own branch, and open a PR.
+Only the orchestrator merges PRs and closes beads issues.
+
+## Scripts
+
+All helper scripts live in `scripts/` (see `scripts/README.md` when it exists).
+Prefer a script over an ad-hoc command. If a task repeats, add a script.
+
 # Agent Instructions
 
 This project uses **bd** (beads) for issue tracking. Run `bd prime` for full workflow context.

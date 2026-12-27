@@ -1,0 +1,72 @@
+# Reviewer workflow
+
+You review one PR for one beads issue. You are a separate agent. You did not
+write this code. Be critical. Do not edit code and do not push.
+
+## Inputs
+
+- The beads issue: `bd show <id>` (the acceptance criteria).
+- The PR: `gh pr view <n>` and `gh pr diff <n>`.
+- Context: `AGENTS.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `docs/GOTCHAS.md`.
+
+Check out the branch and run `scripts/check.sh` yourself. Do not trust the
+implementer's report.
+
+## Checklist
+
+### Acceptance
+- Each acceptance criterion is met, with evidence. List each one as met / not
+  met / not checkable.
+- Nothing outside the issue scope was added.
+
+### Correctness
+- Logic errors, off-by-one, wrong state transitions, missing edge cases (no
+  windows, one window, app quits while the panel is open).
+- AX: every AX call handles errors; the messaging timeout is set; no AX call
+  blocks the main thread for long.
+- Event tap: the callback is fast; it handles `tapDisabledByTimeout` and
+  `tapDisabledByUserInput`; it never swallows keys outside the switcher flow.
+- Concurrency: UI and AX run on `@MainActor`; C callbacks hop to the main actor;
+  no data races; Swift 6 strict concurrency has no warnings.
+- Memory: retain cycles in closures and observers; `Unmanaged` use is correct.
+
+### Functional style
+- Pure logic is in `Core/`, without AppKit/AX/I/O.
+- Value types, `let`, no mutable singletons, effects as data.
+- Shell adapters are thin.
+
+### Tests
+- New core logic has unit tests, including edge cases.
+- Tests check behaviour, not implementation details.
+
+### Security and hygiene
+- No secrets, team IDs, or certificates in the diff. No forbidden files
+  (see `AGENTS.md`).
+- Clean-room: nothing looks copied from alt-tab-macos or other GPL code.
+- Private API use is only in `Shell/Private/`.
+
+### Docs and commits
+- `docs/ARCHITECTURE.md` and `docs/GOTCHAS.md` are updated when needed.
+- Commits follow Conventional Commits; subject = what, body = why.
+
+## Output
+
+Post one PR comment with `gh pr comment <n> --body-file <file>`, and add a
+short summary to the issue with `bd update <id> --notes "..."`. Use this format:
+
+```
+## Review: <id> — APPROVE | CHANGES REQUESTED
+
+### Acceptance
+- [x] criterion — evidence
+- [ ] criterion — what is missing
+
+### Findings
+1. [BLOCKER|MAJOR|MINOR|NIT] file:line — problem. Suggested fix.
+
+### Checks
+scripts/check.sh: pass/fail (summary)
+```
+
+APPROVE only when there are no BLOCKER or MAJOR findings and every acceptance
+criterion is met or explained.

@@ -1,0 +1,45 @@
+# Architecture
+
+This is the target design. Update it when a step changes the design.
+
+## Principle: functional core, imperative shell
+
+- **Core (pure):** value types and pure functions. No AppKit, no AX, no globals,
+  no I/O. Unit tests cover all of it.
+- **Shell (effects):** thin adapters that talk to macOS. They turn OS callbacks
+  into core events and run the effects that the core returns. Keep logic out of
+  them.
+
+Data flows one way:
+
+```
+OS callback ──► Event ──► reduce(State, Event) ──► (State, [Effect]) ──► effect runner ──► OS
+```
+
+## Modules (folders under `minimalttab/`)
+
+| Folder | Kind | Content |
+|---|---|---|
+| `Core/` | pure | `SwitcherState`, `SwitcherEvent`, `SwitcherEffect`, `reduce`; `WindowInfo`; MRU functions; window filter; seeding/merge functions |
+| `Shell/Hotkey/` | effect | `CGEventTap` adapter. Maps key events to `SwitcherEvent`. Decides only "swallow or pass". |
+| `Shell/Windows/` | effect | AX enumeration, `AXObserver` setup, AX timeout, window cache store |
+| `Shell/Private/` | effect | The only file that uses `_AXUIElementGetWindow` |
+| `Shell/Focus/` | effect | Unhide, un-minimize, raise, activate |
+| `Shell/UI/` | effect | Status item menu, switcher `NSPanel` |
+| `Shell/System/` | effect | Accessibility permission, `SMAppService` login item |
+| `App/` | wiring | App entry point. Builds the store and connects adapters. |
+
+Tests live in `minimalttabTests/` and target `Core/` first.
+
+## Code style rules
+
+- Prefer `struct` and `enum`. Use `class` only when AppKit or a C callback
+  needs a reference type.
+- Use `let`. Make state changes by returning new values.
+- Use `map`, `filter`, `reduce`, `compactMap` over loops that change state.
+- No singletons with mutable state. Pass dependencies in (initializers or
+  function parameters). Protocols mark the core/shell seams.
+- Effects are data (`enum SwitcherEffect`). The core never runs them.
+- All UI and AX work is `@MainActor`. C callbacks hop to the main actor at once.
+- Log with `os.Logger` (subsystem `io.github.helgeu.minimalttab`). No `print`.
+- No force unwraps outside tests.
