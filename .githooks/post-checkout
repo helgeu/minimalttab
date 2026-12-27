@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# shellcheck source=.githooks/lib.sh
+source "$(dirname "$0")/lib.sh"
+
+run_bd_hook "$(basename "$0")" "$@"
