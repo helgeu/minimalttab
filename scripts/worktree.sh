@@ -17,7 +17,9 @@ valid_name() {
 }
 
 checked_out() {
-  git -C "$MAIN" worktree list --porcelain | grep -Fxq "branch refs/heads/$1"
+  local list
+  list="$(git -C "$MAIN" worktree list --porcelain)"
+  grep -Fxq "branch refs/heads/$1" <<<"$list"
 }
 
 create() {

@@ -18,7 +18,7 @@ for f in "${files[@]}"; do
   [ "$(basename "$f")" = "check-guards.sh" ] && continue
   while IFS=: read -r n line; do
     code="${line%%#*}"
-    echo "$code" | grep -Eq "$pattern" || continue
+    [[ $code =~ $pattern ]] || continue
     if [ "$(basename "$f")" = "lib.sh" ] && [ "$(dirname "$f")" = "scripts" ]; then
       case "$code" in
         *"kill -0"* | *"kill \"\$pid\""*) continue ;;

@@ -113,3 +113,4 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **PRs that release-please opens with `GITHUB_TOKEN` do not start CI.** A
   required status check then blocks the merge. Use a PAT or a GitHub App token
   if this becomes a problem.
+- **CI shellcheck can be newer than local.** CI had 0.12.0 and local had 0.11.0; 0.12 flags `grep -q` in a pipe (SC2337). Use `<<<` or `[[ =~ ]]` instead of a pipe. Compare `shellcheck --version` first.
