@@ -34,6 +34,8 @@ jobs:
           shellcheck --version
       - name: Lint
         run: scripts/check.sh --lint
+        env:
+          TMPDIR: ${{ runner.temp }}
 
   check:
     name: check
