@@ -44,7 +44,7 @@ processes that you started, never `pkill` by name, use the run lock.
 ### Security and hygiene
 - No secrets, team IDs, or certificates in the diff. No forbidden files
   (see `AGENTS.md`).
-- Clean-room: nothing looks copied from alt-tab-macos or other GPL code.
+- Clean-room: all code is original work based on Apple documentation and this repo.
 - Private API use is only in `Shell/Private/`.
 
 ### Docs and commits
@@ -72,3 +72,6 @@ scripts/check.sh: pass/fail (summary)
 
 APPROVE only when there are no BLOCKER or MAJOR findings and every acceptance
 criterion is met or explained.
+
+Report anything that went wrong to the orchestrator so it can start an
+incident retro.

@@ -18,8 +18,8 @@ work. A separate reviewer agent does that.
 
 ## While you work
 
-- **Clean-room rule.** Do not open, search, or copy anything from alt-tab-macos
-  or other GPL window switchers. Use Apple documentation and this repo only.
+- **Clean-room rule.** Use Apple documentation and this repo as the only
+  sources. Write all code as original work.
 - **Scope.** Change only what the issue needs. Put new ideas in a new beads
   issue (`bd create ... --parent mtt-ale`). Do not build them.
 - **Functional style.** Pure logic goes in `Core/` and has tests. Write the
@@ -48,6 +48,9 @@ work. A separate reviewer agent does that.
 3. Report back: the PR URL, the check results, and any criterion you could not
    check (with the reason).
 4. Do not close the issue. The orchestrator closes it after review and merge.
+
+- Report anything that went wrong to the orchestrator so it can start an
+  incident retro.
 
 ## Fix loop
 

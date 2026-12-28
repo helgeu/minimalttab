@@ -16,13 +16,20 @@ struct WindowInfo: Equatable, Sendable, Identifiable {
 enum WindowRules {
   static let windowRole = "AXWindow"
   static let standardSubrole = "AXStandardWindow"
+  static let dialogSubrole = "AXDialog"
 
   /// A window is switchable when its role is AXWindow and its subrole is
   /// AXStandardWindow. Some apps give no subrole. We accept those too.
   /// Dialogs, floating windows, and system dialogs are not switchable.
+  /// Exception: macOS reports AXDialog for a minimized window and for a window
+  /// of a hidden app. We accept AXDialog in these two states.
   static func isSwitchable(_ window: WindowInfo) -> Bool {
     guard window.role == windowRole else { return false }
-    return window.subrole == nil || window.subrole == standardSubrole
+    switch window.subrole {
+    case nil, standardSubrole: return true
+    case dialogSubrole: return window.isMinimized || window.isAppHidden
+    default: return false
+    }
   }
 
   static func displayTitle(_ window: WindowInfo) -> String {

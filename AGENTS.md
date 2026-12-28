@@ -11,11 +11,12 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
 | `docs/GOTCHAS.md` | Known traps. Add to it when you learn one. |
 | `docs/ai/IMPLEMENT.md` | Workflow for implementer agents |
 | `docs/ai/REVIEW.md` | Workflow and checklist for reviewer agents |
+| `docs/ai/RETRO.md` | Workflow for retro agents |
 
 ## Hard rules
 
-- **Clean-room.** Never open, search, or copy alt-tab-macos (GPL-3.0) or other
-  GPL window switchers. Use Apple documentation only.
+- **Clean-room.** Use Apple documentation and this repo as the only sources.
+  Write all code as original work.
 - **Separate review.** The agent that writes code never reviews it. A new
   reviewer session does.
 - **One issue, one branch, one PR.** Branch from up-to-date `main`. Squash-merge.
@@ -34,6 +35,17 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
 - **E2E by default.** Agents verify behaviour with `scripts/e2e.sh`. Never write
   to `/tmp`; use `$TMPDIR` or the worktree `build/` folder.
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
+
+## Continuous improvement
+
+- Run an incident retro after every incident, a step check when an issue
+  closes, and an epic retro when an epic closes. See `docs/ai/RETRO.md`.
+- A fresh retro agent that did not do the work writes incident and epic retros.
+- Each action item becomes a beads issue with label `process`. The owner
+  chooses which to adopt; adopted items follow the normal implement and review
+  flow; the orchestrator closes the others with the reason.
+- A meta-retro checks the retro process: once after the first retro, in every
+  epic retro, and when an incident comes back. A fresh agent runs it.
 
 ## Git profile for this repo
 

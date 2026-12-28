@@ -49,6 +49,11 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **The window cache lists windows of all Spaces.** `kAXWindowsAttribute` returns
   windows from other Spaces for many apps. v1 of the cache (mtt-zp3.4) keeps all
   of them. Exact current-Space filtering needs window ids. It moves to mtt-zp3.5.
+- **Minimized windows and windows of hidden apps report subrole `AXDialog`.**
+  Seen on macOS 27.2.1 (AX still lists these windows). A filter for
+  `AXStandardWindow` alone drops them. The filter accepts `AXDialog` when the
+  window is minimized or the app is hidden. Limit: a real dialog of a hidden app
+  shows too.
 - **A hung app must not block the cache.** Each app has its own serial queue and
   AX messaging timeout (0.25 s). A failed read keeps the old windows of that app.
   The main thread never calls AX. It only applies results.
