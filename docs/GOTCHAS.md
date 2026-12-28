@@ -66,6 +66,12 @@ one. Keep each entry short: the symptom, the cause, the fix.
   Without it, `AXIsProcessTrusted()` is false and `keys`, `front`, `windows`,
   and `activate` fail.
 - **Posting CGEvents needs Accessibility.** `mtte2e keys` checks it first.
+- **Modifier keys are `flagsChanged` events.** `mtte2e keys` posts Option and
+  Shift as `flagsChanged` events with the new flag state. A key event posted
+  while Option is held carries `.maskAlternate`. After `opt-up`, the flags are
+  clear. An event tap must listen for `flagsChanged` to see the Option release,
+  and read `event.flags` (not the key code alone). Events use one
+  `.hidSystemState` source. Check for a stuck modifier with `mtte2e modifiers`.
 - **`#if DEBUG` needs an explicit flag.** `project.yml` sets
   `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug. Without it,
   `--dump-windows` is not compiled in and the app starts its UI.

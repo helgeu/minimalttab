@@ -18,10 +18,6 @@ cleanup() {
   pkill -x mttFixture >/dev/null 2>&1 || true
 }
 
-json_get() {
-  python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"
-}
-
 assert_eq() {
   [ "$1" = "$2" ] || die "$3: expected '$2', got '$1'"
 }
@@ -38,26 +34,25 @@ scenario_smoke() {
   "$ROOT/scripts/fixture.sh" start "Alpha,Beta,Gamma"
   sleep 1
   "$E2E_TOOL" activate "$FIXTURE_BUNDLE_ID" Beta >/dev/null
-  local front
-  front="$("$E2E_TOOL" front)"
-  echo "$front"
-  assert_eq "$(echo "$front" | json_get bundleID)" "$FIXTURE_BUNDLE_ID" "front app"
-  assert_eq "$(echo "$front" | json_get title)" "Beta" "front window title"
+  "$E2E_TOOL" front
+  assert_eq "$("$E2E_TOOL" front --field bundleID)" "$FIXTURE_BUNDLE_ID" "front app"
+  assert_eq "$("$E2E_TOOL" front --field title)" "Beta" "front window title"
+
+  "$E2E_TOOL" keys opt-down tab opt-up >/dev/null || die "keys command failed"
+  "$E2E_TOOL" front >/dev/null || die "front failed after keys"
+  "$E2E_TOOL" modifiers
+  assert_eq "$("$E2E_TOOL" modifiers --field option)" "false" "option key stuck"
+  assert_eq "$("$E2E_TOOL" modifiers --field shift)" "false" "shift key stuck"
 
   "$ROOT/scripts/fixture.sh" minimize Gamma
   sleep 1
-  local wins
-  wins="$("$E2E_TOOL" windows "$FIXTURE_BUNDLE_ID")"
-  echo "$wins"
-  echo "$wins" | python3 -c '
-import json,sys
-w={x["title"]:x["isMinimized"] for x in json.load(sys.stdin)["windows"]}
-sys.exit(0 if w.get("Gamma") is True and w.get("Beta") is False else 1)' \
-    || die "Gamma should be minimized and Beta not"
+  "$E2E_TOOL" windows "$FIXTURE_BUNDLE_ID"
+  assert_eq "$("$E2E_TOOL" windows "$FIXTURE_BUNDLE_ID" --field minimizedTitles)" "Gamma" \
+    "minimized windows"
 
   local dump
   dump="$("$APP/Contents/MacOS/minimalttab" --dump-windows)"
-  assert_eq "$(echo "$dump" | json_get schemaVersion)" "1" "dump schemaVersion"
+  assert_eq "$(echo "$dump" | plutil -extract schemaVersion raw -o - -)" "1" "dump schemaVersion"
   echo "e2e smoke: PASS"
 }
 

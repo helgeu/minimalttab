@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Control the mttFixture test app. Usage:
+# Control the mttFixture test app. Window titles must be unique. Usage:
 #   fixture.sh start [Alpha,Beta,Gamma] | minimize <title> | unminimize <title>
 #   fixture.sh hide | unhide | close <title> | quit
 set -euo pipefail
@@ -17,6 +17,10 @@ is_running() {
 
 start() {
   local titles="${1:-Alpha,Beta,Gamma}"
+  if [ -n "$(echo "$titles" | tr ',' '\n' | sort | uniq -d)" ]; then
+    echo "window titles must be unique: $titles" >&2
+    exit 2
+  fi
   [ -d "$FIXTURE_APP" ] || "$ROOT/scripts/build-harness.sh"
   if is_running; then
     echo "fixture already running" >&2

@@ -46,7 +46,7 @@ targets:
   minimalttabTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [minimalttabTests]
+    sources: [minimalttabTests, mtte2e/KeySpec.swift]
     dependencies:
       - target: minimalttab
     settings:
