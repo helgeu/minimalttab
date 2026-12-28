@@ -99,7 +99,9 @@ enum Hotkey {
     case .keyDown where shouldSwallow(keyCode: input.keyCode, modifiers: input.modifiers):
       let tab = SwitcherEvent.tab(shift: input.modifiers.contains(.shift))
       return Decision(swallow: true, events: guardEvents + [tab], swallowedTabDown: true)
-    default:
+    case .keyDown:
+      return Decision(swallow: false, events: guardEvents, swallowedTabDown: false)
+    case .flagsChanged:
       return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
     }
   }

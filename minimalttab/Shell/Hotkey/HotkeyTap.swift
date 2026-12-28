@@ -55,6 +55,8 @@ final class HotkeyTap {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       Self.log.error("event tap disabled by system (\(type.rawValue)); re-enabling")
+      // A Tab held across the disable can deliver a lone key-up to the front app.
+      // This is acceptable: a lone key-up is harmless, and a stuck flag is worse.
       swallowedTabDown = false
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
       // Key events may be lost while the tap was off. Check the real modifier state.

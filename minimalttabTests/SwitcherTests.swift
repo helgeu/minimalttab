@@ -192,4 +192,13 @@ final class SwitcherTests: XCTestCase {
     XCTAssertEqual(
       decide(.active(step: 3), .flagsChanged, [.option, .command]).events, [.reset])
   }
+
+  func testUnswallowedRepeatClearsFlagSoKeyUpPasses() {
+    let repeatDown = decide(.active(step: 2), .keyDown, [.option, .command], swallowed: true)
+    XCTAssertFalse(repeatDown.swallow)
+    XCTAssertEqual(repeatDown.events, [.reset])
+    XCTAssertFalse(repeatDown.swallowedTabDown)
+    let up = decide(.idle, .keyUp, [.option, .command], swallowed: repeatDown.swallowedTabDown)
+    XCTAssertFalse(up.swallow)
+  }
 }
