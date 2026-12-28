@@ -1,0 +1,2 @@
+// Optional local overrides (DEVELOPMENT_TEAM). The file is git-ignored.
+#include? "../Local.xcconfig"

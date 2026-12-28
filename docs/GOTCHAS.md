@@ -33,3 +33,23 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **Sandboxed apps cannot use the Accessibility API.** That is why there is no
   Mac App Store build.
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
+
+## Build and CI
+
+- **`@testable import` needs `ENABLE_TESTABILITY=YES`.** xcodegen without the
+  `configs:` mapping gave `NO` in Debug. `project.yml` sets it for Debug. The
+  test target also needs `PRODUCT_NAME`, `TEST_HOST`, and `BUNDLE_LOADER`.
+- **Use an explicit `-destination` (`platform=macOS,arch=<arch>`).** Without it,
+  `build` and `test` pick different architectures and the test build fails with
+  "incompatible module".
+- **`Local.xcconfig` is optional.** `Config/Base.xcconfig` uses `#include?`, so
+  a build without the file (CI) works.
+- **The release-please version lives in `project.yml`.** The line
+  `MARKETING_VERSION` has the marker `x-release-please-version`. Keep it.
+- **Local Xcode prints CoreSimulator and DVT plug-in errors.** They are noise
+  when the CoreSimulator framework is older than Xcode. Builds still work.
+- **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with
+  `xcode-select`. Check the runner-images readme before you change it.
+- **PRs that release-please opens with `GITHUB_TOKEN` do not start CI.** A
+  required status check then blocks the merge. Use a PAT or a GitHub App token
+  if this becomes a problem.

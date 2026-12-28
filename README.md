@@ -1,10 +1,40 @@
 # minimalttab
 
 A minimal macOS window switcher. Press Option+Tab to switch windows.
+It runs as a menu bar app. It has no Dock icon.
 
-Work in progress. See `docs/PLAN.md`.
+**Status: pre-alpha.** Only the menu bar item with a Quit entry exists today.
+See `docs/PLAN.md` for the plan.
 
-## Develop
+## Build from source
 
-After you clone, run `scripts/install-hooks.sh`. It enables the Git hooks
-(secret scan, lint, commit message check). You need `gitleaks` and `shellcheck`.
+You need macOS 14 or later, Xcode, `xcodegen`, `gitleaks`, and `shellcheck`.
+
+```bash
+scripts/install-hooks.sh
+cp Local.xcconfig.example Local.xcconfig   # then set your DEVELOPMENT_TEAM
+scripts/run.sh
+```
+
+Sign with an Apple Development certificate. The Accessibility permission is
+tied to the code signature. An unsigned build loses it after each rebuild.
+
+## Scripts
+
+See `scripts/README.md`. The gate is `scripts/check.sh`. It runs the same
+steps as CI.
+
+## Known limits
+
+- Option+Tab does not work while macOS secure input is on (for example in
+  password fields).
+- There is no Mac App Store build. The App Sandbox blocks the Accessibility
+  API that the app needs.
+
+## License
+
+MIT. See `LICENSE`.
+
+This project is clean-room. It uses no code, structure, or assets from
+alt-tab-macos (GPL-3.0) or other GPL window switchers. Only Apple documentation
+guides the work.

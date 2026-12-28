@@ -1,0 +1,63 @@
+name: minimalttab
+options:
+  bundleIdPrefix: io.github.helgeu
+  deploymentTarget:
+    macOS: "14.0"
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    SWIFT_TREAT_WARNINGS_AS_ERRORS: YES
+    GCC_TREAT_WARNINGS_AS_ERRORS: YES
+    MARKETING_VERSION: "0.0.0" # x-release-please-version
+    CURRENT_PROJECT_VERSION: "1"
+    CODE_SIGN_STYLE: Automatic
+    CODE_SIGN_IDENTITY: "Apple Development"
+    ENABLE_HARDENED_RUNTIME: YES
+    ALWAYS_SEARCH_USER_PATHS: NO
+  configs:
+    Debug:
+      ONLY_ACTIVE_ARCH: YES
+      ENABLE_TESTABILITY: YES
+targets:
+  minimalttab:
+    type: application
+    platform: macOS
+    sources: [minimalttab]
+    info:
+      path: minimalttab/Info.plist
+      properties:
+        CFBundleName: minimalttab
+        CFBundleDisplayName: minimalttab
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSUIElement: true
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab
+        PRODUCT_NAME: minimalttab
+        GENERATE_INFOPLIST_FILE: NO
+  minimalttabTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources: [minimalttabTests]
+    dependencies:
+      - target: minimalttab
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab.tests
+        PRODUCT_NAME: minimalttabTests
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/minimalttab.app/Contents/MacOS/minimalttab
+        BUNDLE_LOADER: $(TEST_HOST)
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  minimalttab:
+    build:
+      targets:
+        minimalttab: all
+    test:
+      targets: [minimalttabTests]

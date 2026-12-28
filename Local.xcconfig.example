@@ -1,0 +1,2 @@
+// Copy to Local.xcconfig (git-ignored). Replace the placeholder with your team ID.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
