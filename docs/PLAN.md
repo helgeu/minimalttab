@@ -67,21 +67,23 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 11. `mtt-zp3.11` Daily-driver hardening
 12. `mtt-zp3.14` CI: verify tool checksums, pin shellcheck, generate project once
 
-Backlog: epic `mtt-ale` (Improvements). Do not start before v1 is closed.
+Backlog: epic `mtt-ale` (Improvements). Start the backlog after v1 is closed.
 
 ## Workflow
 
 Start parallel agents only after `mtt-zp3.15` (the process rules) is merged.
 
-- Orchestrator (Opus 5.5): plans, writes acceptance criteria, starts agents,
-  merges, closes issues. Does not write production code. Does not review code.
+- Orchestrator: coordinates only. See `AGENTS.md` "Orchestrator role".
+- Planner (Opus 5.5): plans and writes acceptance criteria.
 - Implementer (Sonnet 5.5, `github-copilot/claude-sonnet-5.5`): one beads issue
   per session. Follows `docs/ai/IMPLEMENT.md`.
-- Reviewer (Opus 5.5, `github-copilot/claude-opus-5.5`): always a new session,
-  never the implementer's session. Follows `docs/ai/REVIEW.md`.
+- Reviewer (Opus 5.5, `github-copilot/claude-opus-5.5`): always a new session.
+  Follows `docs/ai/REVIEW.md`.
+- Merger (Sonnet 5.5): merges on the orchestrator's instruction, under the
+  `AGENTS.md` "Merge gate".
 - Fix loop: findings go back to the implementer. A new reviewer session checks
   the fix.
-- Merge: squash-merge the PR when CI is green and the reviewer approves.
+- Merge: squash-merge under the `AGENTS.md` "Merge gate".
   The PR title is the Conventional Commits subject (release-please reads it).
 - Retrospectives: after each incident, at each closed issue, and at each
   closed epic. A fresh agent follows `docs/ai/RETRO.md`. The owner approves

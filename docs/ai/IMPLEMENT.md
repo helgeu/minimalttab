@@ -1,7 +1,7 @@
 # Implementer workflow
 
-You implement exactly one beads issue per session. You do not review your own
-work. A separate reviewer agent does that.
+You implement exactly one beads issue per session. A separate reviewer agent
+reviews your work.
 
 ## Before you start
 
@@ -25,9 +25,7 @@ work. A separate reviewer agent does that.
 - **Functional style.** Pure logic goes in `Core/` and has tests. Write the
   test first when you can. Keep shell adapters thin.
 - **Gotchas.** When you learn a non-obvious fact, add it to `docs/GOTCHAS.md`.
-- **Paths and processes.** Work in your worktree (`.worktrees/<name>`) and
-  `$TMPDIR`. Put scratch builds in the worktree `build/` folder. Act only on
-  PIDs that you started.
+- **Paths and processes.** Follow `AGENTS.md` "Own processes only" and "Paths".
 - **Toolchain.** A CI or toolchain change cites the local version
   (`xcodebuild -version`) and the runner-images readme in the PR body.
 - **Architecture.** If you change the design, update `docs/ARCHITECTURE.md`.
@@ -56,7 +54,6 @@ work. A separate reviewer agent does that.
 5. Leave the issue open. The orchestrator closes it after review and merge.
 6. Report anything that went wrong to the orchestrator so it can start an
    incident retro.
-7. Before a claim about your own past actions, quote the source first.
 
 ## Fix loop
 

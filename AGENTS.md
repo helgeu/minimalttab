@@ -50,8 +50,10 @@ scratch files"), not what to avoid.
   meaning. Say each point once.
 - **Claims about past actions.** Quote the source (your earlier message or
   command) first. If the claim was wrong, start with "I was wrong".
-- **Merge gate.** The orchestrator merges only PRs with every acceptance item
-  checked `[x]` and a green CI.
+- **Merge gate.** A Sonnet merge agent merges a PR on the orchestrator's
+  instruction, or GitHub auto-merge merges it. Merge only PRs with every
+  acceptance item checked `[x]`, a green CI, and a reviewer approval. This is
+  the one home of the merge rule.
 
 ## Orchestrator role
 
@@ -60,7 +62,8 @@ and keeps beads current. Agents do all investigation, code, docs, scripts,
 merges, and CI watching.
 
 - Sonnet: implementation and merges.
-- Opus: planning, reviews, and retros.
+- Opus: planning, reviews, and retros. An Opus planning agent plans; the
+  orchestrator does not.
 - Beads items for the owner have titles that start with "Your decision:" or
   "Your action:".
 
@@ -79,7 +82,7 @@ merges, and CI watching.
 ## Git profile for this repo
 
 Implementer agents may commit, push their own branch, and open a PR.
-Only the orchestrator merges PRs and closes beads issues.
+Merges follow the "Merge gate" rule above. The orchestrator closes beads issues.
 
 ## Scripts
 

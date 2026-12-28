@@ -53,8 +53,7 @@ that take the run lock.
 ### Docs and commits
 - `docs/ARCHITECTURE.md` and `docs/GOTCHAS.md` are updated when needed.
 - Commits follow Conventional Commits; subject = what, body = why.
-- A CI or toolchain change cites the local Xcode version
-  (`xcodebuild -version`) and the runner-images readme in the PR body.
+- Check the `docs/ai/IMPLEMENT.md` toolchain citation.
 
 ## Output
 
@@ -77,9 +76,8 @@ scripts/check.sh: pass/fail (summary)
 
 APPROVE only when there are no BLOCKER or MAJOR findings and every acceptance
 item is `[x]`. Answer CHANGES REQUESTED, or "BLOCKED: needs e2e", when any item
-is partial, pending, or not checkable. The orchestrator merges only fully
-checked PRs.
+is partial, pending, or not checkable. Merging follows the `AGENTS.md`
+"Merge gate".
 
-Before a claim about your own past actions, quote the source first.
 Report anything that went wrong to the orchestrator so it can start an
 incident retro.

@@ -19,8 +19,7 @@ Then wait for "yes".
 
 - **UI names.** Run `sw_vers`. Search the web for the exact UI name and path on
   that macOS version. Add the source link. Use the checked name in the text.
-- **Plain language.** Give each technical term a one-line plain meaning the
-  first time. Say each point once; link back to it later.
+- **Plain language.** Follow `AGENTS.md` "Plain language".
 - **Past actions.** Before a claim about your own past actions, quote the source
   (your earlier message or command) first. If the claim was wrong, start with
   "I was wrong".
