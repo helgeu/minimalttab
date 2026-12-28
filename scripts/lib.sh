@@ -34,7 +34,9 @@ export FIXTURE_BUNDLE_ID="io.github.helgeu.mttFixture"
 export E2E_TOOL="$PRODUCTS/mtte2e"
 
 # ---- Run lock and instance record -------------------------------------------
-# One lock for everything that starts or stops MinimAltTab or runs e2e. It lives
+# One lock for everything that starts or stops MinimAltTab, drives the fixture
+# or runs e2e. It is also the GUI lock: the screen, keyboard and event tap are
+# shared, so only one GUI agent runs at a time. It lives
 # outside the worktrees, so all worktrees share it. Nobody stops a process that
 # it did not start: the instance PID is recorded per worktree and checked.
 
@@ -108,19 +110,26 @@ recorded_instance() {
   fi
 }
 
+# The only place that stops a process (scripts/check-guards.sh enforces this).
+# Usage: terminate_pid <pid>. Sends SIGTERM to that PID only. Never forces.
+terminate_pid() {
+  local pid="${1:?pid required}"
+  kill "$pid" 2>/dev/null || true
+  for _ in $(seq 1 30); do
+    pid_alive "$pid" || return 0
+    sleep 0.1
+  done
+  echo "pid $pid did not stop after SIGTERM; not forcing" >&2
+  return 1
+}
+
 # Stop only the instance that this worktree started and recorded.
 stop_own_instance() {
   local pid
   pid="$(recorded_instance)"
   rm -f "$INSTANCE_FILE"
   [ -n "$pid" ] || return 0
-  kill "$pid" 2>/dev/null || true
-  for _ in $(seq 1 30); do
-    pid_alive "$pid" || return 0
-    sleep 0.1
-  done
-  echo "instance $pid did not stop after SIGTERM; not forcing" >&2
-  return 1
+  terminate_pid "$pid"
 }
 
 # Refuse to start when an instance that we did not start is running.
@@ -130,7 +139,7 @@ require_no_foreign_instance() {
   for pid in $(running_instances); do
     if [ "$pid" != "$own" ]; then
       echo "MinimAltTab pid $pid runs and was not started by this worktree." >&2
-      echo "Not touching it. Ask its owner to quit it, or a human runs: scripts/stop.sh --force" >&2
+      echo "Not touching it. Ask its owner to quit it." >&2
       return 1
     fi
   done

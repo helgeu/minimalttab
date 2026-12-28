@@ -21,6 +21,18 @@ scan_pushed_refs() {
   done
 }
 
+check_commit_messages() {
+  if ! has_tool vale-commit; then
+    echo "pre-push: vale-commit is not installed; skipping the commit message check" >&2
+    return 0
+  fi
+  git rev-parse --verify --quiet origin/main >/dev/null || return 0
+  vale-commit origin/main..HEAD || die "vale-commit reported alerts. Fix the commit messages, then push again."
+}
+
 require_tool gitleaks "Install it with the nix setup."
-scan_pushed_refs
+# Read the ref lines before vale-commit can use stdin.
+refs="$(cat)"
+check_commit_messages </dev/null
+scan_pushed_refs <<<"$refs"
 run_bd_hook pre-push "$@"

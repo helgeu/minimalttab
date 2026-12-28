@@ -23,6 +23,8 @@ step "build harness"
 scripts/build-harness.sh
 step "test"
 scripts/test.sh
+step "guards"
+scripts/check-guards.sh
 step "gitleaks"
 gitleaks detect --no-banner --redact
 step "shellcheck"

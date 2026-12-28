@@ -12,10 +12,14 @@
 | `format.sh` | Format Swift files in place. `--check` only lints (strict). |
 | `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. |
 | `build-harness.sh` | Build the test fixture app `mttFixture` and the helper `mtte2e` (Debug). `check.sh` runs it. |
-| `stop.sh` | Stop the MinimAltTab that this worktree started (by recorded PID). `--force` is for humans only. |
-| `fixture.sh` | Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
+| `stop.sh` | Stop the MinimAltTab that this worktree started (by recorded PID). There is no stop-by-name. |
+| `check-guards.sh` | Fail when a script stops a process outside `terminate_pid` in `lib.sh`, or uses `pkill`/`killall`. `check.sh` runs it. |
+| `worktree.sh` | `create <name> [branch]` makes `.worktrees/<name>` from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
+| `fixture.sh` | Takes the run lock (the GUI lock). Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
 | `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`). Needs a GUI session and Device Control and Data Access for the terminal. Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
 | `reset-permissions.sh` | Reset the Device Control and Data Access permission for the app. |
+
+The `pre-push` hook runs `vale-commit origin/main..HEAD` and blocks on alerts. It skips with a message when `vale-commit` is not installed.
 
 Set `CODE_SIGNING_ALLOWED=NO` to build without signing (CI does this).
 
