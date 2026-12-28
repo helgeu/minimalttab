@@ -49,6 +49,7 @@ Tests live in `minimalttabTests/` and target `Core/` first.
 - **Unit:** XCTest on `Core/`. Runs in `scripts/check.sh` and CI.
 - **E2E:** `scripts/e2e.sh` uses the fixture app `mttFixture`, the helper
   `mtte2e` (keys, AX reads), and `minimalttab --dump-windows` (Debug only).
-  It needs a GUI session and Accessibility. It is not in CI. `check.sh` only
+  It needs a GUI session and Device Control and Data Access. It is not in
+  `check.sh`. An optional, non-required CI job can run it (`docs/TESTING.md`). `check.sh` only
   builds the harness targets.
 - **Manual:** daily use of the app (dogfooding).

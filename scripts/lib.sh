@@ -38,7 +38,7 @@ export E2E_TOOL="$PRODUCTS/mtte2e"
 # outside the worktrees, so all worktrees share it. Nobody stops a process that
 # it did not start: the instance PID is recorded per worktree and checked.
 
-RUN_LOCK_DIR="${TMPDIR:-/tmp}/minimalttab-run.lock"
+RUN_LOCK_DIR="${TMPDIR:?TMPDIR must be set}/minimalttab-run.lock"
 export INSTANCE_FILE="$ROOT/build/instance.pid"
 export APP_BINARY="$APP/Contents/MacOS/MinimAltTab"
 export FIXTURE_PID_FILE="$ROOT/build/fixture.pid"

@@ -72,6 +72,12 @@ one. Keep each entry short: the symptom, the cause, the fix.
   clear. An event tap must listen for `flagsChanged` to see the Option release,
   and read `event.flags` (not the key code alone). Events use one
   `.hidSystemState` source. Check for a stuck modifier with `mtte2e modifiers`.
+- **Option+E depends on the keyboard layout.** On a dead-key layout it gives
+  `é` after the next `e`. On Norwegian it gives `é` at once. The `hotkey`
+  scenario only checks that the text starts with `é`.
+- **`log` is a zsh builtin.** Use `/usr/bin/log`.
+- **Never use name-based kill.** It killed the owner's test instance. Scripts
+  record PIDs and check the binary path before a stop.
 - **`#if DEBUG` needs an explicit flag.** `project.yml` sets
   `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug. Without it,
   `--dump-windows` is not compiled in and the app starts its UI.
