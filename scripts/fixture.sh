@@ -3,7 +3,8 @@
 #   fixture.sh start [Alpha,Beta,Gamma] | minimize <title> | unminimize <title>
 #   fixture.sh hide | unhide | close <title> | text | clear-text | pid | quit
 # The fixture writes its PID to build/fixture.pid. Every command targets that PID.
-# `quit` stops only that PID, never by name.
+# `quit` stops only that PID, never by name. Every command except `pid` takes
+# the run lock (the GUI lock), unless the caller holds it already.
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -69,6 +70,10 @@ text() {
 }
 
 cmd="${1:-}"
+if [ "$cmd" != "pid" ]; then
+  trap release_run_lock EXIT
+  acquire_run_lock
+fi
 case "$cmd" in
   start) start "${2:-}" ;;
   minimize | unminimize | close)
@@ -82,7 +87,7 @@ case "$cmd" in
     [ -n "$pid" ] || exit 0
     send quit
     for _ in $(seq 1 30); do pid_alive "$pid" || break; sleep 0.1; done
-    pid_alive "$pid" && kill "$pid" 2>/dev/null || true
+    pid_alive "$pid" && terminate_pid "$pid" || true
     rm -f "$FIXTURE_PID_FILE" ;;
   *) echo "usage: fixture.sh start [titles] | minimize|unminimize|close <title> | hide | unhide | text | clear-text | pid | quit" >&2; exit 2 ;;
 esac

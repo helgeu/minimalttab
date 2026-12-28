@@ -101,11 +101,14 @@ Scenarios filter by `processID`, so lines of other instances never count.
    error and posts nothing. The e2e scripts pass the PID of the fixture that they
    started. Held modifiers are always released, also on error, SIGINT, SIGTERM.
 2. **Own processes only.** A script acts only on a process that it started, by
-   PID. No `pkill` or `killall` by name. The instance PID is in
-   `build/instance.pid`; the fixture PID is in `build/fixture.pid`. Before a stop,
+   PID. No `pkill` or `killall` by name. Only `terminate_pid` in `scripts/lib.sh` stops a process;
+   `scripts/check-guards.sh` (in `check.sh`) fails on any other stop. The
+   instance PID is in `build/instance.pid`; the fixture PID is in `build/fixture.pid`. Before a stop,
    the script checks that the PID runs the expected binary.
-3. **Run lock.** `scripts/run.sh`, `scripts/stop.sh`, and `scripts/e2e.sh` take
-   one lock: the directory `${TMPDIR}minimalttab-run.lock` (file `owner` holds
+3. **Run lock (also the GUI lock).** `scripts/run.sh`, `scripts/stop.sh`,
+   `scripts/fixture.sh` (except `pid`), and `scripts/e2e.sh` take one lock. The
+   screen, keyboard and event tap are shared, so one GUI agent runs at a time.
+   The lock is: the directory `${TMPDIR}minimalttab-run.lock` (file `owner` holds
    `<pid> <script>`). It is outside the worktrees, so all worktrees share it.
    A second caller waits (default 60 s, `MTT_LOCK_WAIT`) and then fails with
    a message. A lock whose owner PID is dead is stale; the next caller removes it.
@@ -114,8 +117,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
    while the owner lives.
 4. **Foreign instance.** If a MinimAltTab runs that this worktree did not start
    (for example the owner's test instance), `run.sh` and the `hotkey` scenario
-   refuse to start (exit 4). Do not stop it. Only a human uses
-   `scripts/stop.sh --force`.
+   refuse to start (exit 4). Do not stop it. A human quits it from the menu bar.
 5. **No titles in reports.** Never paste real window titles into PRs, notes, or
    reports. The fixture titles (Alpha, Beta, Gamma) are fine.
 6. The owner may be at the Mac. Keep scenarios short.
