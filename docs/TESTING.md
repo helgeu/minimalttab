@@ -45,3 +45,21 @@ Setup: run `scripts/reset-permissions.sh`.
 | During a first-start test | Yes, on purpose | `scripts/reset-permissions.sh` clears the permission so you can test the first-start request. |
 | First install of a released version | Yes, once | Releases use the Developer ID certificate. macOS treats it as a different signer. |
 | macOS 27.3 update | Maybe | Apple splits the Device Control and Data Access pane into two. Check the menu status after the update. |
+
+## Checklist: mtt-zp3.4 (window cache)
+
+Setup: start a Debug build with `scripts/run.sh`. Open some windows on the
+current Space. Keep one minimized and one app hidden for the steps below.
+
+1. Click the menu bar icon. Open the submenu `Debug: Windows (N)`.
+2. Compare the list with your real windows on the current Space. Each line is
+   `App — title`. Tell us about missing or extra windows. Windows on other
+   Spaces can show too. This is a known limit (mtt-zp3.5 fixes it).
+3. Minimize a window. Open the menu again. The line shows `[min]`.
+4. Restore it. `[min]` is gone.
+5. Hide an app with Cmd+H. Its lines show `[hidden]`. Show it again. The tag goes.
+6. Close a window. Its line is gone. No ghost lines stay.
+7. Open a new window. It appears in the list.
+8. Change a title (for example, open a new Safari tab). The line updates.
+9. Quit an app. All its lines go. Start an app. Its windows appear.
+10. With about 20 windows open, the menu still opens fast.
