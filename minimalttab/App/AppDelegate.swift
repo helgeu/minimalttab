@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   func applicationDidFinishLaunching(_ notification: Notification) {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
-      systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "minimalttab")
+      systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
     statusItem = item
     let monitor = PermissionMonitor { [weak self] state in self?.rebuildMenu(state) }
     self.monitor = monitor

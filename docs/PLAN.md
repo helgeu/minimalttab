@@ -1,4 +1,4 @@
-# minimalttab — plan
+# MinimAltTab — plan
 
 This file is the resume point. Read it first after a context reset.
 Beads (`bd`) is the source of truth for task status. This file holds the spec
@@ -30,6 +30,7 @@ switches to the selected window.
 | Versions | release-please from Conventional Commits. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
 | License | MIT. Clean-room: no code, structure, or assets from alt-tab-macos (GPL-3.0). Nobody reads its source. |
+| Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
 | Bundle ID | `io.github.helgeu.minimalttab` |
 | Repo | `github.com/helgeu/minimalttab` (public) |
 

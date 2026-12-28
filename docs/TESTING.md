@@ -29,9 +29,19 @@ Setup: run `scripts/reset-permissions.sh`.
    `Open Device Control and Data Access Settings…`.
 4. Click `Open Device Control and Data Access Settings…`. System Settings opens
    at Privacy & Security. Tell us if it opens the wrong page.
-5. Allow minimalttab in Device Control and Data Access.
+5. Allow MinimAltTab in Device Control and Data Access.
 6. Wait a few seconds. Open the menu again. It shows
    `Device Control and Data Access: Allowed`. The open-settings item is gone.
    You did not restart the app.
 7. Run `scripts/run.sh` again (rebuild). The menu still shows `Allowed`.
    No new prompt appears.
+
+## When must I allow MinimAltTab again?
+
+| When | Allow again? | Why |
+|---|---|---|
+| Normal rebuilds | No | macOS ties the permission to the bundle ID and the signing certificate. Both stay the same. |
+| After a rename of the app bundle | Usually no | Same bundle ID and certificate. The Settings list can show the old name for a while. If the menu says "Not allowed", allow it again. |
+| During a first-start test | Yes, on purpose | `scripts/reset-permissions.sh` clears the permission so you can test the first-start request. |
+| First install of a released version | Yes, once | Releases use the Developer ID certificate. macOS treats it as a different signer. |
+| macOS 27.3 update | Maybe | Apple splits the Device Control and Data Access pane into two. Check the menu status after the update. |

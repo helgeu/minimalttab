@@ -5,7 +5,7 @@ func makeStatusMenu(
   version: String, permission: PermissionState, target: AnyObject, openSettings: Selector
 ) -> NSMenu {
   let menu = NSMenu()
-  let title = NSMenuItem(title: "minimalttab \(version)", action: nil, keyEquivalent: "")
+  let title = NSMenuItem(title: "MinimAltTab \(version)", action: nil, keyEquivalent: "")
   title.isEnabled = false
   menu.addItem(title)
   menu.addItem(.separator())
@@ -22,7 +22,7 @@ func makeStatusMenu(
   menu.addItem(.separator())
   menu.addItem(
     NSMenuItem(
-      title: "Quit minimalttab",
+      title: "Quit MinimAltTab",
       action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q"))
   return menu

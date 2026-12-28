@@ -3,7 +3,7 @@
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
-export APP="$ROOT/build/Build/Products/Debug/minimalttab.app"
+export APP="$ROOT/build/Build/Products/Debug/MinimAltTab.app"
 
 step() { echo "==> $*"; }
 

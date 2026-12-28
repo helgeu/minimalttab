@@ -1,4 +1,4 @@
-# minimalttab
+# MinimAltTab
 
 A minimal macOS window switcher. Press Option+Tab to switch windows.
 It runs as a menu bar app. It has no Dock icon.
