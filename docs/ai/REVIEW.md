@@ -72,3 +72,6 @@ scripts/check.sh: pass/fail (summary)
 
 APPROVE only when there are no BLOCKER or MAJOR findings and every acceptance
 criterion is met or explained.
+
+Report anything that went wrong to the orchestrator so it can start an
+incident retro.
