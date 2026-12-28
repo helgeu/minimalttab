@@ -27,7 +27,7 @@ switches to the selected window.
 | Project | `project.yml` + xcodegen. The `.xcodeproj` is generated and not committed. |
 | Signing (dev) | Apple Development certificate. Team ID lives in git-ignored `Local.xcconfig`. |
 | Distribution | Developer ID + notarization. GitHub Releases + Homebrew tap `helgeu/homebrew-tap`. No Mac App Store (the sandbox blocks the AX window API). |
-| Versions | release-please from Conventional Commits. |
+| Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release step `mtt-zp3.9` uses the computed version, tags the commit, and publishes. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
 | License | MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo. |
 | Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
@@ -53,7 +53,7 @@ ask, then ask:
 Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 
 0. `mtt-zp3.12` Git hygiene: portable hooks, gitleaks, `.gitignore`, push protection
-1. `mtt-zp3.1` Scaffold: project, scripts, CI, release-please
+1. `mtt-zp3.1` Scaffold: project, scripts, CI
 1a. `mtt-zp3.17` Test harness v2: fixture app, `--dump-windows`, e2e robot with guards and run lock
 2. `mtt-zp3.2` Device Control and Data Access permission + manual test routine
 3. `mtt-zp3.3` Hotkey + pure state machine
@@ -84,7 +84,7 @@ Start parallel agents only after `mtt-zp3.15` (the process rules) is merged.
 - Fix loop: findings go back to the implementer. A new reviewer session checks
   the fix.
 - Merge: squash-merge under the `AGENTS.md` "Merge gate".
-  The PR title is the Conventional Commits subject (release-please reads it).
+  The PR title is the Conventional Commits subject (GitVersion reads the commit subjects).
 - Retrospectives: after each incident, at each closed issue, and at each
   closed epic. A fresh agent follows `docs/ai/RETRO.md`. The owner approves
   the resulting `process` issues.

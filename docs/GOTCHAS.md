@@ -104,17 +104,24 @@ one. Keep each entry short: the symptom, the cause, the fix.
   "incompatible module".
 - **`Local.xcconfig` is optional.** `Config/Base.xcconfig` uses `#include?`, so
   a build without the file (CI) works.
-- **The release-please version lives in `project.yml`.** The line
-  `MARKETING_VERSION` has the marker `x-release-please-version`. Keep it.
+- **GitVersion computes the version from git history.** `GitVersion.yml` sets
+  the rules. No file holds the version, so `MARKETING_VERSION` in `project.yml`
+  is a placeholder. The release step passes the computed version to the build.
+- **Keep `label: ''` on the `main` branch in `GitVersion.yml`.** An empty label
+  gives a clean `X.Y.Z` on `main`. Any other value gives a prerelease on `main`.
+- **GitVersion needs `fetch-depth: 0` in `actions/checkout`.** A shallow clone
+  has no history and no tags, so the version is wrong.
 - **The macOS runner (`xcode-27`) can queue for a long time.** A job may show
   "not acquired" or stay queued while the Linux jobs finish. Only the `check`
   job needs macOS; `lint` and `pr-title` run on `ubuntu-latest`. Wait or re-run
   `check`; do not move Swift work to Linux.
+- **The first tag starts the bumps.** Until a tag exists, every build gives
+  `0.1.0` (`next-version`). The release step `mtt-zp3.9` creates the first tag.
+- **Mode names changed meaning in GitVersion 6.** `ContinuousDeployment` gives a
+  plain `X.Y.Z` on every commit. `ContinuousDelivery` gives `X.Y.Z-<label>.N`.
+  Use `ContinuousDelivery` on `feature` to get `-preview.N`.
 - **Local Xcode prints CoreSimulator and DVT plug-in errors.** They are noise
   when the CoreSimulator framework is older than Xcode. Builds still work.
 - **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with
   `xcode-select`. Check the runner-images readme before you change it.
-- **PRs that release-please opens with `GITHUB_TOKEN` do not start CI.** A
-  required status check then blocks the merge. Use a PAT or a GitHub App token
-  if this becomes a problem.
 - **CI shellcheck can be newer than local.** CI had 0.12.0 and local had 0.11.0; 0.12 flags `grep -q` in a pipe (SC2337). Use `<<<` or `[[ =~ ]]` instead of a pipe. Compare `shellcheck --version` first.
