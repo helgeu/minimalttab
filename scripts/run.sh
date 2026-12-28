@@ -4,6 +4,7 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 stop_old() {
+  pkill -x MinimAltTab || true
   pkill -x minimalttab || true
 }
 

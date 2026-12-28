@@ -1,4 +1,4 @@
-# minimalttab — agent guide
+# MinimAltTab — agent guide
 
 A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-room.
 
@@ -25,6 +25,9 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
 - **Functional style.** Pure logic in `Core/` with tests. Thin shell adapters.
 - **No secrets.** No team IDs, certificates, keys, or `.p8`/`.p12` files in git.
   `Local.xcconfig` is git-ignored.
+- **Naming.** Display name is `MinimAltTab` (app bundle, menu, dialogs, README and docs prose,
+  user-facing script messages). Technical names stay lowercase `minimalttab` (bundle ID, repo,
+  targets, folders, Swift module, Logger subsystem, beads prefix).
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
 
 ## Git profile for this repo

@@ -1,4 +1,4 @@
-# minimalttab
+# MinimAltTab
 
 A minimal macOS window switcher. Press Option+Tab to switch windows.
 It runs as a menu bar app. It has no Dock icon.
@@ -16,8 +16,8 @@ cp Local.xcconfig.example Local.xcconfig   # then set your DEVELOPMENT_TEAM
 scripts/run.sh
 ```
 
-Sign with an Apple Development certificate. The Accessibility permission is
-tied to the code signature. An unsigned build loses it after each rebuild.
+Sign with an Apple Development certificate. The Device Control and Data Access permission
+(called Accessibility before macOS 27) is tied to the code signature. An unsigned build loses it after each rebuild.
 
 ## Scripts
 
@@ -28,8 +28,8 @@ steps as CI.
 
 - Option+Tab does not work while macOS secure input is on (for example in
   password fields).
-- There is no Mac App Store build. The App Sandbox blocks the Accessibility
-  API that the app needs.
+- There is no Mac App Store build. The App Sandbox blocks the window API (AX)
+  that the app needs.
 
 ## License
 

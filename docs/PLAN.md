@@ -1,4 +1,4 @@
-# minimalttab — plan
+# MinimAltTab — plan
 
 This file is the resume point. Read it first after a context reset.
 Beads (`bd`) is the source of truth for task status. This file holds the spec
@@ -20,15 +20,17 @@ switches to the selected window.
 | Order | MRU (most recently used first). Start-up order comes from `CGWindowList` z-order. |
 | Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
 | Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |
-| App shell | Menu bar app (`LSUIElement`), no Dock icon. Menu: Accessibility status, Launch at login, Quit. |
+| App shell | Menu bar app (`LSUIElement`), no Dock icon. Menu: Device Control and Data Access status, Launch at login, Quit. |
 | Language | Swift 6, strict concurrency, `@MainActor` for UI and AX. |
+| Testing | Unit tests run automatically. Behaviour is checked by hand by the owner. See `docs/TESTING.md`. |
 | Style | Functional core, imperative shell. See `docs/ARCHITECTURE.md`. |
 | Project | `project.yml` + xcodegen. The `.xcodeproj` is generated and not committed. |
 | Signing (dev) | Apple Development certificate. Team ID lives in git-ignored `Local.xcconfig`. |
-| Distribution | Developer ID + notarization. GitHub Releases + Homebrew tap `helgeu/homebrew-tap`. No Mac App Store (the sandbox blocks the Accessibility API). |
+| Distribution | Developer ID + notarization. GitHub Releases + Homebrew tap `helgeu/homebrew-tap`. No Mac App Store (the sandbox blocks the AX window API). |
 | Versions | release-please from Conventional Commits. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
 | License | MIT. Clean-room: no code, structure, or assets from alt-tab-macos (GPL-3.0). Nobody reads its source. |
+| Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
 | Bundle ID | `io.github.helgeu.minimalttab` |
 | Repo | `github.com/helgeu/minimalttab` (public) |
 
@@ -43,7 +45,7 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 
 0. `mtt-zp3.12` Git hygiene: portable hooks, gitleaks, `.gitignore`, push protection
 1. `mtt-zp3.1` Scaffold: project, scripts, CI, release-please
-2. `mtt-zp3.2` Accessibility permission
+2. `mtt-zp3.2` Device Control and Data Access permission + manual test routine
 3. `mtt-zp3.3` Hotkey + pure state machine
 4. `mtt-zp3.4` Window cache
 5. `mtt-zp3.5` Start-up MRU order (private API)
@@ -53,7 +55,9 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 9. `mtt-zp3.9` Release pipeline (signed, notarized, Homebrew)
 10. `mtt-zp3.10` Launch at login
 11. `mtt-zp3.11` Daily-driver hardening
+12. `mtt-zp3.14` CI: verify tool checksums, pin shellcheck, generate project once
 
+The test-harness step was dropped (backlog `mtt-ale.13`).
 Backlog: epic `mtt-ale` (Improvements). Do not start before v1 is closed.
 
 ## Workflow
