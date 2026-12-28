@@ -11,6 +11,6 @@
 | `logs.sh` | Stream the app logs (subsystem `io.github.helgeu.minimalttab`). |
 | `format.sh` | Format Swift files in place. `--check` only lints (strict). |
 | `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. |
-| `reset-permissions.sh` | Reset the Accessibility permission for the app. |
+| `reset-permissions.sh` | Reset the Device Control and Data Access permission for the app. |
 
 Set `CODE_SIGNING_ALLOWED=NO` to build without signing (CI does this).

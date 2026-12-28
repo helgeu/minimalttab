@@ -27,11 +27,25 @@ one. Keep each entry short: the symptom, the cause, the fix.
 
 ## macOS
 
-- **Accessibility permission is tied to the code signature.** An unsigned or
+- **The permission is tied to the code signature.** An unsigned or
   ad-hoc build loses the permission after each rebuild. Always sign with the
   Apple Development certificate (team ID in `Local.xcconfig`).
-- **Sandboxed apps cannot use the Accessibility API.** That is why there is no
+- **Sandboxed apps cannot use the AX window API.** That is why there is no
   Mac App Store build.
+- **"Accessibility" is now "Device Control and Data Access".** macOS 27.0 to
+  27.2 renamed the pane (System Settings → Privacy & Security). The TCC service
+  (`kTCCServiceAccessibility`, `tccutil reset Accessibility`) and the APIs
+  (`AXIsProcessTrusted*`) keep the old name. User text uses the new name.
+  macOS 27.3 splits the pane in two. Check the name, the URL, and which pane
+  the app needs when we move to 27.3.
+  Sources: https://lapcatsoftware.com/articles/2026/12/2.html and
+  https://tidbits.com/2026/12/08/macos-27-3-makes-app-permissions-scarier-and-more-confusing/
+- **Settings URL.** `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`
+  opens the pane on 27.2.1 (reported in
+  https://github.com/BlueBubblesApp/bluebubbles-server/issues/902). The code
+  keeps fallbacks. Never test URLs with `open` on the owner's Mac (it opens UI).
+- **`DEBUG` is not set by default.** `project.yml` sets
+  `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug only.
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
 
 ## Build and CI
