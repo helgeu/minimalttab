@@ -24,3 +24,8 @@ extra_build_args() {
     echo "CODE_SIGNING_ALLOWED=NO"
   fi
 }
+
+PRODUCTS="$ROOT/build/Build/Products/Debug"
+export FIXTURE_APP="$PRODUCTS/mttFixture.app"
+export FIXTURE_BUNDLE_ID="io.github.helgeu.mttFixture"
+export E2E_TOOL="$PRODUCTS/mtte2e"

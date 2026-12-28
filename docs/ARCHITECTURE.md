@@ -43,3 +43,12 @@ Tests live in `minimalttabTests/` and target `Core/` first.
 - All UI and AX work is `@MainActor`. C callbacks hop to the main actor at once.
 - Log with `os.Logger` (subsystem `io.github.helgeu.minimalttab`). No `print`.
 - No force unwraps outside tests.
+
+## Testing
+
+- **Unit:** XCTest on `Core/`. Runs in `scripts/check.sh` and CI.
+- **E2E:** `scripts/e2e.sh` uses the fixture app `mttFixture`, the helper
+  `mtte2e` (keys, AX reads), and `minimalttab --dump-windows` (Debug only).
+  It needs a GUI session and Accessibility. It is not in CI. `check.sh` only
+  builds the harness targets.
+- **Manual:** daily use of the app (dogfooding).

@@ -59,6 +59,20 @@ one. Keep each entry short: the symptom, the cause, the fix.
   stay meanwhile. The log says when an app is unresponsive.
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
 
+## Test harness
+
+- **The terminal is the responsible process for TCC.** `mtte2e` run from
+  Ghostty uses the Accessibility permission of Ghostty, not of `mtte2e`.
+  Without it, `AXIsProcessTrusted()` is false and `keys`, `front`, `windows`,
+  and `activate` fail.
+- **Posting CGEvents needs Accessibility.** `mtte2e keys` checks it first.
+- **`#if DEBUG` needs an explicit flag.** `project.yml` sets
+  `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug. Without it,
+  `--dump-windows` is not compiled in and the app starts its UI.
+- **Short strings are not visible to `strings`.** Swift stores strings of 15
+  bytes or less inline in code. To check that Release has no `--dump-windows`,
+  run the Release binary with the flag: it must print nothing and keep running.
+
 ## Build and CI
 
 - **`@testable import` needs `ENABLE_TESTABILITY=YES`.** xcodegen without the

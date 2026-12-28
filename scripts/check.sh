@@ -19,6 +19,8 @@ step "format check"
 scripts/format.sh --check
 step "build"
 scripts/build.sh
+step "build harness"
+scripts/build-harness.sh
 step "test"
 scripts/test.sh
 step "gitleaks"
