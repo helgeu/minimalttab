@@ -46,6 +46,7 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 
 0. `mtt-zp3.12` Git hygiene: portable hooks, gitleaks, `.gitignore`, push protection
 1. `mtt-zp3.1` Scaffold: project, scripts, CI, release-please
+1a. `mtt-zp3.17` Test harness v2: fixture app, `--dump-windows`, e2e robot with guards and run lock
 2. `mtt-zp3.2` Device Control and Data Access permission + manual test routine
 3. `mtt-zp3.3` Hotkey + pure state machine
 4. `mtt-zp3.4` Window cache
@@ -58,7 +59,6 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 11. `mtt-zp3.11` Daily-driver hardening
 12. `mtt-zp3.14` CI: verify tool checksums, pin shellcheck, generate project once
 
-The test-harness step was dropped (backlog `mtt-ale.13`).
 Backlog: epic `mtt-ale` (Improvements). Do not start before v1 is closed.
 
 ## Workflow

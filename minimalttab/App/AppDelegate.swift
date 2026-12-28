@@ -24,7 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     self.monitor = monitor
     rebuildMenu(monitor.state)
     updateHotkey(monitor.state)
-    Self.log.info("status item installed")
+    Self.log.notice("status item installed")
     monitor.start()
   }
 

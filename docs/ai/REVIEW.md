@@ -10,7 +10,9 @@ write this code. Be critical. Do not edit code and do not push.
 - Context: `AGENTS.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `docs/GOTCHAS.md`.
 
 Check out the branch and run `scripts/check.sh` yourself. Do not trust the
-implementer's report.
+implementer's report. Run the relevant e2e scenarios yourself
+(`scripts/e2e.sh <scenario>`, see `docs/TESTING.md`). Process rule: act only on
+processes that you started, never `pkill` by name, use the run lock.
 
 ## Checklist
 

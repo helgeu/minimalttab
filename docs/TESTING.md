@@ -1,22 +1,171 @@
 # Testing
 
-## Two kinds of tests
+## Test layers
 
-1. **Unit tests: automatic.** They test pure logic in `Core/`. They run in
-   `scripts/check.sh` and in CI. They must pass before each commit.
-2. **Behaviour: manual, by the owner.** The app reads and controls other apps'
-   windows. We do not use robots that press keys or read other windows.
+| Layer | Who runs it | What it checks | Where |
+|---|---|---|---|
+| Unit | Everyone, automatic | Pure logic in `Core/` | `scripts/check.sh`, CI |
+| E2E (end to end) | Agents (implementer **and** reviewer), by script | Real keys, real windows, real logs | `scripts/e2e.sh` |
+| Owner | The owner | Feel and UX only (speed, look, comfort) | `scripts/run.sh` |
 
-## Manual check routine
+E2E is the default way for agents to check behaviour. An implementer runs the
+scenarios that touch the change. A reviewer runs them again. The owner checks
+only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
 
-1. Each issue has a short checklist in its PR.
-2. The orchestrator builds the app and starts it with `scripts/run.sh`.
-3. The owner does the steps and reports the result.
-4. The issue closes only after the check passes.
-5. A failed step becomes a new bug issue.
+## Prerequisites for e2e
 
-Agents never start the app in a way that shows a permission prompt on the
-owner's Mac. Only the orchestrator starts the app for a manual check.
+1. A GUI session. Someone must be logged in. The scenarios bring the fixture
+   window to the front for a few seconds.
+2. **Ghostty needs Device Control and Data Access.** This is the macOS 27.0 to
+   27.2 name of the Accessibility privacy pane. Open System Settings, Privacy &
+   Security, Device Control and Data Access, and switch Ghostty on. Scripts that
+   run in Ghostty use the permission of Ghostty (the "responsible process").
+3. Check the permission:
+   ```bash
+   build/Build/Products/Debug/mtte2e trusted    # {"trusted":true}, exit 0
+   ```
+   If it prints `false`, `scripts/e2e.sh` stops with exit code 3 and a message.
+4. The `hotkey` scenario also needs the permission for MinimAltTab itself. It is
+   the same permission that the owner gave to the Debug build.
+5. Tools: Xcode, `xcodegen`, `shellcheck`, `gitleaks` (see the README).
+
+## Commands
+
+```bash
+scripts/e2e.sh smoke      # fixture, activate, keys, modifiers, minimize, dump schema
+scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
+scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
+scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
+scripts/stop.sh                        # stop the instance this worktree started
+```
+
+Each run builds the app and the harness first. Output on success ends with
+`e2e <scenario>: PASS`. A failure prints `e2e FAIL: ...` and exits 1. A missing
+permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
+
+## What the harness has
+
+- **`mttFixture`** (`mttFixture/`): a small normal app. It opens one titled
+  window per name (`--windows "Alpha,Beta"`; titles must be unique). Each window
+  has an editable text view. It writes its PID to `build/fixture.pid`. It takes
+  commands through a distributed notification: `minimize`, `unminimize`, `hide`,
+  `unhide`, `close`, `clear-text`, `report-text`, `quit`. Every command carries
+  the target PID, so fixtures of other worktrees ignore it.
+- **`mtte2e`** (`mtte2e/`): the helper. One JSON object per call. Non-zero exit
+  on failure. Add `--field <key>` to print one raw value.
+  `trusted`, `keys <spec> --expect-front-pid <pid> [--delay-ms N]`, `modifiers`,
+  `front`, `windows <bundle-id> [--pid N]`, `activate <bundle-id> [title]`,
+  `fixture <action> [arg]`, `dump-window <title> --pid N` (reads a dump on stdin).
+  Key tokens: `tab`, `e`, `opt-down`, `opt-up`, `opt-tab` (Option held around
+  one key), `shift-tab`. The helper checks the whole spec before it posts.
+- **`minimalttab --dump-windows`** (Debug builds only): prints the window cache
+  as JSON (`schemaVersion`, `windows`, `mru`) and exits. It runs as its own
+  process. Titles in the dump are real, so keep the output local.
+
+## Scenarios
+
+| Scenario | What it asserts |
+|---|---|
+| `smoke` | The fixture starts. `activate` makes "Beta" the front window. `keys opt-down tab opt-up` exits 0. No modifier stays down (`modifiers`). Minimizing "Gamma" shows in `windows`. `--dump-windows` prints schema version 1. |
+| `hotkey` | Starts MinimAltTab and waits for the log `event tap created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
+| `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
+
+Status on 2026-12-28: `smoke` and `hotkey` pass. `windows` fails on `main`
+because the cache drops minimized and hidden windows. A cache fix is in progress.
+The `é` check allows for layouts where Option+E gives `é` at once (for example
+Norwegian). On such layouts the second `e` adds `e`.
+
+To add a scenario, write `scenario_<name>` in `scripts/e2e.sh` and add the name
+to the `case` list. Use `start_fixture_front`, `send_keys`, `fx text`, and
+`soft_eq` or `assert_eq`.
+
+## Logs
+
+MinimAltTab logs with subsystem `io.github.helgeu.minimalttab`. Hotkey,
+permission, and cache start-up messages use the notice level, so macOS keeps
+them. Window titles are private.
+
+```bash
+/usr/bin/log show --style compact --last 5m \
+  --predicate 'subsystem == "io.github.helgeu.minimalttab" AND category == "hotkey"'
+scripts/logs.sh      # live stream
+```
+
+In zsh, `log` is a shell builtin. Always type `/usr/bin/log`. Scripts do that.
+Scenarios filter by `processID`, so lines of other instances never count.
+
+## Safety rules
+
+1. **Key guard.** `mtte2e keys` needs `--expect-front-pid <pid>`. It checks that
+   the frontmost app has that PID right before it posts. If not, it stops with an
+   error and posts nothing. The e2e scripts pass the PID of the fixture that they
+   started. Held modifiers are always released, also on error, SIGINT, SIGTERM.
+2. **Own processes only.** A script acts only on a process that it started, by
+   PID. No `pkill` or `killall` by name. The instance PID is in
+   `build/instance.pid`; the fixture PID is in `build/fixture.pid`. Before a stop,
+   the script checks that the PID runs the expected binary.
+3. **Run lock.** `scripts/run.sh`, `scripts/stop.sh`, and `scripts/e2e.sh` take
+   one lock: the directory `${TMPDIR}minimalttab-run.lock` (file `owner` holds
+   `<pid> <script>`). It is outside the worktrees, so all worktrees share it.
+   A second caller waits (default 60 s, `MTT_LOCK_WAIT`) and then fails with
+   a message. A lock whose owner PID is dead is stale; the next caller removes it.
+   If a lock stays and its owner is alive but stuck, find the owner in
+   `${TMPDIR}minimalttab-run.lock/owner`, and ask who runs it. Do not delete it
+   while the owner lives.
+4. **Foreign instance.** If a MinimAltTab runs that this worktree did not start
+   (for example the owner's test instance), `run.sh` and the `hotkey` scenario
+   refuse to start (exit 4). Do not stop it. Only a human uses
+   `scripts/stop.sh --force`.
+5. **No titles in reports.** Never paste real window titles into PRs, notes, or
+   reports. The fixture titles (Alpha, Beta, Gamma) are fine.
+6. The owner may be at the Mac. Keep scenarios short.
+
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `e2e BLOCKED` exit 3 | Ghostty has no Device Control and Data Access. Grant it, restart Ghostty. |
+| `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
+| `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
+| `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |
+| `no 'event tap created' log` | MinimAltTab has no permission, or the log is late. Check the app menu. |
+| Option+Tab test inserts a tab | The hotkey does not swallow the key. This is a hotkey bug. Report the output. |
+| Stuck Option key | Run `build/Build/Products/Debug/mtte2e modifiers`. The helper releases keys itself; a crash is a helper bug. |
+| Fixture left over | `scripts/fixture.sh quit` stops the fixture of this worktree by PID. |
+
+## CI
+
+**Decision: e2e runs in CI, as a separate job that is not required.**
+`.github/workflows/e2e-spike.yml` starts only by hand (`gh workflow run
+e2e-spike.yml`). The unit job `check` does not run e2e.
+
+Evidence from the spike on image `xcode-27` (macOS 27.0.1, user `runner`,
+launchd session `Aqua`, SIP off):
+
+- The runner image grants Accessibility to `/bin/bash`, the runner agent, and
+  `osascript` (`configure-tccdb-macos.sh` in `actions/runner-images`). So
+  `mtte2e trusted` returns `true` with no extra step.
+- The user TCC database does not exist on this image. The system database
+  `/Library/Application Support/com.apple.TCC/TCC.db` takes a row for
+  `io.github.helgeu.minimalttab` through `sudo sqlite3` (SIP is off). The
+  ad-hoc signed Debug build (`MTT_ADHOC_SIGN=1`) then has permission. The
+  event tap is created.
+- CGEvent posting and the event tap work in the GUI session.
+- Result of the runs with the grant: `smoke` pass, `hotkey` pass, `windows` fail (the known
+  cache bug, the same as local).
+- Spike run 1 (no grant for the app): `smoke` pass, `hotkey` fail with
+  `event tap stopped` (no permission): https://github.com/helgeu/minimalttab/actions/runs/52246808859
+- Spike run 2 (system TCC row): `smoke` and `hotkey` pass:
+  https://github.com/helgeu/minimalttab/actions/runs/52247532662
+- Spike run 3 (same as run 2): same result:
+  https://github.com/helgeu/minimalttab/actions/runs/52248702573
+
+Rules for the CI job: it stays out of the required checks. The local key guard
+is unchanged (the fixture is the frontmost app that it started). If Apple changes
+the TCC schema or the image, the grant step can break; then the job fails and
+the local run is the reference. Making it a push or PR job is a follow-up
+(`mtt-ale.14`); do it only after `windows` passes.
+
 
 ## Checklist: mtt-zp3.2 (Device Control and Data Access permission)
 

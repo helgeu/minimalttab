@@ -29,6 +29,11 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
 - **Naming.** Display name is `MinimAltTab` (app bundle, menu, dialogs, README and docs prose,
   user-facing script messages). Technical names stay lowercase `minimalttab` (bundle ID, repo,
   targets, folders, Swift module, Logger subsystem, beads prefix).
+- **Own processes only.** Never act on a process that you did not start. Never
+  `pkill` or `killall` by name. Stop a process by its recorded PID. Scripts that
+  start or stop MinimAltTab, or run e2e, take the run lock (`docs/TESTING.md`).
+- **E2E by default.** Agents verify behaviour with `scripts/e2e.sh`. Never write
+  to `/tmp`; use `$TMPDIR` or the worktree `build/` folder.
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
 
 ## Continuous improvement

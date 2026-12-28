@@ -30,8 +30,10 @@ work. A separate reviewer agent does that.
 ## Before you commit
 
 1. Run `scripts/check.sh`. It must pass. Do not push red code.
-2. Check behaviour by hand when the criteria need it (`scripts/run.sh`,
-   `scripts/logs.sh`). Write down what you checked.
+2. Run the e2e scenarios that touch your change (`scripts/e2e.sh <scenario>`,
+   see `docs/TESTING.md`). Write down the result of each. Check by hand only
+   what a robot cannot judge. Process rule: act only on processes that you
+   started, by PID. Never `pkill` by name. Use the run lock (the scripts do).
 3. Commit with Conventional Commits. The subject says what changes; the body
    says why. Footer: `Refs: mtt-zp3.N`.
 4. Run `vale-commit origin/main..HEAD` if it is installed. Fix all findings.

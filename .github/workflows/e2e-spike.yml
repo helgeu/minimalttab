@@ -1,0 +1,86 @@
+name: e2e-spike
+
+# Optional e2e job (mtt-zp3.17). Not a required check. Manual start only.
+# `gh workflow run e2e-spike.yml --ref <branch>` works after this file is on main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    name: e2e-spike
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      XCODEGEN_VERSION: 2.44.1
+      MTT_ADHOC_SIGN: "1"
+      MTT_LOCK_WAIT: "5"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_27.3.app
+      - name: Install xcodegen
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          gh release download "$XCODEGEN_VERSION" -R yonaskolb/XcodeGen -p xcodegen.zip -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/bin/." "$RUNNER_TEMP/bin/"
+          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/share" "$RUNNER_TEMP/share"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Environment evidence
+        run: |
+          mkdir -p build/ci
+          {
+            sw_vers
+            echo "console owner: $(stat -f %Su /dev/console)"
+            echo "whoami: $(whoami)"
+            echo "launchd manager: $(launchctl managername || true)"
+            echo "SIP: $(csrutil status || true)"
+          } | tee build/ci/env.txt
+      - name: Build (Debug, ad-hoc signed)
+        run: |
+          scripts/build.sh
+          scripts/build-harness.sh
+      - name: Grant permission in the TCC database
+        run: |
+          USERDB="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          SYSDB="/Library/Application Support/com.apple.TCC/TCC.db"
+          INSERT="INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags, last_modified) VALUES ('kTCCServiceAccessibility','io.github.helgeu.minimalttab',0,2,0,1,0,strftime('%s','now'));"
+          {
+            ls -la "$HOME/Library/Application Support/com.apple.TCC" "/Library/Application Support/com.apple.TCC" || true
+            sudo sqlite3 "$SYSDB" ".schema access" || true
+            sudo sqlite3 "$SYSDB" "$INSERT" || echo "system insert failed: $?"
+            sudo sqlite3 "$SYSDB" "SELECT service, client, auth_value FROM access WHERE client LIKE '%minimalttab%';" || true
+            if [ -f "$USERDB" ]; then sqlite3 "$USERDB" "$INSERT" || echo "user insert failed: $?"; fi
+          } 2>&1 | tee build/ci/tcc.txt
+          sudo killall tccd 2>/dev/null || true
+          killall tccd 2>/dev/null || true
+          build/Build/Products/Debug/mtte2e trusted 2>&1 | tee -a build/ci/tcc.txt || true
+      - name: e2e smoke
+        id: smoke
+        continue-on-error: true
+        run: scripts/e2e.sh smoke 2>&1 | tee build/ci/smoke.txt; exit "${PIPESTATUS[0]}"
+      - name: e2e hotkey
+        id: hotkey
+        continue-on-error: true
+        run: scripts/e2e.sh hotkey 2>&1 | tee build/ci/hotkey.txt; exit "${PIPESTATUS[0]}"
+      - name: e2e windows (expected to fail until the cache fix merges)
+        id: windows
+        continue-on-error: true
+        run: scripts/e2e.sh windows 2>&1 | tee build/ci/windows.txt; exit "${PIPESTATUS[0]}"
+      - name: Collect logs
+        if: always()
+        run: |
+          /usr/bin/log show --last 20m --style compact \
+            --predicate 'subsystem == "io.github.helgeu.minimalttab"' > build/ci/app-log.txt 2>&1 || true
+          echo "smoke=${{ steps.smoke.outcome }} hotkey=${{ steps.hotkey.outcome }} windows=${{ steps.windows.outcome }}" | tee build/ci/summary.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: e2e-spike-logs
+          path: build/ci
+          if-no-files-found: warn
