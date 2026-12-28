@@ -10,8 +10,8 @@ one. Keep each entry short: the symptom, the cause, the fix.
   `core.hooksPath=.beads/hooks`. Fix: this repo uses its own `.githooks/`.
   Run `scripts/install-hooks.sh` after you clone. If a `bd` command changes
   `core.hooksPath` again, run the script again.
-- **`swift-format` comes with Xcode.** Call it as `xcrun swift-format`. Do not
-  install it separately.
+- **`swift-format` comes with Xcode.** Call it as `xcrun swift-format`. Use that
+  copy.
 - **macOS has no `timeout` and no `python`.** Use `python3`.
 
 ## Git hooks and secrets
@@ -23,12 +23,12 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **Beads sync uses `bd dolt push`, not `issues.jsonl`.** Auto-export is off
   and `.beads/issues.jsonl` is git-ignored. The export changed in every PR and
   caused conflicts. Dolt data lives in `refs/dolt/data` on the git remote.
-- **GitHub secret scanning and push protection are on.** Do not bypass them.
+- **GitHub secret scanning and push protection are on.** Remove the secret and push again.
 
 ## macOS
 
 - **The permission is tied to the code signature.** An unsigned or
-  ad-hoc build loses the permission after each rebuild. Always sign with the
+  ad-hoc build loses the permission after each rebuild. Sign every build with the
   Apple Development certificate (team ID in `Local.xcconfig`).
 - **Sandboxed apps cannot use the AX window API.** That is why there is no
   Mac App Store build.
@@ -43,7 +43,7 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **Settings URL.** `x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility`
   opens the pane on 27.2.1 (reported in
   https://github.com/BlueBubblesApp/bluebubbles-server/issues/902). The code
-  keeps fallbacks. Never test URLs with `open` on the owner's Mac (it opens UI).
+  keeps fallbacks. Test URLs only off the owner's Mac (`open` shows UI).
 - **`DEBUG` is not set by default.** `project.yml` sets
   `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug only.
 - **The window cache lists windows of all Spaces.** `kAXWindowsAttribute` returns
@@ -85,8 +85,8 @@ one. Keep each entry short: the symptom, the cause, the fix.
   owner PID is alive (`kill -0`). If the OS reuses the PID for another process,
   a dead owner looks alive and the lock waits until the timeout. Remove such a
   lock by hand after you check the owner (`${TMPDIR}minimalttab-run.lock/owner`).
-- **Never use name-based kill.** It killed the owner's test instance. Scripts
-  record PIDs and check the binary path before a stop.
+- **Stop processes by recorded PID.** A kill by name stopped the owner's test
+  instance. Scripts record PIDs and check the binary path before a stop.
 - **`#if DEBUG` needs an explicit flag.** `project.yml` sets
   `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug. Without it,
   `--dump-windows` is not compiled in and the app starts its UI.

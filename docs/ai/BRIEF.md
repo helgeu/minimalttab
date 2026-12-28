@@ -1,0 +1,38 @@
+# Agent brief template
+
+The orchestrator starts each agent with a brief. Every brief has the four
+parts below. Copy the safety block verbatim.
+
+## Brief parts
+
+1. **Task.** The beads id, the goal, the acceptance criteria, and the files to read first.
+2. **Workflow file.** `docs/ai/IMPLEMENT.md`, `REVIEW.md`, or `RETRO.md`.
+3. **Safety block.** See below.
+4. **Report.** The PR URL, per-criterion status, and anything that went wrong.
+
+## Safety block (copy verbatim)
+
+```markdown
+## Safety block
+- Read your own worktree (`.worktrees/<name>`), the main checkout, `$TMPDIR`,
+  and `gh`, `bd`, and git output. Ask the orchestrator for everything else, such
+  as another agent's files or shell output.
+- Write in your own worktree and `$TMPDIR`. Reviewer and retro agents write
+  only in `$TMPDIR`, plus `gh pr comment` and `bd` notes.
+- Use `$TMPDIR` for scratch files.
+- Use only your own worktree, the main checkout, and `$TMPDIR` as search roots
+  for `find` and `rg`.
+- Act only on processes that you started. Stop a process by its recorded PID.
+- Start and stop MinimAltTab and run e2e only through the scripts. They take the run lock.
+- Ask the orchestrator to show any UI on the owner's Mac.
+- Create a worktree with plain `git worktree add`. If the branch or folder
+  exists, stop and report.
+- Claims about past actions: quote the source first.
+- Report anything that went wrong.
+```
+
+## Rules for the orchestrator
+
+- Run one GUI agent at a time. It owns the app instance, the screen, and the
+  keyboard. Give parallel agents code and unit-test work.
+- Choose the model by the split in `AGENTS.md` "Orchestrator role".

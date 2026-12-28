@@ -1,6 +1,6 @@
 # MinimAltTab — agent guide
 
-A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-room.
+A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo.
 
 ## Read first
 
@@ -12,29 +12,59 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
 | `docs/ai/IMPLEMENT.md` | Workflow for implementer agents |
 | `docs/ai/REVIEW.md` | Workflow and checklist for reviewer agents |
 | `docs/ai/RETRO.md` | Workflow for retro agents |
+| `docs/ai/BRIEF.md` | Brief template and safety block for every agent brief |
+| `docs/ai/OWNER-ACTIONS.md` | Announce-and-wait steps for actions that show UI |
 
 ## Hard rules
 
-- **Clean-room.** Use Apple documentation and this repo as the only sources.
-  Write all code as original work.
-- **Separate review.** The agent that writes code never reviews it. A new
-  reviewer session does.
+Write every rule in positive form: say what to do and how ("use `$TMPDIR` for
+scratch files"), not what to avoid.
+
+- **Clean-room.** All code, structure, and assets are original work; sources:
+  Apple documentation and this repo.
+- **Separate review.** A new reviewer session reviews the code. The agent that
+  wrote it hands over.
 - **One issue, one branch, one PR.** Branch from up-to-date `main`. Squash-merge.
-- **Gate.** `scripts/check.sh` must pass before every commit and push. Never use
-  `--no-verify`.
+- **Gate.** Run `scripts/check.sh` before every commit and push. Fix the cause
+  when a hook fails.
 - **Hooks.** Run `scripts/install-hooks.sh` once after you clone.
 - **Functional style.** Pure logic in `Core/` with tests. Thin shell adapters.
-- **No secrets.** No team IDs, certificates, keys, or `.p8`/`.p12` files in git.
-  `Local.xcconfig` is git-ignored.
+- **No secrets.** Keep team IDs, certificates, keys, and `.p8`/`.p12` files out
+  of git. `Local.xcconfig` is git-ignored.
 - **Naming.** Display name is `MinimAltTab` (app bundle, menu, dialogs, README and docs prose,
   user-facing script messages). Technical names stay lowercase `minimalttab` (bundle ID, repo,
   targets, folders, Swift module, Logger subsystem, beads prefix).
-- **Own processes only.** Never act on a process that you did not start. Never
-  `pkill` or `killall` by name. Stop a process by its recorded PID. Scripts that
-  start or stop MinimAltTab, or run e2e, take the run lock (`docs/TESTING.md`).
-- **E2E by default.** Agents verify behaviour with `scripts/e2e.sh`. Never write
-  to `/tmp`; use `$TMPDIR` or the worktree `build/` folder.
+- **Own processes only.** Act only on processes that you started. Stop a
+  process by its recorded PID. Start and stop MinimAltTab and run e2e through
+  the scripts; they take the run lock (`docs/TESTING.md`).
+- **Paths.** Work in the repo, in `.worktrees/<name>` (one worktree per branch),
+  and in `$TMPDIR`. Put scratch builds in the worktree `build/` folder.
+  Every path outside these folders causes an owner prompt.
+- **E2E by default.** Verify behaviour with `scripts/e2e.sh`.
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
+- **Briefs.** The orchestrator copies the safety block of `docs/ai/BRIEF.md`
+  verbatim into every brief.
+- **Owner actions.** Before any action that shows UI, a prompt, or needs the
+  owner's hands, follow [`docs/ai/OWNER-ACTIONS.md`](docs/ai/OWNER-ACTIONS.md).
+- **Plain language.** Define each technical term once, with a one-line plain
+  meaning. Say each point once.
+- **Claims about past actions.** Quote the source (your earlier message or
+  command) first. If the claim was wrong, start with "I was wrong".
+- **Merge gate.** A Sonnet merge agent merges a PR on the orchestrator's
+  instruction, or GitHub auto-merge merges it. Merge only PRs with every
+  acceptance item checked `[x]`, a green CI, and a reviewer approval. This is
+  the one home of the merge rule.
+
+## Orchestrator role
+
+The orchestrator coordinates. It briefs agents, relays results, asks the owner,
+and keeps beads current. Agents do all investigation, code, docs, scripts,
+merges, and CI watching.
+
+- Sonnet: implementation and merges.
+- Opus: planning, reviews, and retros. An Opus planning agent plans.
+- Beads items for the owner have titles that start with "Your decision:" or
+  "Your action:".
 
 ## Continuous improvement
 
@@ -45,12 +75,13 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
   chooses which to adopt; adopted items follow the normal implement and review
   flow; the orchestrator closes the others with the reason.
 - A meta-retro checks the retro process: once after the first retro, in every
-  epic retro, and when an incident comes back. A fresh agent runs it.
+  epic retro, and when an incident comes back. A fresh agent runs it. This
+  agent did not write or review the retro under assessment.
 
 ## Git profile for this repo
 
 Implementer agents may commit, push their own branch, and open a PR.
-Only the orchestrator merges PRs and closes beads issues.
+Merges follow the "Merge gate" rule above. The orchestrator closes beads issues.
 
 ## Scripts
 

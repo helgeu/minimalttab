@@ -35,5 +35,5 @@ steps as CI.
 
 MIT. See `LICENSE`.
 
-This project is clean-room. All code, structure, and assets are original
-work, based on Apple documentation.
+This project is clean-room: all code, structure, and assets are original work;
+sources: Apple documentation and this repo.
