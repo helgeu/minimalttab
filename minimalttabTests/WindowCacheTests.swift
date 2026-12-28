@@ -110,4 +110,41 @@ final class WindowCacheTests: XCTestCase {
     w.isMinimized = true
     XCTAssertEqual(cache(.appLaunched(app), .windowsReplaced(pid: 10, [w])).windows.count, 1)
   }
+
+  // macOS 27 reports the subrole AXDialog for a minimized window and for a
+  // window of a hidden app. These windows must stay in the cache.
+  func testMinimizedWindowWithDialogSubroleIsSwitchable() {
+    var w = window(1, subrole: "AXDialog")
+    w.isMinimized = true
+    XCTAssertTrue(WindowRules.isSwitchable(w))
+  }
+
+  func testMinimizedWindowWithDialogSubroleStaysInCache() {
+    var w = window(1, subrole: "AXDialog")
+    w.isMinimized = true
+    let c = cache(.appLaunched(app), .windowsReplaced(pid: 10, [w]))
+    XCTAssertEqual(c.windows.map(\.id), [1])
+    XCTAssertEqual(c.windows.first?.isMinimized, true)
+  }
+
+  func testWindowWithDialogSubroleOfHiddenAppStaysInCache() {
+    let c = cache(
+      .appLaunched(app), .appHidden(pid: 10),
+      .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]))
+    XCTAssertEqual(c.windows.map(\.id), [1])
+    XCTAssertEqual(c.windows.first?.isAppHidden, true)
+  }
+
+  func testDialogOfVisibleAppIsStillRejected() {
+    let c = cache(
+      .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]))
+    XCTAssertTrue(c.windows.isEmpty)
+  }
+
+  func testHideKeepsWindowWhenSubroleBecomesDialog() {
+    let shown = cache(.appLaunched(app), .windowsReplaced(pid: 10, [window(1)]))
+    let hidden = apply(shown, .appHidden(pid: 10))
+    let after = apply(hidden, .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]))
+    XCTAssertEqual(after.windows.map(\.id), [1])
+  }
 }
