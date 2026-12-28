@@ -35,6 +35,5 @@ steps as CI.
 
 MIT. See `LICENSE`.
 
-This project is clean-room. It uses no code, structure, or assets from
-alt-tab-macos (GPL-3.0) or other GPL window switchers. Only Apple documentation
-guides the work.
+This project is clean-room. All code, structure, and assets are original
+work, based on Apple documentation.

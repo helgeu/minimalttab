@@ -44,7 +44,7 @@ processes that you started, never `pkill` by name, use the run lock.
 ### Security and hygiene
 - No secrets, team IDs, or certificates in the diff. No forbidden files
   (see `AGENTS.md`).
-- Clean-room: nothing looks copied from alt-tab-macos or other GPL code.
+- Clean-room: all code is original work based on Apple documentation and this repo.
 - Private API use is only in `Shell/Private/`.
 
 ### Docs and commits

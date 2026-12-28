@@ -6,7 +6,7 @@ and the decisions.
 
 ## Goal
 
-A small, reliable macOS menu bar app that replaces alt-tab-macos for daily use.
+A small, reliable macOS menu bar app for daily window switching.
 Option+Tab shows the windows on the current Space, most recent first, and
 switches to the selected window.
 
@@ -29,7 +29,7 @@ switches to the selected window.
 | Distribution | Developer ID + notarization. GitHub Releases + Homebrew tap `helgeu/homebrew-tap`. No Mac App Store (the sandbox blocks the AX window API). |
 | Versions | release-please from Conventional Commits. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
-| License | MIT. Clean-room: no code, structure, or assets from alt-tab-macos (GPL-3.0). Nobody reads its source. |
+| License | MIT. Clean-room: original work, based on Apple documentation and this repo only. |
 | Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
 | Bundle ID | `io.github.helgeu.minimalttab` |
 | Repo | `github.com/helgeu/minimalttab` (public) |
