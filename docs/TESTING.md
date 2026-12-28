@@ -63,3 +63,22 @@ current Space. Keep one minimized and one app hidden for the steps below.
 8. Change a title (for example, open a new Safari tab). The line updates.
 9. Quit an app. All its lines go. Start an app. Its windows appear.
 10. With about 20 windows open, the menu still opens fast.
+
+## Checklist: mtt-zp3.3 (Hotkey: event tap and switcher steps)
+
+Setup: run `scripts/run.sh`. In a second terminal, run `scripts/logs.sh`.
+The log shows `event tap created` after the start. This step has no switcher
+window. The app only logs what it would do. Open TextEdit with an empty document.
+
+1. Press Option+Tab. No tab character appears in TextEdit. The log shows
+   `show step=1`, then (after you release Option) `commit step=1` and `hide`.
+2. Hold Option. Press Tab 3 times. Press Shift+Tab once. Release Option.
+   The log shows `show step=1`, `select step=2`, `select step=3`,
+   `select step=2`, `commit step=2`, `hide`.
+3. Hold Option. Press Shift+Tab. The log shows `show step=-1`. Release Option.
+   The log shows `commit step=-1`.
+4. Hold Option and keep Tab down. The log shows more `select` lines (repeat).
+5. Press Option+e, then e. TextEdit types `é`. The log shows nothing.
+6. Press Command+Tab. The macOS app switcher opens as usual. The log shows nothing.
+7. Press Tab alone. TextEdit types a tab. The log shows nothing.
+8. Press Control+Option+Tab. TextEdit is not blocked by the app. The log shows nothing.

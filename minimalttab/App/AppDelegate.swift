@@ -10,21 +10,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   #if DEBUG
     private lazy var debugWindows = DebugWindowsMenu { [windowCache] in windowCache.cache.windows }
   #endif
+  private let hotkey = HotkeyTap()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
     statusItem = item
-    let monitor = PermissionMonitor { [weak self] state in self?.rebuildMenu(state) }
+    let monitor = PermissionMonitor { [weak self] state in
+      self?.rebuildMenu(state)
+      self?.updateHotkey(state)
+    }
     self.monitor = monitor
     rebuildMenu(monitor.state)
+    updateHotkey(monitor.state)
     Self.log.info("status item installed")
     monitor.start()
   }
 
   @objc func openPermissionSettings() {
     monitor?.openSettings()
+  }
+
+  private func updateHotkey(_ state: PermissionState) {
+    if state == .allowed { hotkey.start() } else { hotkey.stop() }
   }
 
   private func rebuildMenu(_ state: PermissionState) {
