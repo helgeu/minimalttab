@@ -91,18 +91,19 @@ them. Window titles are private.
 scripts/logs.sh      # live stream
 ```
 
-In zsh, `log` is a shell builtin. Always type `/usr/bin/log`. Scripts do that.
+In zsh, `log` is a shell builtin. Type `/usr/bin/log`. Scripts do that.
 Scenarios filter by `processID`, so lines of other instances never count.
 
 ## Safety rules
 
 1. **Key guard.** `mtte2e keys` needs `--expect-front-pid <pid>`. It checks that
-   the frontmost app has that PID right before it posts. If not, it stops with an
-   error and posts nothing. The e2e scripts pass the PID of the fixture that they
+   the frontmost app has that PID right before it posts. If the PID differs, it
+   stops with an error and posts no key. The e2e scripts pass the PID of the fixture that they
    started. Held modifiers are always released, also on error, SIGINT, SIGTERM.
 2. **Own processes only.** A script acts only on a process that it started, by
-   PID. No `pkill` or `killall` by name. Only `terminate_pid` in `scripts/lib.sh` stops a process;
-   `scripts/check-guards.sh` (in `check.sh`) fails on any other stop. The
+   PID (see `AGENTS.md` "Own processes only"). Stop a process with
+   `terminate_pid` in `scripts/lib.sh`; `scripts/check-guards.sh` (in
+   `check.sh`) fails on any other way to stop a process. The
    instance PID is in `build/instance.pid`; the fixture PID is in `build/fixture.pid`. Before a stop,
    the script checks that the PID runs the expected binary.
 3. **Run lock (also the GUI lock).** `scripts/run.sh`, `scripts/stop.sh`,
@@ -112,15 +113,15 @@ Scenarios filter by `processID`, so lines of other instances never count.
    `<pid> <script>`). It is outside the worktrees, so all worktrees share it.
    A second caller waits (default 60 s, `MTT_LOCK_WAIT`) and then fails with
    a message. A lock whose owner PID is dead is stale; the next caller removes it.
-   If a lock stays and its owner is alive but stuck, find the owner in
-   `${TMPDIR}minimalttab-run.lock/owner`, and ask who runs it. Do not delete it
-   while the owner lives.
+   If a lock stays and its owner is alive but stuck, read the owner in
+   `${TMPDIR}minimalttab-run.lock/owner` and ask who runs it. Delete the lock
+   only after the owner process has ended.
 4. **Foreign instance.** If a MinimAltTab runs that this worktree did not start
    (for example the owner's test instance), `run.sh` and the `hotkey` scenario
-   refuse to start (exit 4). Do not stop it. A human quits it from the menu bar.
-5. **No titles in reports.** Never paste real window titles into PRs, notes, or
-   reports. The fixture titles (Alpha, Beta, Gamma) are fine.
-6. The owner may be at the Mac. Keep scenarios short.
+   refuse to start (exit 4). Leave it running. A human quits it from the menu bar.
+5. **Fixture titles in reports.** Use only the fixture titles (Alpha, Beta,
+   Gamma) in PRs, notes, and reports. Keep real window titles local.
+6. **Short scenarios.** The owner may be at the Mac, so keep each scenario short.
 
 ## Troubleshooting
 
@@ -162,7 +163,7 @@ launchd session `Aqua`, SIP off):
 - Spike run 3 (same as run 2): same result:
   https://github.com/helgeu/minimalttab/actions/runs/52248702573
 
-Rules for the CI job: it stays out of the required checks. The local key guard
+Rules for the CI job: keep it out of the required checks. The local key guard
 is unchanged (the fixture is the frontmost app that it started). If Apple changes
 the TCC schema or the image, the grant step can break; then the job fails and
 the local run is the reference. Making it a push or PR job is a follow-up
