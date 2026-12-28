@@ -172,6 +172,21 @@ scenario_hotkey() {
   assert_eq "${accent:0:4}" "c3a9" "Option+E inserts é (not swallowed)"
   e2e modifiers
   assert_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  local want_reset want_all
+  want_reset=$'show step=1\nhide\nshow step=1\ncommit step=1\nhide'
+  want_all="$(hotkey_log "$app_pid")"
+  local mod count=9
+  for mod in cmd ctrl; do
+    echo "step 5: Option+Tab, then $mod while Option is held, then Option+Tab"
+    send_keys opt-down tab "$mod-down" "$mod-up" opt-up
+    send_keys opt-down tab opt-up
+    count=$((count + 5))
+    wait_for_log_count "$app_pid" "$count"
+    want_all="$want_all"$'\n'"$want_reset"
+    assert_eq "$(hotkey_log "$app_pid")" "$want_all" "log of Option+Tab, $mod reset, Option+Tab"
+    e2e modifiers
+    assert_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  done
   echo "e2e hotkey: PASS"
 }
 
