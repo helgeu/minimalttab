@@ -9,13 +9,47 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GITLEAKS_VERSION: 8.30.1
+      SHELLCHECK_VERSION: 0.11.0
+      SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Install gitleaks and shellcheck
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          gh release download "v$GITLEAKS_VERSION" -R gitleaks/gitleaks \
+            -p "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -D "$RUNNER_TEMP"
+          tar -xzf "$RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
+          gh release download "v$SHELLCHECK_VERSION" -R koalaman/shellcheck \
+            -p "shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" -D "$RUNNER_TEMP"
+          echo "$SHELLCHECK_SHA256  $RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" -C "$RUNNER_TEMP" "shellcheck-v${SHELLCHECK_VERSION}/shellcheck"
+          cp "$RUNNER_TEMP/shellcheck-v${SHELLCHECK_VERSION}/shellcheck" "$RUNNER_TEMP/bin/shellcheck"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - name: Show versions
+        run: |
+          gitleaks version
+          shellcheck --version
+      - name: Lint
+        run: scripts/check.sh --lint
+        env:
+          TMPDIR: ${{ runner.temp }}
+
   check:
     name: check
     runs-on: xcode-27
     timeout-minutes: 30
     env:
       XCODEGEN_VERSION: 2.44.1
-      GITLEAKS_VERSION: 8.30.1
       CODE_SIGNING_ALLOWED: "NO"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -30,11 +64,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
           cp -R "$RUNNER_TEMP/xcodegen/xcodegen/bin/." "$RUNNER_TEMP/bin/"
           cp -R "$RUNNER_TEMP/xcodegen/xcodegen/share" "$RUNNER_TEMP/share"
-          gh release download "v$GITLEAKS_VERSION" -R gitleaks/gitleaks \
-            -p "gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" -D "$RUNNER_TEMP"
-          tar -xzf "$RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_darwin_arm64.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          HOMEBREW_NO_AUTO_UPDATE=1 brew install shellcheck
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Show versions
@@ -42,10 +72,8 @@ jobs:
           xcodebuild -version
           swift --version
           xcodegen --version
-          gitleaks version
-          shellcheck --version
       - name: Check
-        run: scripts/check.sh
+        run: scripts/check.sh --swift
 
   pr-title:
     name: pr-title
