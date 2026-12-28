@@ -91,7 +91,7 @@ them. Window titles are private.
 scripts/logs.sh      # live stream
 ```
 
-In zsh, `log` is a shell builtin. Type `/usr/bin/log`. Scripts do that.
+In zsh, `log` is a shell builtin. Always type `/usr/bin/log`. Scripts do that.
 Scenarios filter by `processID`, so lines of other instances never count.
 
 ## Safety rules

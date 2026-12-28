@@ -54,7 +54,7 @@ one. Keep each entry short: the symptom, the cause, the fix.
   `AXStandardWindow` alone drops them. The filter accepts `AXDialog` when the
   window is minimized or the app is hidden. Limit: a real dialog of a hidden app
   shows too.
-- **A hung app stays isolated from the cache.** Each app has its own serial queue and
+- **A hung app leaves the cache responsive.** Each app has its own serial queue and
   AX messaging timeout (0.25 s). A failed read keeps the old windows of that app.
   The main thread applies results and leaves AX calls to the workers.
 - **Window ids are per session until mtt-zp3.5.** The worker assigns

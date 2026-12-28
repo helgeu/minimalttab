@@ -4,9 +4,9 @@ This is the target design. Update it when a step changes the design.
 
 ## Principle: functional core, imperative shell
 
-- **Core (pure):** value types and pure functions. It uses only the Swift
-  standard library and value types; it holds no globals and does no I/O. Unit
-  tests cover all of it.
+- **Core (pure):** value types and pure functions. It imports Foundation
+  only (no AppKit, no AX); it holds no globals and does no I/O. Unit tests cover
+  all of it.
 - **Shell (effects):** thin adapters that talk to macOS. They turn OS callbacks
   into core events and run the effects that the core returns. Keep logic out of
   them.
