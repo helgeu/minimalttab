@@ -7,9 +7,17 @@ struct Failure: Error { let message: String }
 /// `--field <key>` (anywhere in the arguments) prints one raw value instead of the JSON.
 nonisolated(unsafe) var requestedField: String?
 
+/// `--pid <pid>` (anywhere) selects one app instance instead of the bundle ID lookup.
+nonisolated(unsafe) var requestedPid: Int32?
+
 func emit(_ object: [String: Any]) {
   if let field = requestedField {
-    print(object[field].map { "\($0)" } ?? "")
+    let value = object[field]
+    if let number = value as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() {
+      print(number.boolValue ? "true" : "false")
+    } else {
+      print(value.map { "\($0)" } ?? "")
+    }
     return
   }
   guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
@@ -43,6 +51,12 @@ func axWindows(pid: pid_t) -> [AXUIElement] {
 }
 
 func app(bundleID: String) throws -> NSRunningApplication {
+  if let pid = requestedPid {
+    guard let found = NSRunningApplication(processIdentifier: pid) else {
+      throw Failure(message: "no running app with pid \(pid)")
+    }
+    return found
+  }
   guard let found = NSRunningApplication.runningApplications(withBundleIdentifier: bundleID).first
   else { throw Failure(message: "app not running: \(bundleID)") }
   return found
@@ -105,7 +119,7 @@ func installSignalHandlers(_ poster: KeyPoster) -> [DispatchSourceSignal] {
 func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
-      message: "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture")
+      message: "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window")
   }
   let rest = Array(args.dropFirst())
   switch command {
@@ -116,7 +130,8 @@ func run(_ args: [String]) throws {
   case "fixture":
     guard let action = rest.first else { throw Failure(message: "usage: fixture <action> [title]") }
     var info = ["action": action]
-    if rest.count > 1 { info["title"] = rest[1] }
+    if rest.count > 1 { info[action == "report-text" ? "path" : "title"] = rest[1] }
+    if let pid = requestedPid { info["pid"] = String(pid) }
     DistributedNotificationCenter.default().postNotificationName(
       Notification.Name("io.github.helgeu.mttFixture.command"), object: nil, userInfo: info,
       deliverImmediately: true)
@@ -131,6 +146,13 @@ func run(_ args: [String]) throws {
     let request = try KeySpec.parseArguments(rest).mapError { Failure(message: $0.message) }.get()
     let events = try KeySpec.parse(request.tokens).mapError { Failure(message: $0.message) }.get()
     try requireTrusted()
+    let frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
+    guard frontPid == request.expectFrontPid else {
+      throw Failure(
+        message:
+          "refusing to post keys: frontmost pid is \(frontPid.map(String.init) ?? "none"), expected \(request.expectFrontPid)"
+      )
+    }
     let poster = KeyPoster()
     let sources = installSignalHandlers(poster)
     defer {
@@ -138,6 +160,20 @@ func run(_ args: [String]) throws {
     }
     try poster.run(events, delayMs: request.delayMs)
     emit(["keys": request.tokens])
+  case "dump-window":
+    guard let pid = requestedPid, let title = rest.first else {
+      throw Failure(message: "usage: dump-window <title> --pid <pid> < dump.json")
+    }
+    let input = FileHandle.standardInput.readDataToEndOfFile()
+    guard let root = try JSONSerialization.jsonObject(with: input) as? [String: Any],
+      let windows = root["windows"] as? [[String: Any]]
+    else { throw Failure(message: "stdin is not a window dump") }
+    guard
+      let match = windows.first(where: {
+        ($0["pid"] as? Int) == Int(pid) && ($0["title"] as? String) == title
+      })
+    else { throw Failure(message: "window not in dump") }
+    emit(match)
   case "front":
     try requireTrusted()
     guard let front = NSWorkspace.shared.frontmostApplication else {
@@ -192,6 +228,10 @@ func run(_ args: [String]) throws {
 }
 
 var arguments = Array(CommandLine.arguments.dropFirst())
+if let index = arguments.firstIndex(of: "--pid"), index + 1 < arguments.count {
+  requestedPid = Int32(arguments[index + 1])
+  arguments.removeSubrange(index...(index + 1))
+}
 if let index = arguments.firstIndex(of: "--field"), index + 1 < arguments.count {
   requestedField = arguments[index + 1]
   arguments.removeSubrange(index...(index + 1))

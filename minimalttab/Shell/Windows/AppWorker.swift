@@ -86,7 +86,7 @@ final class AppWorker: @unchecked Sendable {
       retryLater(result)
       return
     }
-    if failures > 0 { Self.log.info("pid \(self.pid): AX responsive again") }
+    if failures > 0 { Self.log.notice("pid \(self.pid): AX responsive again") }
     failures = 0
     let entries = elements.map { element -> (element: AXUIElement, id: UInt64) in
       if let match = known.first(where: { CFEqual($0.element, element) }) { return match }
@@ -105,7 +105,7 @@ final class AppWorker: @unchecked Sendable {
     failures += 1
     let delay = RefreshBackoff.delayMilliseconds(afterFailures: failures)
     if failures == RefreshBackoff.unresponsiveThreshold {
-      Self.log.info("pid \(self.pid): AX unresponsive, code \(result.rawValue)")
+      Self.log.notice("pid \(self.pid): AX unresponsive, code \(result.rawValue)")
     }
     queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [self] in refresh() }
   }

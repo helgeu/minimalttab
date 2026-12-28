@@ -1,18 +1,27 @@
 #!/usr/bin/env bash
 # Control the mttFixture test app. Window titles must be unique. Usage:
 #   fixture.sh start [Alpha,Beta,Gamma] | minimize <title> | unminimize <title>
-#   fixture.sh hide | unhide | close <title> | quit
+#   fixture.sh hide | unhide | close <title> | text | clear-text | pid | quit
+# The fixture writes its PID to build/fixture.pid. Every command targets that PID.
+# `quit` stops only that PID, never by name.
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
-send() {
-  [ -x "$E2E_TOOL" ] || "$ROOT/scripts/build-harness.sh"
-  "$E2E_TOOL" fixture "$@" >/dev/null
+fixture_pid() {
+  local pid
+  pid="$(cat "$FIXTURE_PID_FILE" 2>/dev/null || true)"
+  if pid_alive "$pid" && [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$FIXTURE_APP/Contents/MacOS/mttFixture" ]; then
+    echo "$pid"
+  fi
 }
 
-is_running() {
-  pgrep -x mttFixture >/dev/null 2>&1
+send() {
+  local pid
+  pid="$(fixture_pid)"
+  [ -n "$pid" ] || { echo "fixture is not running" >&2; exit 1; }
+  [ -x "$E2E_TOOL" ] || "$ROOT/scripts/build-harness.sh"
+  "$E2E_TOOL" fixture "$@" --pid "$pid" >/dev/null
 }
 
 start() {
@@ -22,16 +31,33 @@ start() {
     exit 2
   fi
   [ -d "$FIXTURE_APP" ] || "$ROOT/scripts/build-harness.sh"
-  if is_running; then
-    echo "fixture already running" >&2
+  if [ -n "$(fixture_pid)" ]; then
+    echo "fixture already running (pid $(fixture_pid))" >&2
     exit 1
   fi
-  open -n "$FIXTURE_APP" --args --windows "$titles"
-  for _ in $(seq 1 50); do
-    is_running && return 0
+  mkdir -p "$ROOT/build"
+  rm -f "$FIXTURE_PID_FILE"
+  open -n "$FIXTURE_APP" --args --windows "$titles" --pid-file "$FIXTURE_PID_FILE"
+  for _ in $(seq 1 80); do
+    [ -n "$(fixture_pid)" ] && return 0
     sleep 0.1
   done
   echo "fixture did not start" >&2
+  exit 1
+}
+
+text() {
+  local out="$ROOT/build/fixture-text.txt"
+  rm -f "$out"
+  send report-text "$out"
+  for _ in $(seq 1 30); do
+    if [ -f "$out" ]; then
+      cat "$out"
+      return 0
+    fi
+    sleep 0.1
+  done
+  echo "fixture did not report its text" >&2
   exit 1
 }
 
@@ -41,10 +67,15 @@ case "$cmd" in
   minimize | unminimize | close)
     [ -n "${2:-}" ] || { echo "usage: fixture.sh $cmd <title>" >&2; exit 2; }
     send "$cmd" "$2" ;;
-  hide | unhide) send "$cmd" ;;
+  hide | unhide | clear-text) send "$cmd" ;;
+  text) text ;;
+  pid) fixture_pid ;;
   quit)
+    pid="$(fixture_pid)"
+    [ -n "$pid" ] || exit 0
     send quit
-    for _ in $(seq 1 30); do is_running || exit 0; sleep 0.1; done
-    pkill -x mttFixture || true ;;
-  *) echo "usage: fixture.sh start [titles] | minimize|unminimize|close <title> | hide | unhide | quit" >&2; exit 2 ;;
+    for _ in $(seq 1 30); do pid_alive "$pid" || break; sleep 0.1; done
+    pid_alive "$pid" && kill "$pid" 2>/dev/null || true
+    rm -f "$FIXTURE_PID_FILE" ;;
+  *) echo "usage: fixture.sh start [titles] | minimize|unminimize|close <title> | hide | unhide | text | clear-text | pid | quit" >&2; exit 2 ;;
 esac

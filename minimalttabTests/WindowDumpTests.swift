@@ -42,4 +42,20 @@ final class WindowDumpTests: XCTestCase {
     let decoded = try JSONDecoder().decode(WindowDump.self, from: try dump.jsonData())
     XCTAssertEqual(decoded, dump)
   }
+
+  func testMakeFromCacheMapsFlags() {
+    let info = WindowInfo(
+      id: 1, windowID: nil, pid: 9, bundleID: "b.c", appName: "App", title: "T",
+      isMinimized: true, isAppHidden: true, role: "AXWindow", subrole: nil)
+    let dump = WindowDump.make(from: WindowCache(apps: [:], windows: [info]))
+    XCTAssertEqual(dump.schemaVersion, 1)
+    XCTAssertEqual(
+      dump.windows,
+      [
+        WindowSnapshot(
+          appName: "App", bundleID: "b.c", pid: 9, title: "T", isMinimized: true,
+          isHidden: true, windowID: nil)
+      ])
+    XCTAssertEqual(dump.mru, [])
+  }
 }

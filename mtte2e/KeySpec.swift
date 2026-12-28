@@ -38,20 +38,23 @@ struct KeySpecError: Error, Equatable {
 struct KeysRequest: Equatable {
   let tokens: [String]
   let delayMs: Int
+  let expectFrontPid: Int32
 }
 
 enum KeySpec {
   static let keyCodes: [String: UInt16] = [
-    "tab": 0x30, "esc": 0x35, "return": 0x24, "space": 0x31, "grave": 0x32,
+    "tab": 0x30, "esc": 0x35, "return": 0x24, "space": 0x31, "grave": 0x32, "e": 0x0E,
   ]
 
   static func flags(for held: Set<KeyModifier>) -> UInt64 {
     held.reduce(0) { $0 | $1.flagMask }
   }
 
-  /// Parse the arguments after `keys`: tokens and an optional `--delay-ms N`.
+  /// Parse the arguments after `keys`: tokens, `--expect-front-pid N` (required),
+  /// and an optional `--delay-ms N`.
   static func parseArguments(_ args: [String]) -> Result<KeysRequest, KeySpecError> {
     var delay = 50
+    var expectedPid: Int32?
     var tokens: [String] = []
     var index = 0
     while index < args.count {
@@ -61,13 +64,23 @@ enum KeySpec {
         }
         delay = value
         index += 2
+      } else if args[index] == "--expect-front-pid" {
+        guard index + 1 < args.count, let value = Int32(args[index + 1]), value > 0 else {
+          return .failure(KeySpecError(message: "--expect-front-pid needs a positive integer"))
+        }
+        expectedPid = value
+        index += 2
       } else {
         tokens.append(args[index])
         index += 1
       }
     }
+    guard let expectedPid else {
+      return .failure(
+        KeySpecError(message: "--expect-front-pid <pid> is required (key safety guard)"))
+    }
     guard !tokens.isEmpty else { return .failure(KeySpecError(message: "empty key spec")) }
-    return .success(KeysRequest(tokens: tokens, delayMs: delay))
+    return .success(KeysRequest(tokens: tokens, delayMs: delay, expectFrontPid: expectedPid))
   }
 
   /// Validate the whole spec and return the events. Nothing is posted here.

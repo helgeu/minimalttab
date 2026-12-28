@@ -28,7 +28,7 @@ final class WindowCacheStore {
       },
     ]
     NSWorkspace.shared.runningApplications.forEach(register)
-    Self.log.info("window cache started")
+    Self.log.notice("window cache started")
   }
 
   private func observe(

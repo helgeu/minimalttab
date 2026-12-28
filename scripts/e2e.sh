@@ -1,12 +1,16 @@
 #!/usr/bin/env bash
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
-# Needs a GUI session and Accessibility permission for the terminal app.
-# Usage: e2e.sh [scenario]   (default: smoke)
+# Needs a GUI session and the Device Control and Data Access permission for the
+# terminal app. Takes the run lock. Acts only on processes that it started.
+# Usage: e2e.sh [smoke|hotkey|windows]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 cd "$ROOT"
+
+FAILURES=0
+SCENARIO_START=""
 
 die() {
   echo "e2e FAIL: $*" >&2
@@ -15,55 +19,206 @@ die() {
 
 cleanup() {
   "$ROOT/scripts/fixture.sh" quit >/dev/null 2>&1 || true
-  pkill -x mttFixture >/dev/null 2>&1 || true
+  stop_own_instance >/dev/null 2>&1 || true
+  release_run_lock
 }
 
 assert_eq() {
   [ "$1" = "$2" ] || die "$3: expected '$2', got '$1'"
 }
 
+# Like assert_eq, but it records the failure and goes on.
+soft_eq() {
+  if [ "$1" = "$2" ]; then
+    echo "  ok: $3"
+  else
+    echo "  FAIL: $3: expected '$2', got '$1'" >&2
+    FAILURES=$((FAILURES + 1))
+  fi
+}
+
 require_permission() {
   if ! "$E2E_TOOL" trusted >/dev/null 2>&1; then
-    echo "e2e BLOCKED: the terminal has no Accessibility permission." >&2
-    echo "Grant Accessibility to Ghostty: System Settings → Privacy & Security → Accessibility" >&2
+    echo "e2e BLOCKED: the terminal has no Device Control and Data Access permission." >&2
+    echo "Grant it to Ghostty: System Settings → Privacy & Security → Device Control and Data Access" >&2
     exit 3
   fi
 }
 
+fixture_pid() {
+  "$ROOT/scripts/fixture.sh" pid
+}
+
+fx() {
+  "$ROOT/scripts/fixture.sh" "$@"
+}
+
+e2e() {
+  "$E2E_TOOL" "$@"
+}
+
+# Start the fixture, bring it to the front, and wait until it is frontmost.
+start_fixture_front() {
+  local titles="$1" first="${1%%,*}" pid
+  fx start "$titles"
+  pid="$(fixture_pid)"
+  sleep 1
+  e2e activate "$FIXTURE_BUNDLE_ID" "$first" --pid "$pid" >/dev/null
+  for _ in $(seq 1 50); do
+    [ "$(e2e front --field pid 2>/dev/null || true)" = "$pid" ] && return 0
+    sleep 0.1
+  done
+  die "fixture (pid $pid) did not become frontmost"
+}
+
+# Post keys. The helper refuses unless the fixture is frontmost.
+send_keys() {
+  e2e keys "$@" --expect-front-pid "$(fixture_pid)" >/dev/null
+}
+
+dump_field() {
+  local title="$1" field="$2"
+  "$APP_BINARY" --dump-windows | e2e dump-window "$title" --pid "$(fixture_pid)" --field "$field" \
+    2>/dev/null || echo "missing"
+}
+
+# Hotkey log messages (show/select/commit/hide) of one instance since scenario start.
+hotkey_log() {
+  /usr/bin/log show --style compact --start "$SCENARIO_START" \
+    --predicate "processID == $1 AND category == \"hotkey\"" 2>/dev/null \
+    | grep -E '(show|select|commit) step=|\] hide$' | sed -E 's/.*\] //' || true
+}
+
+wait_for_log_count() {
+  local pid="$1" count="$2"
+  for _ in $(seq 1 40); do
+    [ "$(hotkey_log "$pid" | wc -l | tr -d ' ')" -ge "$count" ] && return 0
+    sleep 0.25
+  done
+}
+
 scenario_smoke() {
-  "$ROOT/scripts/fixture.sh" start "Alpha,Beta,Gamma"
-  sleep 1
-  "$E2E_TOOL" activate "$FIXTURE_BUNDLE_ID" Beta >/dev/null
-  "$E2E_TOOL" front
-  assert_eq "$("$E2E_TOOL" front --field bundleID)" "$FIXTURE_BUNDLE_ID" "front app"
-  assert_eq "$("$E2E_TOOL" front --field title)" "Beta" "front window title"
+  start_fixture_front "Alpha,Beta,Gamma"
+  local pid
+  pid="$(fixture_pid)"
+  e2e activate "$FIXTURE_BUNDLE_ID" Beta --pid "$pid" >/dev/null
+  e2e front
+  assert_eq "$(e2e front --field bundleID)" "$FIXTURE_BUNDLE_ID" "front app"
+  assert_eq "$(e2e front --field title)" "Beta" "front window title"
 
-  "$E2E_TOOL" keys opt-down tab opt-up >/dev/null || die "keys command failed"
-  "$E2E_TOOL" front >/dev/null || die "front failed after keys"
-  "$E2E_TOOL" modifiers
-  assert_eq "$("$E2E_TOOL" modifiers --field option)" "false" "option key stuck"
-  assert_eq "$("$E2E_TOOL" modifiers --field shift)" "false" "shift key stuck"
+  send_keys opt-down tab opt-up || die "keys command failed"
+  e2e front >/dev/null || die "front failed after keys"
+  e2e modifiers
+  assert_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  assert_eq "$(e2e modifiers --field shift)" "false" "shift key stuck"
 
-  "$ROOT/scripts/fixture.sh" minimize Gamma
+  fx minimize Gamma
   sleep 1
-  "$E2E_TOOL" windows "$FIXTURE_BUNDLE_ID"
-  assert_eq "$("$E2E_TOOL" windows "$FIXTURE_BUNDLE_ID" --field minimizedTitles)" "Gamma" \
+  e2e windows "$FIXTURE_BUNDLE_ID" --pid "$pid"
+  assert_eq "$(e2e windows "$FIXTURE_BUNDLE_ID" --pid "$pid" --field minimizedTitles)" "Gamma" \
     "minimized windows"
 
   local dump
-  dump="$("$APP/Contents/MacOS/minimalttab" --dump-windows)"
+  dump="$("$APP_BINARY" --dump-windows)"
   assert_eq "$(echo "$dump" | plutil -extract schemaVersion raw -o - -)" "1" "dump schemaVersion"
   echo "e2e smoke: PASS"
 }
 
+scenario_hotkey() {
+  require_no_foreign_instance || exit 4
+  start_instance
+  local app_pid
+  app_pid="$(recorded_instance)"
+  for _ in $(seq 1 100); do
+    hotkey_tap_ready "$app_pid" && break
+    sleep 0.1
+  done
+  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: the app has no permission?"
+
+  start_fixture_front "Alpha"
+  fx clear-text
+
+  echo "step 1: Option+Tab"
+  send_keys opt-down tab opt-up
+  assert_eq "$(fx text | od -An -c | tr -d ' ')" "" "no tab inserted by Option+Tab"
+  wait_for_log_count "$app_pid" 3
+  local want1 got
+  want1=$'show step=1\ncommit step=1\nhide'
+  got="$(hotkey_log "$app_pid")"
+  assert_eq "$got" "$want1" "log of Option+Tab"
+
+  echo "step 2: Option+Tab x3, Shift+Tab, release"
+  send_keys opt-down tab tab tab shift-tab opt-up
+  wait_for_log_count "$app_pid" 9
+  got="$(hotkey_log "$app_pid")"
+  assert_eq "$got" "$want1"$'\n'$'show step=1\nselect step=2\nselect step=3\nselect step=2\ncommit step=2\nhide' \
+    "log of Option+Tab x3 + Shift+Tab"
+  assert_eq "$(fx text | od -An -c | tr -d ' ')" "" "no tab inserted by the sequence"
+
+  echo "step 3: plain Tab"
+  send_keys tab
+  sleep 0.3
+  assert_eq "$(fx text | od -An -c | tr -d ' ')" '\t' "plain Tab inserts a tab"
+  assert_eq "$(hotkey_log "$app_pid" | wc -l | tr -d ' ')" "9" "plain Tab adds no hotkey log"
+
+  echo "step 4: Option+E, E"
+  fx clear-text
+  send_keys opt-e e
+  sleep 0.3
+  # On a dead-key layout the text is "é". On a layout where Option+E gives "é"
+  # at once (for example Norwegian), the second E adds "e". Both start with "é".
+  local accent
+  accent="$(fx text | od -An -tx1 | tr -d ' \n')"
+  assert_eq "${accent:0:4}" "c3a9" "Option+E inserts é (not swallowed)"
+  e2e modifiers
+  assert_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  echo "e2e hotkey: PASS"
+}
+
+hotkey_tap_ready() {
+  /usr/bin/log show --style compact --start "$SCENARIO_START" \
+    --predicate "processID == $1 AND category == \"hotkey\"" 2>/dev/null \
+    | grep -q "event tap created"
+}
+
+scenario_windows() {
+  fx start "Alpha,Beta,Gamma"
+  sleep 1
+  fx minimize Beta
+  sleep 1.5
+  echo "minimized Beta:"
+  soft_eq "$(dump_field Beta isMinimized)" "true" "Beta isMinimized"
+  soft_eq "$(dump_field Alpha isMinimized)" "false" "Alpha isMinimized"
+
+  fx hide
+  sleep 1.5
+  echo "app hidden:"
+  soft_eq "$(dump_field Alpha isHidden)" "true" "Alpha isHidden"
+  soft_eq "$(dump_field Beta isHidden)" "true" "Beta isHidden"
+
+  fx unhide
+  fx unminimize Beta
+  sleep 2
+  echo "unhidden and unminimized:"
+  soft_eq "$(dump_field Beta isMinimized)" "false" "Beta isMinimized"
+  soft_eq "$(dump_field Alpha isHidden)" "false" "Alpha isHidden"
+  soft_eq "$(dump_field Beta isHidden)" "false" "Beta isHidden"
+  [ "$FAILURES" = 0 ] || die "windows: $FAILURES assertion(s) failed"
+  echo "e2e windows: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke) ;;
-  *) echo "unknown scenario: $scenario (available: smoke)" >&2; exit 2 ;;
+  smoke | hotkey | windows) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT
-pkill -x mttFixture >/dev/null 2>&1 || true
+acquire_run_lock
+SCENARIO_START="$(date '+%Y-%m-%d %H:%M:%S')"
+if [ -n "$(fixture_pid)" ]; then
+  die "a fixture from this worktree already runs (pid $(fixture_pid)); run scripts/fixture.sh quit"
+fi
 "$ROOT/scripts/build.sh"
 "$ROOT/scripts/build-harness.sh"
 require_permission
