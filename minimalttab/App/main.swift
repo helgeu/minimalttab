@@ -1,4 +1,11 @@
 import AppKit
+import Foundation
+
+#if DEBUG
+  if CommandLine.arguments.contains("--dump-windows") {
+    exit(MainActor.assumeIsolated { WindowDumpRunner.run() })
+  }
+#endif
 
 MainActor.assumeIsolated {
   let app = NSApplication.shared

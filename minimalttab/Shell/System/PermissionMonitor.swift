@@ -43,7 +43,7 @@ final class PermissionMonitor {
     let new = PermissionState(isTrusted: AXIsProcessTrusted())
     guard new != state else { return }
     state = new
-    Self.log.info("permission changed: allowed=\(new == .allowed)")
+    Self.log.notice("permission changed: allowed=\(new == .allowed)")
     onChange(new)
     updatePolling()
   }

@@ -59,6 +59,36 @@ one. Keep each entry short: the symptom, the cause, the fix.
   stay meanwhile. The log says when an app is unresponsive.
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
 
+## Test harness
+
+- **The terminal is the responsible process for TCC.** `mtte2e` run from
+  Ghostty uses the Accessibility permission of Ghostty, not of `mtte2e`.
+  Without it, `AXIsProcessTrusted()` is false and `keys`, `front`, `windows`,
+  and `activate` fail.
+- **Posting CGEvents needs Accessibility.** `mtte2e keys` checks it first.
+- **Modifier keys are `flagsChanged` events.** `mtte2e keys` posts Option and
+  Shift as `flagsChanged` events with the new flag state. A key event posted
+  while Option is held carries `.maskAlternate`. After `opt-up`, the flags are
+  clear. An event tap must listen for `flagsChanged` to see the Option release,
+  and read `event.flags` (not the key code alone). Events use one
+  `.hidSystemState` source. Check for a stuck modifier with `mtte2e modifiers`.
+- **Option+E depends on the keyboard layout.** On a dead-key layout it gives
+  `é` after the next `e`. On Norwegian it gives `é` at once. The `hotkey`
+  scenario only checks that the text starts with `é`.
+- **`log` is a zsh builtin.** Use `/usr/bin/log`.
+- **PID reuse can make a stale lock look live.** The lock checks only that the
+  owner PID is alive (`kill -0`). If the OS reuses the PID for another process,
+  a dead owner looks alive and the lock waits until the timeout. Remove such a
+  lock by hand after you check the owner (`${TMPDIR}minimalttab-run.lock/owner`).
+- **Never use name-based kill.** It killed the owner's test instance. Scripts
+  record PIDs and check the binary path before a stop.
+- **`#if DEBUG` needs an explicit flag.** `project.yml` sets
+  `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug. Without it,
+  `--dump-windows` is not compiled in and the app starts its UI.
+- **Short strings are not visible to `strings`.** Swift stores strings of 15
+  bytes or less inline in code. To check that Release has no `--dump-windows`,
+  run the Release binary with the flag: it must print nothing and keep running.
+
 ## Build and CI
 
 - **`@testable import` needs `ENABLE_TESTABILITY=YES`.** xcodegen without the

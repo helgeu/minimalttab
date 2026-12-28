@@ -33,7 +33,7 @@ final class HotkeyTap {
     tap = port
     source = runLoopSource
     CGEvent.tapEnable(tap: port, enable: true)
-    Self.log.info("event tap created")
+    Self.log.notice("event tap created")
   }
 
   func stop() {
@@ -42,7 +42,7 @@ final class HotkeyTap {
     tap = nil
     source = nil
     apply(.reset)
-    Self.log.info("event tap stopped")
+    Self.log.notice("event tap stopped")
   }
 
   /// Returns true when the event must not reach other apps.
@@ -78,10 +78,10 @@ final class HotkeyTap {
 
   private static func run(_ effect: SwitcherEffect) {
     switch effect {
-    case .show(let step): log.info("show step=\(step)")
-    case .select(let step): log.info("select step=\(step)")
-    case .commit(let step): log.info("commit step=\(step)")
-    case .hide: log.info("hide")
+    case .show(let step): log.notice("show step=\(step)")
+    case .select(let step): log.notice("select step=\(step)")
+    case .commit(let step): log.notice("commit step=\(step)")
+    case .hide: log.notice("hide")
     }
   }
 
