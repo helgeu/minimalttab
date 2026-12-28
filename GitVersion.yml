@@ -24,5 +24,11 @@ calculation:
         of-merged-branch: false
       track-merge-target: false
       source-branches: [main]
+    release:
+      regex: ^$
+    pull-request:
+      regex: ^$
+    unknown:
+      regex: ^$
 output:
   assembly-versioning-scheme: MajorMinorPatch
