@@ -15,8 +15,8 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
 
 ## Hard rules
 
-- **Clean-room.** Never open, search, or copy alt-tab-macos (GPL-3.0) or other
-  GPL window switchers. Use Apple documentation only.
+- **Clean-room.** Use Apple documentation and this repo as the only sources.
+  Write all code as original work.
 - **Separate review.** The agent that writes code never reviews it. A new
   reviewer session does.
 - **One issue, one branch, one PR.** Branch from up-to-date `main`. Squash-merge.
