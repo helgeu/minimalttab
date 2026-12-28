@@ -1,7 +1,7 @@
 # Reviewer workflow
 
 You review one PR for one beads issue. You are a separate agent. You did not
-write this code. Be critical. Do not edit code and do not push.
+write this code. Be critical. Leave the code and the branch unchanged.
 
 ## Inputs
 
@@ -9,10 +9,11 @@ write this code. Be critical. Do not edit code and do not push.
 - The PR: `gh pr view <n>` and `gh pr diff <n>`.
 - Context: `AGENTS.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `docs/GOTCHAS.md`.
 
-Check out the branch and run `scripts/check.sh` yourself. Do not trust the
-implementer's report. Run the relevant e2e scenarios yourself
-(`scripts/e2e.sh <scenario>`, see `docs/TESTING.md`). Process rule: act only on
-processes that you started, never `pkill` by name, use the run lock.
+Check out the branch and run `scripts/check.sh` yourself. Take the
+implementer's report as a claim to verify. Run the relevant e2e scenarios yourself
+(`scripts/e2e.sh <scenario>`, see `docs/TESTING.md`). Act only on
+processes that you started, stop them by recorded PID, and use the scripts
+that take the run lock.
 
 ## Checklist
 
@@ -20,6 +21,7 @@ processes that you started, never `pkill` by name, use the run lock.
 - Each acceptance criterion is met, with evidence. List each one as met / not
   met / not checkable.
 - Nothing outside the issue scope was added.
+- Mark an item `[x]` only with evidence you checked yourself.
 
 ### Correctness
 - Logic errors, off-by-one, wrong state transitions, missing edge cases (no
@@ -42,14 +44,17 @@ processes that you started, never `pkill` by name, use the run lock.
 - Tests check behaviour, not implementation details.
 
 ### Security and hygiene
-- No secrets, team IDs, or certificates in the diff. No forbidden files
+- The diff has no secrets, team IDs, or certificates, and no forbidden files
   (see `AGENTS.md`).
-- Clean-room: all code is original work based on Apple documentation and this repo.
+- Clean-room: all code, structure, and assets are original work; sources: Apple
+  documentation and this repo.
 - Private API use is only in `Shell/Private/`.
 
 ### Docs and commits
 - `docs/ARCHITECTURE.md` and `docs/GOTCHAS.md` are updated when needed.
 - Commits follow Conventional Commits; subject = what, body = why.
+- A CI or toolchain change cites the local Xcode version
+  (`xcodebuild -version`) and the runner-images readme in the PR body.
 
 ## Output
 
@@ -71,7 +76,10 @@ scripts/check.sh: pass/fail (summary)
 ```
 
 APPROVE only when there are no BLOCKER or MAJOR findings and every acceptance
-criterion is met or explained.
+item is `[x]`. Answer CHANGES REQUESTED, or "BLOCKED: needs e2e", when any item
+is partial, pending, or not checkable. The orchestrator merges only fully
+checked PRs.
 
+Before a claim about your own past actions, quote the source first.
 Report anything that went wrong to the orchestrator so it can start an
 incident retro.

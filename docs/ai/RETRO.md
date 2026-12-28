@@ -40,6 +40,7 @@ Triggers:
 3. When an incident comes back after an action that was meant to stop it.
 
 Who: a fresh agent that did not write or review the retro under assessment.
+It names this in the section.
 
 Output: a "Meta-retro" section in the day file or the epic file. Findings
 become `process` beads issues and follow the same owner approval flow.
@@ -84,7 +85,7 @@ become `process` beads issues and follow the same owner approval flow.
 - Why the current rules let it through
 - Changes (A<n>: ...)
 ## What went well
-## Meta-retro (epic retros, and when an incident comes back)
+## Meta-retro (after the first retro, in every epic retro, and when an incident comes back)
 ## Action items
 | ID | Change | Owner | Priority | Beads |
 ```
@@ -107,5 +108,6 @@ Owner values: orchestrator, implementer, reviewer, scripts.
   ("use `$TMPDIR` for scratch files", "act only on PIDs you started").
 - Use plain language (Simplified Technical English). Use app names only;
   leave out window titles, file names and personal data.
-- Work only inside the repo (including `.worktrees/`) and `$TMPDIR`.
-- Read data only through `gh`, `bd`, and git; the orchestrator runs the app and e2e.
+- Work in the repo (including `.worktrees/`) and `$TMPDIR`.
+- Read data through `gh`, `bd`, and git; the orchestrator runs the app and e2e.
+- The brief for a retro agent has the safety block of `docs/ai/BRIEF.md`.

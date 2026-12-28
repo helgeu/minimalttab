@@ -7,7 +7,7 @@ work. A separate reviewer agent does that.
 
 1. Read `AGENTS.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `docs/GOTCHAS.md`.
 2. Run `bd show <id>`. The acceptance criteria are your definition of done.
-   If a criterion is unclear or wrong, stop and report. Do not guess.
+   If a criterion is unclear or wrong, stop and report.
 3. Run `bd update <id> --claim`.
 4. Start from an up-to-date `main`:
    ```bash
@@ -18,26 +18,31 @@ work. A separate reviewer agent does that.
 
 ## While you work
 
-- **Clean-room rule.** Use Apple documentation and this repo as the only
-  sources. Write all code as original work.
+- **Clean-room rule.** All code, structure, and assets are original work;
+  sources: Apple documentation and this repo.
 - **Scope.** Change only what the issue needs. Put new ideas in a new beads
-  issue (`bd create ... --parent mtt-ale`). Do not build them.
+  issue (`bd create ... --parent mtt-ale`).
 - **Functional style.** Pure logic goes in `Core/` and has tests. Write the
   test first when you can. Keep shell adapters thin.
 - **Gotchas.** When you learn a non-obvious fact, add it to `docs/GOTCHAS.md`.
+- **Paths and processes.** Work in your worktree (`.worktrees/<name>`) and
+  `$TMPDIR`. Put scratch builds in the worktree `build/` folder. Act only on
+  PIDs that you started.
+- **Toolchain.** A CI or toolchain change cites the local version
+  (`xcodebuild -version`) and the runner-images readme in the PR body.
 - **Architecture.** If you change the design, update `docs/ARCHITECTURE.md`.
 
 ## Before you commit
 
-1. Run `scripts/check.sh`. It must pass. Do not push red code.
+1. Run `scripts/check.sh` and fix it until it passes.
 2. Run the e2e scenarios that touch your change (`scripts/e2e.sh <scenario>`,
    see `docs/TESTING.md`). Write down the result of each. Check by hand only
-   what a robot cannot judge. Process rule: act only on processes that you
-   started, by PID. Never `pkill` by name. Use the run lock (the scripts do).
+   what a robot cannot judge. Stop processes by the PID you recorded. The
+   scripts take the run lock.
 3. Commit with Conventional Commits. The subject says what changes; the body
    says why. Footer: `Refs: mtt-zp3.N`.
 4. Run `vale-commit origin/main..HEAD` if it is installed. Fix all findings.
-5. Never use `--no-verify`. If a hook fails, fix the cause.
+5. Let every hook run. If a hook fails, fix the cause.
 
 ## Hand-off
 
@@ -47,10 +52,11 @@ work. A separate reviewer agent does that.
 2. Add a note: `bd update <id> --notes "PR: <url>. Checked: ..."`.
 3. Report back: the PR URL, the check results, and any criterion you could not
    check (with the reason).
-4. Do not close the issue. The orchestrator closes it after review and merge.
-
-- Report anything that went wrong to the orchestrator so it can start an
-  incident retro.
+4. Release your claim: `bd update <id> -s open -a -`.
+5. Leave the issue open. The orchestrator closes it after review and merge.
+6. Report anything that went wrong to the orchestrator so it can start an
+   incident retro.
+7. Before a claim about your own past actions, quote the source first.
 
 ## Fix loop
 

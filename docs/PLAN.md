@@ -29,11 +29,19 @@ switches to the selected window.
 | Distribution | Developer ID + notarization. GitHub Releases + Homebrew tap `helgeu/homebrew-tap`. No Mac App Store (the sandbox blocks the AX window API). |
 | Versions | release-please from Conventional Commits. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
-| License | MIT. Clean-room: original work, based on Apple documentation and this repo only. |
+| License | MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo. |
 | Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
 | Bundle ID | `io.github.helgeu.minimalttab` |
 | Repo | `github.com/helgeu/minimalttab` (public) |
 | Retrospectives | Binding. Incident retro, step check, epic retro by a fresh agent; action items as `process` issues that the owner approves. See `docs/ai/RETRO.md`. |
+
+### Option table
+
+When a choice costs the owner time or a permission, write a table before you
+ask, then ask:
+
+| Option | Owner cost | Agent cost | Risk |
+|---|---|---|---|
 
 ## Known limits (document in README)
 
@@ -62,6 +70,8 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 Backlog: epic `mtt-ale` (Improvements). Do not start before v1 is closed.
 
 ## Workflow
+
+Start parallel agents only after `mtt-zp3.15` (the process rules) is merged.
 
 - Orchestrator (Opus 5.5): plans, writes acceptance criteria, starts agents,
   merges, closes issues. Does not write production code. Does not review code.
