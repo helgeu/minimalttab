@@ -22,6 +22,7 @@ settings:
     Debug:
       ONLY_ACTIVE_ARCH: YES
       ENABLE_TESTABILITY: YES
+      SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
 targets:
   minimalttab:
     type: application
@@ -54,6 +55,22 @@ targets:
         TEST_HOST: $(BUILT_PRODUCTS_DIR)/minimalttab.app/Contents/MacOS/minimalttab
         BUNDLE_LOADER: $(TEST_HOST)
         GENERATE_INFOPLIST_FILE: YES
+  mttFixture:
+    type: application
+    platform: macOS
+    sources: [mttFixture]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.mttFixture
+        PRODUCT_NAME: mttFixture
+        GENERATE_INFOPLIST_FILE: YES
+  mtte2e:
+    type: tool
+    platform: macOS
+    sources: [mtte2e]
+    settings:
+      base:
+        PRODUCT_NAME: mtte2e
 schemes:
   minimalttab:
     build:
@@ -61,3 +78,8 @@ schemes:
         minimalttab: all
     test:
       targets: [minimalttabTests]
+  harness:
+    build:
+      targets:
+        mttFixture: all
+        mtte2e: all

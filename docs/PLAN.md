@@ -43,6 +43,7 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 
 0. `mtt-zp3.12` Git hygiene: portable hooks, gitleaks, `.gitignore`, push protection
 1. `mtt-zp3.1` Scaffold: project, scripts, CI, release-please
+2. `mtt-zp3.13` Test harness: fixture app, `--dump-windows`, e2e helper and scripts
 2. `mtt-zp3.2` Accessibility permission
 3. `mtt-zp3.3` Hotkey + pure state machine
 4. `mtt-zp3.4` Window cache
@@ -53,6 +54,7 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 9. `mtt-zp3.9` Release pipeline (signed, notarized, Homebrew)
 10. `mtt-zp3.10` Launch at login
 11. `mtt-zp3.11` Daily-driver hardening
+12. `mtt-zp3.14` CI follow-up for the harness (e2e on a runner, if a GUI session is possible)
 
 Backlog: epic `mtt-ale` (Improvements). Do not start before v1 is closed.
 

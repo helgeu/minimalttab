@@ -11,6 +11,28 @@
 | `logs.sh` | Stream the app logs (subsystem `io.github.helgeu.minimalttab`). |
 | `format.sh` | Format Swift files in place. `--check` only lints (strict). |
 | `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. |
+| `build-harness.sh` | Build the test fixture app `mttFixture` and the helper `mtte2e` (Debug). `check.sh` runs it. |
+| `fixture.sh` | Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
+| `e2e.sh` | Run end-to-end scenarios (`smoke`). Needs a GUI session and Accessibility for the terminal. Not in `check.sh` or CI. |
 | `reset-permissions.sh` | Reset the Accessibility permission for the app. |
 
 Set `CODE_SIGNING_ALLOWED=NO` to build without signing (CI does this).
+
+## Test harness
+
+- `mttFixture` (`mttFixture/`) is a normal app with titled windows. Start it with
+  `--windows "Alpha,Beta,Gamma"`. It reads commands from the distributed
+  notification `io.github.helgeu.mttFixture.command` (`action`, `title`).
+- `mtte2e` (`mtte2e/`) prints one JSON object per call and exits non-zero on
+  failure: `trusted`, `keys <spec> [--delay-ms N]`, `front`, `windows <bundle-id>`,
+  `activate <bundle-id> [title]`, `fixture <action> [title]`.
+  Key spec example: `opt-down tab tab shift-tab opt-up`.
+- `minimalttab --dump-windows` (Debug only) prints the window cache and MRU as
+  JSON. Schema: `WindowDump` in `minimalttab/Core/WindowDump.swift`
+  (`schemaVersion`, `windows`, `mru`). Until `mtt-zp3.4`, both lists are empty.
+- Permission: the terminal that runs `e2e.sh` (Ghostty) needs Accessibility.
+  Check with `build/Build/Products/Debug/mtte2e trusted`. `e2e.sh` exits with
+  code 3 and a message when the permission is missing.
+- Add a scenario: write a `scenario_<name>` function in `e2e.sh` and add the
+  name to the `case` list.
+- The fixture and helper are separate targets. The app does not depend on them.
