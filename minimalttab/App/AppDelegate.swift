@@ -6,6 +6,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "app")
   private var statusItem: NSStatusItem?
   private var monitor: PermissionMonitor?
+  private let windowCache = WindowCacheStore()
+  #if DEBUG
+    private lazy var debugWindows = DebugWindowsMenu { [windowCache] in windowCache.cache.windows }
+  #endif
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -27,5 +31,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     statusItem?.menu = makeStatusMenu(
       version: AppInfo.versionString(from: Bundle.main.infoDictionary),
       permission: state, target: self, openSettings: #selector(openPermissionSettings))
+    #if DEBUG
+      if let menu = statusItem?.menu { debugWindows.attach(to: menu) }
+    #endif
+    if state == .allowed { windowCache.start() }
   }
 }

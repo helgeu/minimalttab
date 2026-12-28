@@ -46,6 +46,17 @@ one. Keep each entry short: the symptom, the cause, the fix.
   keeps fallbacks. Never test URLs with `open` on the owner's Mac (it opens UI).
 - **`DEBUG` is not set by default.** `project.yml` sets
   `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug only.
+- **The window cache lists windows of all Spaces.** `kAXWindowsAttribute` returns
+  windows from other Spaces for many apps. v1 of the cache (mtt-zp3.4) keeps all
+  of them. Exact current-Space filtering needs window ids. It moves to mtt-zp3.5.
+- **A hung app must not block the cache.** Each app has its own serial queue and
+  AX messaging timeout (0.25 s). A failed read keeps the old windows of that app.
+  The main thread never calls AX. It only applies results.
+- **Window ids are per session until mtt-zp3.5.** The worker assigns
+  `pid << 32 | counter` and matches AX elements with `CFEqual`.
+- **A new `AXObserver` can fail early after app launch.** A failed read retries
+  with back-off (0.5 s, 1 s, 2 s, ... max 10 s) until it works. The old windows
+  stay meanwhile. The log says when an app is unresponsive.
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
 
 ## Build and CI
