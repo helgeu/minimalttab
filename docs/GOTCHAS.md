@@ -54,8 +54,9 @@ one. Keep each entry short: the symptom, the cause, the fix.
   The main thread never calls AX. It only applies results.
 - **Window ids are per session until mtt-zp3.5.** The worker assigns
   `pid << 32 | counter` and matches AX elements with `CFEqual`.
-- **A new `AXObserver` can fail early after app launch.** The worker retries the
-  first read up to 5 times.
+- **A new `AXObserver` can fail early after app launch.** A failed read retries
+  with back-off (0.5 s, 1 s, 2 s, ... max 10 s) until it works. The old windows
+  stay meanwhile. The log says when an app is unresponsive.
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
 
 ## Build and CI

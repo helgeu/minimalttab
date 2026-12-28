@@ -17,6 +17,8 @@
     }
 
     func attach(to menu: NSMenu) {
+      guard item.menu !== menu else { return }
+      item.menu?.removeItem(item)
       menu.insertItem(item, at: max(menu.items.count - 2, 0))
       menu.delegate = self
     }

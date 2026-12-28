@@ -14,10 +14,6 @@ enum WindowChange: Equatable, Sendable {
   case appLaunched(AppRecord)
   case appTerminated(pid: Int32)
   case windowsReplaced(pid: Int32, [WindowInfo])
-  case windowCreated(WindowInfo)
-  case windowDestroyed(id: UInt64)
-  case titleChanged(id: UInt64, title: String)
-  case minimizedChanged(id: UInt64, isMinimized: Bool)
   case appHidden(pid: Int32)
   case appUnhidden(pid: Int32)
 }
@@ -47,25 +43,6 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
       + infos.filter { $0.pid == pid }.map { stamp($0, record) }.filter(WindowRules.isSwitchable)
     return next
 
-  case .windowCreated(let info):
-    guard let record = cache.apps[info.pid] else { return cache }
-    let window = stamp(info, record)
-    guard WindowRules.isSwitchable(window) else { return cache }
-    var next = cache
-    next.windows = cache.windows.filter { $0.id != window.id } + [window]
-    return next
-
-  case .windowDestroyed(let id):
-    var next = cache
-    next.windows = cache.windows.filter { $0.id != id }
-    return next
-
-  case .titleChanged(let id, let title):
-    return updating(cache, id: id) { $0.title = title }
-
-  case .minimizedChanged(let id, let isMinimized):
-    return updating(cache, id: id) { $0.isMinimized = isMinimized }
-
   case .appHidden(let pid):
     return settingHidden(cache, pid: pid, true)
 
@@ -80,19 +57,6 @@ private func stamp(_ window: WindowInfo, _ record: AppRecord) -> WindowInfo {
   copy.appName = record.appName
   copy.isAppHidden = record.isHidden
   return copy
-}
-
-private func updating(
-  _ cache: WindowCache, id: UInt64, _ change: (inout WindowInfo) -> Void
-) -> WindowCache {
-  var next = cache
-  next.windows = cache.windows.map { window in
-    guard window.id == id else { return window }
-    var copy = window
-    change(&copy)
-    return copy
-  }
-  return next
 }
 
 private func settingHidden(_ cache: WindowCache, pid: Int32, _ hidden: Bool) -> WindowCache {

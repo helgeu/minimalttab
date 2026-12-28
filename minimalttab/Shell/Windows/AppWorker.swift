@@ -9,7 +9,6 @@ final class AppWorker: @unchecked Sendable {
   private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "windows")
   private static let timeout: Float = 0.25
   private static let debounce: DispatchTimeInterval = .milliseconds(100)
-  private static let maxRetries = 5
 
   private static let appNotifications = [
     kAXWindowCreatedNotification, kAXApplicationHiddenNotification,
@@ -30,7 +29,7 @@ final class AppWorker: @unchecked Sendable {
   private var known: [(element: AXUIElement, id: UInt64)] = []
   private var counter: UInt64 = 0
   private var refreshPending = false
-  private var retries = 0
+  private var failures = 0
   private var stopped = false
 
   init(pid: Int32, deliver: @escaping @Sendable (Int32, [WindowInfo]) -> Void) {
@@ -87,7 +86,8 @@ final class AppWorker: @unchecked Sendable {
       retryLater(result)
       return
     }
-    retries = 0
+    if failures > 0 { Self.log.info("pid \(self.pid): AX responsive again") }
+    failures = 0
     let entries = elements.map { element -> (element: AXUIElement, id: UInt64) in
       if let match = known.first(where: { CFEqual($0.element, element) }) { return match }
       counter += 1
@@ -99,20 +99,25 @@ final class AppWorker: @unchecked Sendable {
     deliver(pid, entries.map { info(for: $0.element, id: $0.id) })
   }
 
+  // The old windows stay while the app fails. The app may only be slow.
   private func retryLater(_ result: AXError) {
-    guard retries < Self.maxRetries, !stopped else {
-      Self.log.debug("pid \(self.pid): AX read failed, code \(result.rawValue)")
-      return
+    guard !stopped else { return }
+    failures += 1
+    let delay = RefreshBackoff.delayMilliseconds(afterFailures: failures)
+    if failures == RefreshBackoff.unresponsiveThreshold {
+      Self.log.info("pid \(self.pid): AX unresponsive, code \(result.rawValue)")
     }
-    retries += 1
-    queue.asyncAfter(deadline: .now() + .milliseconds(500 * retries)) { [self] in refresh() }
+    queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [self] in refresh() }
   }
 
   private func subscribe(to element: AXUIElement, _ names: [String]) {
     guard let observer else { return }
     let refcon = Unmanaged.passUnretained(self).toOpaque()
     for name in names {
-      _ = AXObserverAddNotification(observer, element, name as CFString, refcon)
+      let result = AXObserverAddNotification(observer, element, name as CFString, refcon)
+      if result != .success, result != .notificationAlreadyRegistered {
+        Self.log.debug("pid \(self.pid): subscribe \(name) failed, code \(result.rawValue)")
+      }
     }
   }
 
