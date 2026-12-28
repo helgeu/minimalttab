@@ -24,6 +24,11 @@ send() {
   "$E2E_TOOL" fixture "$@" --pid "$pid" >/dev/null
 }
 
+# The fixture writes its text only to this path (set at launch, never by a command).
+text_file() {
+  echo "${TMPDIR:?TMPDIR must be set}mttFixture-text-$(printf %s "$ROOT" | cksum | cut -d' ' -f1).txt"
+}
+
 start() {
   local titles="${1:-Alpha,Beta,Gamma}"
   if [ -n "$(echo "$titles" | tr ',' '\n' | sort | uniq -d)" ]; then
@@ -37,7 +42,8 @@ start() {
   fi
   mkdir -p "$ROOT/build"
   rm -f "$FIXTURE_PID_FILE"
-  open -n "$FIXTURE_APP" --args --windows "$titles" --pid-file "$FIXTURE_PID_FILE"
+  open -n "$FIXTURE_APP" --args --windows "$titles" --pid-file "$FIXTURE_PID_FILE" \
+    --text-file "$(text_file)"
   for _ in $(seq 1 80); do
     [ -n "$(fixture_pid)" ] && return 0
     sleep 0.1
@@ -47,9 +53,10 @@ start() {
 }
 
 text() {
-  local out="$ROOT/build/fixture-text.txt"
+  local out
+  out="$(text_file)"
   rm -f "$out"
-  send report-text "$out"
+  send report-text
   for _ in $(seq 1 30); do
     if [ -f "$out" ]; then
       cat "$out"

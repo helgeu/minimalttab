@@ -76,6 +76,10 @@ one. Keep each entry short: the symptom, the cause, the fix.
   `é` after the next `e`. On Norwegian it gives `é` at once. The `hotkey`
   scenario only checks that the text starts with `é`.
 - **`log` is a zsh builtin.** Use `/usr/bin/log`.
+- **PID reuse can make a stale lock look live.** The lock checks only that the
+  owner PID is alive (`kill -0`). If the OS reuses the PID for another process,
+  a dead owner looks alive and the lock waits until the timeout. Remove such a
+  lock by hand after you check the owner (`${TMPDIR}minimalttab-run.lock/owner`).
 - **Never use name-based kill.** It killed the owner's test instance. Scripts
   record PIDs and check the binary path before a stop.
 - **`#if DEBUG` needs an explicit flag.** `project.yml` sets

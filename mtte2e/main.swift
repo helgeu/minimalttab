@@ -130,7 +130,7 @@ func run(_ args: [String]) throws {
   case "fixture":
     guard let action = rest.first else { throw Failure(message: "usage: fixture <action> [title]") }
     var info = ["action": action]
-    if rest.count > 1 { info[action == "report-text" ? "path" : "title"] = rest[1] }
+    if rest.count > 1 { info["title"] = rest[1] }
     if let pid = requestedPid { info["pid"] = String(pid) }
     DistributedNotificationCenter.default().postNotificationName(
       Notification.Name("io.github.helgeu.mttFixture.command"), object: nil, userInfo: info,

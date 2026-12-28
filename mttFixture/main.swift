@@ -6,11 +6,13 @@ let commandName = Notification.Name("io.github.helgeu.mttFixture.command")
 final class FixtureDelegate: NSObject, NSApplicationDelegate {
   private var windows: [NSWindow] = []
   private let pidFile: String?
+  private let textFile: String?
   private let titles: [String]
 
-  init(titles: [String], pidFile: String?) {
+  init(titles: [String], pidFile: String?, textFile: String?) {
     self.titles = titles
     self.pidFile = pidFile
+    self.textFile = textFile
   }
 
   private func makeTextView() -> NSScrollView {
@@ -52,16 +54,15 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     ) { note in
       let action = note.userInfo?["action"] as? String ?? ""
       let title = note.userInfo?["title"] as? String
-      let path = note.userInfo?["path"] as? String
       let target = note.userInfo?["pid"] as? String
       MainActor.assumeIsolated {
         if let target, target != String(getpid()) { return }
-        self.handle(action: action, title: title, path: path)
+        self.handle(action: action, title: title)
       }
     }
   }
 
-  private func handle(action: String, title: String?, path: String?) {
+  private func handle(action: String, title: String?) {
     let target = windows.first { $0.title == title }
     switch action {
     case "minimize": target?.miniaturize(nil)
@@ -70,7 +71,9 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     case "hide": NSApp.hide(nil)
     case "unhide": NSApp.unhide(nil)
     case "report-text":
-      if let path { try? frontText().write(toFile: path, atomically: true, encoding: .utf8) }
+      if let textFile {
+        try? frontText().write(toFile: textFile, atomically: true, encoding: .utf8)
+      }
     case "clear-text":
       (NSApp.keyWindow?.firstResponder as? NSTextView)?.string = ""
     case "quit": NSApp.terminate(nil)
@@ -100,7 +103,9 @@ if Set(requestedTitles).count != requestedTitles.count {
 MainActor.assumeIsolated {
   let app = NSApplication.shared
   let pidFile = parseOption("--pid-file", CommandLine.arguments)
-  let delegate = FixtureDelegate(titles: requestedTitles, pidFile: pidFile)
+  let delegate = FixtureDelegate(
+    titles: requestedTitles, pidFile: pidFile,
+    textFile: parseOption("--text-file", CommandLine.arguments))
   app.delegate = delegate
   app.setActivationPolicy(.regular)
   app.run()

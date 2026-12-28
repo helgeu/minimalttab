@@ -136,18 +136,31 @@ require_no_foreign_instance() {
   done
 }
 
+# PID of a running MinimAltTab whose executable is exactly our built binary.
+own_binary_instance() {
+  local pid
+  for pid in $(running_instances); do
+    if [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$APP_BINARY" ]; then
+      echo "$pid"
+      return 0
+    fi
+  done
+}
+
 # Start the Debug app with `open` and record its PID. Needs the run lock.
+# `open` keeps LaunchServices permission behaviour, so we cannot get the PID
+# directly. We accept only a PID that runs our own binary path.
 start_instance() {
   local pid=""
   require_no_foreign_instance
   stop_own_instance
   open "$APP"
   for _ in $(seq 1 50); do
-    pid="$(running_instances | head -n 1)"
+    pid="$(own_binary_instance)"
     [ -n "$pid" ] && break
     sleep 0.1
   done
-  [ -n "$pid" ] || { echo "MinimAltTab did not start" >&2; return 1; }
+  [ -n "$pid" ] || { echo "MinimAltTab (our binary) did not start" >&2; return 1; }
   echo "$pid" >"$INSTANCE_FILE"
   echo "started MinimAltTab pid $pid"
 }
