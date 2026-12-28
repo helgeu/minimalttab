@@ -39,6 +39,8 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
 - Each action item becomes a beads issue with label `process`. The owner
   chooses which to adopt; adopted items follow the normal implement and review
   flow; the orchestrator closes the others with the reason.
+- A meta-retro checks the retro process: once after the first retro, in every
+  epic retro, and when an incident comes back. A fresh agent runs it.
 
 ## Git profile for this repo
 
