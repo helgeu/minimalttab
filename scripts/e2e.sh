@@ -176,9 +176,13 @@ scenario_hotkey() {
 }
 
 hotkey_tap_ready() {
-  /usr/bin/log show --style compact --start "$SCENARIO_START" \
-    --predicate "processID == $1 AND category == \"hotkey\"" 2>/dev/null \
-    | grep -q "event tap created"
+  local out
+  out="$(/usr/bin/log show --style compact --start "$SCENARIO_START" \
+    --predicate "processID == $1 AND category == \"hotkey\"" 2>/dev/null || true)"
+  case "$out" in
+    *"event tap created"*) return 0 ;;
+    *) return 1 ;;
+  esac
 }
 
 scenario_windows() {
