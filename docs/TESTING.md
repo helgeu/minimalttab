@@ -231,3 +231,6 @@ window. The app only logs what it would do. Open TextEdit with an empty document
 6. Press Command+Tab. The macOS app switcher opens as usual. The log shows nothing.
 7. Press Tab alone. TextEdit types a tab. The log shows nothing.
 8. Press Control+Option+Tab. TextEdit is not blocked by the app. The log shows nothing.
+9. Hold Option. Press Tab once. While you hold Option, press Command. The log
+   shows `show step=1`, then `hide` (reset, no commit). Release both keys.
+   Press Option+Tab again. The log shows `show step=1` (not `select`).

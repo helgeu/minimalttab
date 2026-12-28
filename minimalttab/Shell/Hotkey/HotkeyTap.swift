@@ -9,6 +9,7 @@ final class HotkeyTap {
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
   private var state = SwitcherState.idle
+  private var swallowedTabDown = false
 
   var isRunning: Bool { tap != nil }
 
@@ -37,10 +38,14 @@ final class HotkeyTap {
   }
 
   func stop() {
-    if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+    if let tap {
+      CGEvent.tapEnable(tap: tap, enable: false)
+      CFMachPortInvalidate(tap)
+    }
     if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
     tap = nil
     source = nil
+    swallowedTabDown = false
     apply(.reset)
     Self.log.notice("event tap stopped")
   }
@@ -50,24 +55,28 @@ final class HotkeyTap {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       Self.log.error("event tap disabled by system (\(type.rawValue)); re-enabling")
-      apply(.reset)
+      swallowedTabDown = false
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+      // Key events may be lost while the tap was off. Check the real modifier state.
+      let current = Self.modifiers(CGEventSource.flagsState(.combinedSessionState))
+      _ = decide(kind: .flagsChanged, keyCode: 0, modifiers: current)
       return false
-    case .keyDown, .keyUp:
-      guard Hotkey.shouldSwallow(keyCode: keyCode, modifiers: Self.modifiers(flags))
-      else { return false }
-      if type == .keyDown {
-        apply(.tab(shift: flags.contains(.maskShift)))
-      }
-      return true
-    case .flagsChanged:
-      if Hotkey.isOptionRelease(modifiers: Self.modifiers(flags), state: state) {
-        apply(.optionReleased)
-      }
-      return false
+    case .keyDown, .keyUp, .flagsChanged:
+      let kind: Hotkey.InputKind =
+        type == .keyDown ? .keyDown : type == .keyUp ? .keyUp : .flagsChanged
+      return decide(kind: kind, keyCode: keyCode, modifiers: Self.modifiers(flags))
     default:
       return false
     }
+  }
+
+  private func decide(kind: Hotkey.InputKind, keyCode: Int64, modifiers: KeyModifiers) -> Bool {
+    let decision = Hotkey.decide(
+      state: state, swallowedTabDown: swallowedTabDown,
+      input: Hotkey.Input(kind: kind, keyCode: keyCode, modifiers: modifiers))
+    swallowedTabDown = decision.swallowedTabDown
+    decision.events.forEach(apply)
+    return decision.swallow
   }
 
   private func apply(_ event: SwitcherEvent) {

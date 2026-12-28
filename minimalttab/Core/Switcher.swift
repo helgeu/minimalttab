@@ -51,7 +51,7 @@ func reduce(_ state: SwitcherState, _ event: SwitcherEvent) -> (SwitcherState, [
 enum Hotkey {
   static let tabKeyCode: Int64 = 48
 
-  /// Swallow Tab (down, up, repeat) only when Option is held and Command and Control are not.
+  /// Swallow a Tab key-down (and repeat) only when Option is held and Command and Control are not.
   static func shouldSwallow(keyCode: Int64, modifiers: KeyModifiers) -> Bool {
     keyCode == tabKeyCode
       && modifiers.contains(.option)
@@ -60,6 +60,48 @@ enum Hotkey {
 
   static func isOptionRelease(modifiers: KeyModifiers, state: SwitcherState) -> Bool {
     state.isActive && !modifiers.contains(.option)
+  }
+
+  enum InputKind: Sendable { case keyDown, keyUp, flagsChanged }
+
+  struct Input: Sendable {
+    let kind: InputKind
+    let keyCode: Int64
+    let modifiers: KeyModifiers
+  }
+
+  struct Decision: Equatable, Sendable {
+    let swallow: Bool
+    let events: [SwitcherEvent]
+    let swallowedTabDown: Bool
+  }
+
+  /// Decides what to do with one key event. Rules, in order:
+  /// 1. Active and Command or Control held: reset (no commit). The event passes through.
+  /// 2. Active and Option not held: commit (the Option release was missed or just happened).
+  /// 3. Tab key-up is swallowed if and only if its key-down was swallowed.
+  /// 4. Tab key-down is swallowed by `shouldSwallow` and opens or advances the session.
+  static func decide(state: SwitcherState, swallowedTabDown: Bool, input: Input) -> Decision {
+    let guardEvents: [SwitcherEvent]
+    if state.isActive && !input.modifiers.isDisjoint(with: [.command, .control]) {
+      guardEvents = [.reset]
+    } else if isOptionRelease(modifiers: input.modifiers, state: state) {
+      guardEvents = [.optionReleased]
+    } else {
+      guardEvents = []
+    }
+    guard input.keyCode == tabKeyCode else {
+      return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
+    }
+    switch input.kind {
+    case .keyUp:
+      return Decision(swallow: swallowedTabDown, events: guardEvents, swallowedTabDown: false)
+    case .keyDown where shouldSwallow(keyCode: input.keyCode, modifiers: input.modifiers):
+      let tab = SwitcherEvent.tab(shift: input.modifiers.contains(.shift))
+      return Decision(swallow: true, events: guardEvents + [tab], swallowedTabDown: true)
+    default:
+      return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
+    }
   }
 
   /// Maps a step to a window index. The result wraps in both directions.
