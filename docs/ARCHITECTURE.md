@@ -4,8 +4,9 @@ This is the target design. Update it when a step changes the design.
 
 ## Principle: functional core, imperative shell
 
-- **Core (pure):** value types and pure functions. No AppKit, no AX, no globals,
-  no I/O. Unit tests cover all of it.
+- **Core (pure):** value types and pure functions. It imports Foundation
+  only (no AppKit, no AX); it holds no globals and does no I/O. Unit tests cover
+  all of it.
 - **Shell (effects):** thin adapters that talk to macOS. They turn OS callbacks
   into core events and run the effects that the core returns. Keep logic out of
   them.
@@ -37,12 +38,12 @@ Tests live in `minimalttabTests/` and target `Core/` first.
   needs a reference type.
 - Use `let`. Make state changes by returning new values.
 - Use `map`, `filter`, `reduce`, `compactMap` over loops that change state.
-- No singletons with mutable state. Pass dependencies in (initializers or
+- Hold state in values, not in singletons. Pass dependencies in (initializers or
   function parameters). Protocols mark the core/shell seams.
 - Effects are data (`enum SwitcherEffect`). The core never runs them.
 - All UI and AX work is `@MainActor`. C callbacks hop to the main actor at once.
-- Log with `os.Logger` (subsystem `io.github.helgeu.minimalttab`). No `print`.
-- No force unwraps outside tests.
+- Log with `os.Logger` (subsystem `io.github.helgeu.minimalttab`). Use it instead of `print`.
+- Unwrap optionals safely (`guard let`, `if let`, `??`). Force unwraps are for tests only.
 
 ## Testing
 

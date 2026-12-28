@@ -54,9 +54,9 @@ one. Keep each entry short: the symptom, the cause, the fix.
   `AXStandardWindow` alone drops them. The filter accepts `AXDialog` when the
   window is minimized or the app is hidden. Limit: a real dialog of a hidden app
   shows too.
-- **A hung app must not block the cache.** Each app has its own serial queue and
+- **A hung app leaves the cache responsive.** Each app has its own serial queue and
   AX messaging timeout (0.25 s). A failed read keeps the old windows of that app.
-  The main thread never calls AX. It only applies results.
+  The main thread applies results and leaves AX calls to the workers.
 - **Window ids are per session until mtt-zp3.5.** The worker assigns
   `pid << 32 | counter` and matches AX elements with `CFEqual`.
 - **A new `AXObserver` can fail early after app launch.** A failed read retries
@@ -114,7 +114,7 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **The macOS runner (`xcode-27`) can queue for a long time.** A job may show
   "not acquired" or stay queued while the Linux jobs finish. Only the `check`
   job needs macOS; `lint` and `pr-title` run on `ubuntu-latest`. Wait or re-run
-  `check`; do not move Swift work to Linux.
+  `check`; keep Swift work on macOS.
 - **The first tag starts the bumps.** Until a tag exists, every build gives
   `0.1.0` (`next-version`). The release step `mtt-zp3.9` creates the first tag.
 - **Mode names changed meaning in GitVersion 6.** `ContinuousDeployment` gives a

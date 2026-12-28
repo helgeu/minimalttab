@@ -29,14 +29,14 @@ that take the run lock.
 - AX: every AX call handles errors; the messaging timeout is set; no AX call
   blocks the main thread for long.
 - Event tap: the callback is fast; it handles `tapDisabledByTimeout` and
-  `tapDisabledByUserInput`; it never swallows keys outside the switcher flow.
+  `tapDisabledByUserInput`; it passes on every key outside the switcher flow.
 - Concurrency: UI and AX run on `@MainActor`; C callbacks hop to the main actor;
   no data races; Swift 6 strict concurrency has no warnings.
 - Memory: retain cycles in closures and observers; `Unmanaged` use is correct.
 
 ### Functional style
 - Pure logic is in `Core/`, without AppKit/AX/I/O.
-- Value types, `let`, no mutable singletons, effects as data.
+- Value types, `let`, state held in values, effects as data.
 - Shell adapters are thin.
 
 ### Tests

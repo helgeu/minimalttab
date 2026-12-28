@@ -35,7 +35,7 @@ scratch files"), not what to avoid.
   user-facing script messages). Technical names stay lowercase `minimalttab` (bundle ID, repo,
   targets, folders, Swift module, Logger subsystem, beads prefix).
 - **Own processes only.** Act only on processes that you started. Stop a
-  process by its recorded PID. Start and stop MinimAltTab and run e2e through
+  process by its recorded PID, not by app name. Start and stop MinimAltTab and run e2e through
   the scripts; they take the run lock (`docs/TESTING.md`).
 - **Paths.** Work in the repo, in `.worktrees/<name>` (one worktree per branch),
   and in `$TMPDIR`. Put scratch builds in the worktree `build/` folder.
