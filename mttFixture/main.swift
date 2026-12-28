@@ -53,9 +53,15 @@ func parseTitles(_ args: [String]) -> [String] {
   return args[index + 1].split(separator: ",").map { String($0) }
 }
 
+let requestedTitles = parseTitles(CommandLine.arguments)
+if Set(requestedTitles).count != requestedTitles.count {
+  FileHandle.standardError.write(Data("mttFixture: window titles must be unique\n".utf8))
+  exit(2)
+}
+
 MainActor.assumeIsolated {
   let app = NSApplication.shared
-  let delegate = FixtureDelegate(titles: parseTitles(CommandLine.arguments))
+  let delegate = FixtureDelegate(titles: requestedTitles)
   app.delegate = delegate
   app.setActivationPolicy(.regular)
   app.run()

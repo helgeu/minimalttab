@@ -4,7 +4,14 @@ import Foundation
 
 struct Failure: Error { let message: String }
 
-func emit(_ object: Any) {
+/// `--field <key>` (anywhere in the arguments) prints one raw value instead of the JSON.
+nonisolated(unsafe) var requestedField: String?
+
+func emit(_ object: [String: Any]) {
+  if let field = requestedField {
+    print(object[field].map { "\($0)" } ?? "")
+    return
+  }
   guard let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
     let text = String(data: data, encoding: .utf8)
   else { return }
@@ -41,57 +48,64 @@ func app(bundleID: String) throws -> NSRunningApplication {
   return found
 }
 
-let keyCodes: [String: CGKeyCode] = [
-  "tab": 0x30, "opt": 0x3A, "shift": 0x38, "cmd": 0x37, "ctrl": 0x3B,
-  "esc": 0x35, "return": 0x24, "space": 0x31, "grave": 0x32,
-]
+/// Posts planned events and tracks held modifiers so that they can be released.
+final class KeyPoster: @unchecked Sendable {
+  private let lock = NSLock()
+  private var held: Set<KeyModifier> = []
+  private let source = CGEventSource(stateID: .hidSystemState)
 
-func flags(for modifiers: Set<String>) -> CGEventFlags {
-  var result: CGEventFlags = []
-  if modifiers.contains("opt") { result.insert(.maskAlternate) }
-  if modifiers.contains("shift") { result.insert(.maskShift) }
-  if modifiers.contains("cmd") { result.insert(.maskCommand) }
-  if modifiers.contains("ctrl") { result.insert(.maskControl) }
-  return result
+  private func post(_ planned: PlannedKeyEvent) throws {
+    guard
+      let event = CGEvent(
+        keyboardEventSource: source, virtualKey: planned.keyCode, keyDown: planned.down)
+    else { throw Failure(message: "cannot create key event") }
+    if planned.modifier != nil { event.type = .flagsChanged }
+    event.flags = CGEventFlags(rawValue: planned.flags)
+    event.post(tap: .cghidEventTap)
+    lock.withLock {
+      guard let modifier = planned.modifier else { return }
+      if planned.down { held.insert(modifier) } else { held.remove(modifier) }
+    }
+  }
+
+  func run(_ events: [PlannedKeyEvent], delayMs: Int) throws {
+    defer { releaseAll() }
+    for event in events {
+      try post(event)
+      usleep(UInt32(delayMs) * 1000)
+    }
+  }
+
+  /// Best effort: post a release for every modifier that is still down.
+  func releaseAll() {
+    let pending = lock.withLock { held }
+    for modifier in pending {
+      let remaining = pending.subtracting([modifier])
+      try? post(
+        PlannedKeyEvent(
+          keyCode: modifier.keyCode, down: false, modifier: modifier,
+          flags: KeySpec.flags(for: remaining)))
+    }
+  }
 }
 
-/// Spec tokens: `<key>` (press and release), `<modifier>-down`, `<modifier>-up`,
-/// and `shift-<key>` (press the key with Shift held).
-func postKeys(spec: [String], delayMs: Int) throws {
-  var held: Set<String> = []
-  func post(_ code: CGKeyCode, down: Bool) throws {
-    guard let event = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: down) else {
-      throw Failure(message: "cannot create key event")
+func installSignalHandlers(_ poster: KeyPoster) -> [DispatchSourceSignal] {
+  [SIGINT, SIGTERM].map { number in
+    signal(number, SIG_IGN)
+    let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
+    source.setEventHandler {
+      poster.releaseAll()
+      exit(128 + number)
     }
-    event.flags = flags(for: held)
-    event.post(tap: .cghidEventTap)
-    usleep(UInt32(delayMs) * 1000)
-  }
-  for token in spec {
-    let parts = token.split(separator: "-").map(String.init)
-    if parts.count == 2, parts[1] == "down" || parts[1] == "up", let code = keyCodes[parts[0]] {
-      if parts[1] == "down" { held.insert(parts[0]) } else { held.remove(parts[0]) }
-      try post(code, down: parts[1] == "down")
-    } else if parts.count == 2, let mod = keyCodes[parts[0]], let code = keyCodes[parts[1]] {
-      held.insert(parts[0])
-      try post(mod, down: true)
-      try post(code, down: true)
-      try post(code, down: false)
-      held.remove(parts[0])
-      try post(mod, down: false)
-    } else if parts.count == 1, let code = keyCodes[parts[0]] {
-      try post(code, down: true)
-      try post(code, down: false)
-    } else {
-      throw Failure(message: "unknown key token: \(token)")
-    }
+    source.resume()
+    return source
   }
 }
 
 func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
-      message: "usage: mtte2e trusted|keys|front|windows|activate|fixture")
+      message: "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture")
   }
   let rest = Array(args.dropFirst())
   switch command {
@@ -107,22 +121,23 @@ func run(_ args: [String]) throws {
       Notification.Name("io.github.helgeu.mttFixture.command"), object: nil, userInfo: info,
       deliverImmediately: true)
     emit(info)
+  case "modifiers":
+    let state = CGEventSource.flagsState(.hidSystemState)
+    emit([
+      "option": state.contains(.maskAlternate), "shift": state.contains(.maskShift),
+      "command": state.contains(.maskCommand), "control": state.contains(.maskControl),
+    ])
   case "keys":
+    let request = try KeySpec.parseArguments(rest).mapError { Failure(message: $0.message) }.get()
+    let events = try KeySpec.parse(request.tokens).mapError { Failure(message: $0.message) }.get()
     try requireTrusted()
-    var delay = 50
-    var spec: [String] = []
-    var index = 0
-    while index < rest.count {
-      if rest[index] == "--delay-ms", index + 1 < rest.count, let value = Int(rest[index + 1]) {
-        delay = value
-        index += 2
-      } else {
-        spec.append(rest[index])
-        index += 1
-      }
+    let poster = KeyPoster()
+    let sources = installSignalHandlers(poster)
+    defer {
+      for source in sources { source.cancel() }
     }
-    try postKeys(spec: spec, delayMs: delay)
-    emit(["keys": spec])
+    try poster.run(events, delayMs: request.delayMs)
+    emit(["keys": request.tokens])
   case "front":
     try requireTrusted()
     guard let front = NSWorkspace.shared.frontmostApplication else {
@@ -139,13 +154,18 @@ func run(_ args: [String]) throws {
     try requireTrusted()
     guard let bundleID = rest.first else { throw Failure(message: "usage: windows <bundle-id>") }
     let target = try app(bundleID: bundleID)
-    let list: [[String: Any]] = axWindows(pid: target.processIdentifier).map {
-      [
-        "title": (axValue($0, kAXTitleAttribute) as String?) ?? "",
-        "isMinimized": (axValue($0, kAXMinimizedAttribute) as Bool?) ?? false,
-      ]
+    let list: [(title: String, minimized: Bool)] = axWindows(pid: target.processIdentifier).map {
+      (
+        (axValue($0, kAXTitleAttribute) as String?) ?? "",
+        (axValue($0, kAXMinimizedAttribute) as Bool?) ?? false
+      )
     }
-    emit(["bundleID": bundleID, "windows": list])
+    emit([
+      "bundleID": bundleID,
+      "windows": list.map { ["title": $0.title, "isMinimized": $0.minimized] },
+      "titles": list.map(\.title).joined(separator: ","),
+      "minimizedTitles": list.filter(\.minimized).map(\.title).joined(separator: ","),
+    ])
   case "activate":
     try requireTrusted()
     guard let bundleID = rest.first else {
@@ -153,23 +173,32 @@ func run(_ args: [String]) throws {
     }
     let target = try app(bundleID: bundleID)
     target.activate()
+    var warnings: [String] = []
     if rest.count > 1 {
       let match = axWindows(pid: target.processIdentifier).first {
         (axValue($0, kAXTitleAttribute) as String?) == rest[1]
       }
       guard let window = match else { throw Failure(message: "no window titled \(rest[1])") }
-      AXUIElementPerformAction(window, kAXRaiseAction as CFString)
-      AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+      let raise = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+      if raise != .success { warnings.append("raise failed: \(raise.rawValue)") }
+      let main = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+      if main != .success { warnings.append("set main failed: \(main.rawValue)") }
     }
     usleep(300_000)
-    emit(["activated": bundleID])
+    emit(["activated": bundleID, "warnings": warnings])
   default:
     throw Failure(message: "unknown command: \(command)")
   }
 }
 
+var arguments = Array(CommandLine.arguments.dropFirst())
+if let index = arguments.firstIndex(of: "--field"), index + 1 < arguments.count {
+  requestedField = arguments[index + 1]
+  arguments.removeSubrange(index...(index + 1))
+}
+
 do {
-  try run(Array(CommandLine.arguments.dropFirst()))
+  try run(arguments)
 } catch let failure as Failure {
   fail(failure.message)
 } catch {

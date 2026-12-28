@@ -25,8 +25,8 @@ Set `CODE_SIGNING_ALLOWED=NO` to build without signing (CI does this).
   notification `io.github.helgeu.mttFixture.command` (`action`, `title`).
 - `mtte2e` (`mtte2e/`) prints one JSON object per call and exits non-zero on
   failure: `trusted`, `keys <spec> [--delay-ms N]`, `front`, `windows <bundle-id>`,
-  `activate <bundle-id> [title]`, `fixture <action> [title]`.
-  Key spec example: `opt-down tab tab shift-tab opt-up`.
+  `activate <bundle-id> [title]`, `modifiers` (prints held modifier flags), `fixture <action> [title]`.
+  Add `--field <key>` to print one raw value (for example `front --field title`). Key spec example: `opt-down tab tab shift-tab opt-up`.
 - `minimalttab --dump-windows` (Debug only) prints the window cache and MRU as
   JSON. Schema: `WindowDump` in `minimalttab/Core/WindowDump.swift`
   (`schemaVersion`, `windows`, `mru`). Until `mtt-zp3.4`, both lists are empty.
@@ -35,4 +35,6 @@ Set `CODE_SIGNING_ALLOWED=NO` to build without signing (CI does this).
   code 3 and a message when the permission is missing.
 - Add a scenario: write a `scenario_<name>` function in `e2e.sh` and add the
   name to the `case` list.
+- Fixture window titles must be unique. The fixture and `fixture.sh start` reject duplicates.
+- The key spec is validated in full before any event is posted. Held modifiers are released on error and on SIGINT/SIGTERM.
 - The fixture and helper are separate targets. The app does not depend on them.
