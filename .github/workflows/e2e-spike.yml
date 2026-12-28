@@ -48,15 +48,19 @@ jobs:
         run: |
           scripts/build.sh
           scripts/build-harness.sh
-      - name: Grant permission in the user TCC database
+      - name: Grant permission in the TCC database
         run: |
-          DB="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          USERDB="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
+          SYSDB="/Library/Application Support/com.apple.TCC/TCC.db"
+          INSERT="INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags, last_modified) VALUES ('kTCCServiceAccessibility','io.github.helgeu.minimalttab',0,2,0,1,0,strftime('%s','now'));"
           {
-            ls -l "$DB" || true
-            sqlite3 "$DB" ".schema access" || true
-            sqlite3 "$DB" "INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags, last_modified) VALUES ('kTCCServiceAccessibility','io.github.helgeu.minimalttab',0,2,0,1,0,strftime('%s','now'));" || echo "insert failed: $?"
-            sqlite3 "$DB" "SELECT service, client, auth_value FROM access WHERE service='kTCCServiceAccessibility';" || true
+            ls -la "$HOME/Library/Application Support/com.apple.TCC" "/Library/Application Support/com.apple.TCC" || true
+            sudo sqlite3 "$SYSDB" ".schema access" || true
+            sudo sqlite3 "$SYSDB" "$INSERT" || echo "system insert failed: $?"
+            sudo sqlite3 "$SYSDB" "SELECT service, client, auth_value FROM access WHERE client LIKE '%minimalttab%';" || true
+            if [ -f "$USERDB" ]; then sqlite3 "$USERDB" "$INSERT" || echo "user insert failed: $?"; fi
           } 2>&1 | tee build/ci/tcc.txt
+          sudo killall tccd 2>/dev/null || true
           killall tccd 2>/dev/null || true
           build/Build/Products/Debug/mtte2e trusted 2>&1 | tee -a build/ci/tcc.txt || true
       - name: e2e smoke
