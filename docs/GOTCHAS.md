@@ -115,6 +115,11 @@ one. Keep each entry short: the symptom, the cause, the fix.
   "not acquired" or stay queued while the Linux jobs finish. Only the `check`
   job needs macOS; `lint` and `pr-title` run on `ubuntu-latest`. Wait or re-run
   `check`; do not move Swift work to Linux.
+- **The first tag starts the bumps.** Until a tag exists, every build gives
+  `0.1.0` (`next-version`). The release step `mtt-zp3.9` creates the first tag.
+- **Mode names changed meaning in GitVersion 6.** `ContinuousDeployment` gives a
+  plain `X.Y.Z` on every commit. `ContinuousDelivery` gives `X.Y.Z-<label>.N`.
+  Use `ContinuousDelivery` on `feature` to get `-preview.N`.
 - **Local Xcode prints CoreSimulator and DVT plug-in errors.** They are noise
   when the CoreSimulator framework is older than Xcode. Builds still work.
 - **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with
