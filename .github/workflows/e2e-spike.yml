@@ -1,12 +1,9 @@
 name: e2e-spike
 
-# Spike for mtt-zp3.17. Not a required check. Manual start only.
-# The push trigger on the spike branch is temporary: GitHub only allows
-# workflow_dispatch for a workflow file that exists on the default branch.
+# Optional e2e job (mtt-zp3.17). Not a required check. Manual start only.
+# `gh workflow run e2e-spike.yml --ref <branch>` works after this file is on main.
 on:
   workflow_dispatch:
-  push:
-    branches: [test/mtt-zp3.17-harness-v2]
 
 permissions:
   contents: read

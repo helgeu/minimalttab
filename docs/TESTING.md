@@ -151,12 +151,14 @@ launchd session `Aqua`, SIP off):
   ad-hoc signed Debug build (`MTT_ADHOC_SIGN=1`) then has permission. The
   event tap is created.
 - CGEvent posting and the event tap work in the GUI session.
-- Result of two runs: `smoke` pass, `hotkey` pass, `windows` fail (the known
+- Result of the runs with the grant: `smoke` pass, `hotkey` pass, `windows` fail (the known
   cache bug, the same as local).
 - Spike run 1 (no grant for the app): `smoke` pass, `hotkey` fail with
   `event tap stopped` (no permission): https://github.com/helgeu/minimalttab/actions/runs/52246808859
 - Spike run 2 (system TCC row): `smoke` and `hotkey` pass:
   https://github.com/helgeu/minimalttab/actions/runs/52247532662
+- Spike run 3 (same as run 2): same result:
+  https://github.com/helgeu/minimalttab/actions/runs/52248702573
 
 Rules for the CI job: it stays out of the required checks. The local key guard
 is unchanged (the fixture is the frontmost app that it started). If Apple changes
