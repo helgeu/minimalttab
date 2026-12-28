@@ -62,8 +62,7 @@ and keeps beads current. Agents do all investigation, code, docs, scripts,
 merges, and CI watching.
 
 - Sonnet: implementation and merges.
-- Opus: planning, reviews, and retros. An Opus planning agent plans; the
-  orchestrator does not.
+- Opus: planning, reviews, and retros. An Opus planning agent plans.
 - Beads items for the owner have titles that start with "Your decision:" or
   "Your action:".
 

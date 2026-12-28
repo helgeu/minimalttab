@@ -20,7 +20,8 @@ parts below. Copy the safety block verbatim.
 - Write in your own worktree and `$TMPDIR`. Reviewer and retro agents write
   only in `$TMPDIR`, plus `gh pr comment` and `bd` notes.
 - Use `$TMPDIR` for scratch files.
-- Use only these three folders as search roots for `find` and `rg`.
+- Use only your own worktree, the main checkout, and `$TMPDIR` as search roots
+  for `find` and `rg`.
 - Act only on processes that you started. Stop a process by its recorded PID.
 - Start and stop MinimAltTab and run e2e only through the scripts. They take the run lock.
 - Ask the orchestrator to show any UI on the owner's Mac.

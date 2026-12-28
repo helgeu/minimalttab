@@ -68,8 +68,8 @@ become `process` beads issues and follow the same owner approval flow.
    Reference an existing issue when one already tracks the change.
 6. **Open a PR**: branch `docs/retro-<date>` (add `-<slug>` for a second retro that day), commit
    `docs: add retrospective for <topic>`, run `scripts/check.sh` and
-   `vale-commit`, push, `gh pr create`, wait for green CI. The orchestrator
-   merges.
+   `vale-commit`, push, `gh pr create`, wait for green CI. Merging follows the
+   `AGENTS.md` "Merge gate".
 
 ## Entry template
 
