@@ -33,6 +33,7 @@ switches to the selected window.
 | Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
 | Bundle ID | `io.github.helgeu.minimalttab` |
 | Repo | `github.com/helgeu/minimalttab` (public) |
+| Retrospectives | Binding. Incident retro, step check, epic retro by a fresh agent; action items as `process` issues that the owner approves. See `docs/ai/RETRO.md`. |
 
 ## Known limits (document in README)
 
@@ -72,6 +73,9 @@ Backlog: epic `mtt-ale` (Improvements). Do not start before v1 is closed.
   the fix.
 - Merge: squash-merge the PR when CI is green and the reviewer approves.
   The PR title is the Conventional Commits subject (release-please reads it).
+- Retrospectives: after each incident, at each closed issue, and at each
+  closed epic. A fresh agent follows `docs/ai/RETRO.md`. The owner approves
+  the resulting `process` issues.
 
 ## Bootstrap note
 

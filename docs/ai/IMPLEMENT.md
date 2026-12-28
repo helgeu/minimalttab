@@ -47,6 +47,9 @@ work. A separate reviewer agent does that.
    check (with the reason).
 4. Do not close the issue. The orchestrator closes it after review and merge.
 
+- Report anything that went wrong to the orchestrator so it can start an
+  incident retro.
+
 ## Fix loop
 
 When you get review findings: fix each one on the same branch, run

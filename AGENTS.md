@@ -11,6 +11,7 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
 | `docs/GOTCHAS.md` | Known traps. Add to it when you learn one. |
 | `docs/ai/IMPLEMENT.md` | Workflow for implementer agents |
 | `docs/ai/REVIEW.md` | Workflow and checklist for reviewer agents |
+| `docs/ai/RETRO.md` | Workflow for retro agents |
 
 ## Hard rules
 
@@ -29,6 +30,15 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT, clean-
   user-facing script messages). Technical names stay lowercase `minimalttab` (bundle ID, repo,
   targets, folders, Swift module, Logger subsystem, beads prefix).
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
+
+## Continuous improvement
+
+- Run an incident retro after every incident, a step check when an issue
+  closes, and an epic retro when an epic closes. See `docs/ai/RETRO.md`.
+- A fresh retro agent that did not do the work writes incident and epic retros.
+- Each action item becomes a beads issue with label `process`. The owner
+  chooses which to adopt; adopted items follow the normal implement and review
+  flow; the orchestrator closes the others with the reason.
 
 ## Git profile for this repo
 
