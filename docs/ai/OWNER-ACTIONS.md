@@ -1,7 +1,7 @@
 # Owner actions
 
-Use this file before any action that shows UI, shows a system prompt, or needs
-the owner's hands.
+Use this file before any action that shows UI, shows a system prompt, needs
+the owner's hands, or loads the machine (a load or stress test).
 
 ## Announce in chat, then wait
 
@@ -14,6 +14,13 @@ a popup only to repeat the choice.
 4. **What happens if the owner says no.**
 
 Then wait for "yes".
+
+## Load and stress tests
+
+A load or stress test uses CPU, memory, disk, or many processes. Announce it
+with the four points above. Wait for "yes". Run it only through
+`scripts/load.sh`: it records PIDs, stops all workers with a trap, and has a
+hard time limit. A trap cannot catch SIGKILL; each worker also stops by itself at its time limit (60 s at most). The load test of `load.sh` runs only in CI (`CI=true`), never in the local gate. After the test, check that no worker runs.
 
 ## Preflight checks
 
