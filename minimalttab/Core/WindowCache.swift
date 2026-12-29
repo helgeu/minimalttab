@@ -24,6 +24,7 @@ enum WindowChange: Equatable, Sendable {
   case appHidden(pid: Int32)
   case appUnhidden(pid: Int32)
   case windowFocused(pid: Int32, id: UInt64)
+  case seeded(frontToBack: [UInt32])
 }
 
 /// Pure reducer. It ignores changes for apps that are not in the cache, so a
@@ -64,6 +65,11 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
     guard cache.windows.contains(where: { $0.id == id && $0.pid == pid }) else { return cache }
     var next = cache
     next.mru = cache.mru.touching(id)
+    return next
+
+  case .seeded(let frontToBack):
+    var next = cache
+    next.mru = StartupOrder.seeded(cache.mru, windows: cache.windows, frontToBack: frontToBack)
     return next
   }
 }

@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the Device Control and Data Access permission for the
 # terminal app. Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -343,10 +343,33 @@ scenario_mru() {
   echo "e2e mru: PASS"
 }
 
+# The dump starts after the windows are stacked, so the start-up seeding decides the order.
+scenario_startup() {
+  fx start "Alpha,Beta,Gamma"
+  local pid out="$ROOT/build/startup-dump.json" titles="" i title
+  pid="$(fixture_pid)"
+  sleep 1
+  for title in Alpha Gamma Beta; do
+    e2e activate "$FIXTURE_BUNDLE_ID" "$title" --pid "$pid" >/dev/null
+    sleep 1
+  done
+  "$APP_BINARY" --dump-windows --settle 5 >"$out" || die "startup: dump failed"
+  for i in $(seq 0 40); do
+    [ "$(plutil -extract "mru.$i.pid" raw -o - "$out" 2>/dev/null || echo end)" = "end" ] && break
+    if [ "$(plutil -extract "mru.$i.pid" raw -o - "$out")" = "$pid" ]; then
+      titles="$titles$(plutil -extract "mru.$i.title" raw -o - "$out") "
+    fi
+  done
+  echo "stacking Beta, Gamma, Alpha:"
+  soft_eq "${titles% }" "Beta Gamma Alpha" "fixture windows in mru order"
+  [ "$FAILURES" = 0 ] || die "startup: $FAILURES assertion(s) failed"
+  echo "e2e startup: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT
