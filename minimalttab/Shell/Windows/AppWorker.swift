@@ -24,7 +24,7 @@ final class AppWorker: @unchecked Sendable {
   private let queue: DispatchQueue
   private let observer: AXObserver?
   private let deliver: @Sendable (Int32, [WindowInfo]) -> Void
-  private let deliverFocus: @Sendable (Int32, UInt64) -> Void
+  private let deliverFocus: @Sendable (Int32, UInt64?, CGPoint?) -> Void
   private var retained: Unmanaged<AppWorker>?
 
   private var known: [(element: AXUIElement, id: UInt64)] = []
@@ -35,7 +35,7 @@ final class AppWorker: @unchecked Sendable {
 
   init(
     pid: Int32, deliver: @escaping @Sendable (Int32, [WindowInfo]) -> Void,
-    deliverFocus: @escaping @Sendable (Int32, UInt64) -> Void
+    deliverFocus: @escaping @Sendable (Int32, UInt64?, CGPoint?) -> Void
   ) {
     self.pid = pid
     self.deliver = deliver
@@ -84,23 +84,47 @@ final class AppWorker: @unchecked Sendable {
   }
 
   /// Safe from any thread. Reads the focused window of the app and delivers its
-  /// id. It reads one attribute. It does not read the whole window list, unless
-  /// the focused window is new.
+  /// id and the center of its frame (global display coordinates, top-left origin).
+  /// It reads a few attributes. It does not read the whole window list, unless
+  /// the focused window is new. An app with no focused window delivers nil.
   func requestFocusRead() {
     queue.async { [self] in
       guard !stopped else { return }
       var value: CFTypeRef?
+      let result = AXUIElementCopyAttributeValue(
+        app, kAXFocusedWindowAttribute as CFString, &value)
+      if result == .noValue {
+        deliverFocus(pid, nil, nil)
+        return
+      }
       guard
-        AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value)
-          == .success,
+        result == .success,
         let focused = value, CFGetTypeID(focused) == AXUIElementGetTypeID()
       else { return }
       let element = focused as! AXUIElement
       if known.first(where: { CFEqual($0.element, element) }) == nil { refresh() }
       if let match = known.first(where: { CFEqual($0.element, element) }) {
-        deliverFocus(pid, match.id)
+        deliverFocus(pid, match.id, center(of: element))
       }
     }
+  }
+
+  private func center(of element: AXUIElement) -> CGPoint? {
+    var origin = CGPoint.zero
+    var size = CGSize.zero
+    guard let position = axValue(element, kAXPositionAttribute),
+      let extent = axValue(element, kAXSizeAttribute),
+      AXValueGetValue(position, .cgPoint, &origin), AXValueGetValue(extent, .cgSize, &size)
+    else { return nil }
+    return CGPoint(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+  }
+
+  private func axValue(_ element: AXUIElement, _ attribute: String) -> AXValue? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
+      let raw = value, CFGetTypeID(raw) == AXValueGetTypeID()
+    else { return nil }
+    return (raw as! AXValue)
   }
 
   /// Runs the AX steps of a focus plan on this worker's queue. `done` runs on that queue.

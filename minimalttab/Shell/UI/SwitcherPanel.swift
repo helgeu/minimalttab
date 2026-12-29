@@ -40,12 +40,13 @@ final class SwitcherPanel {
     panel.contentView = effect
   }
 
-  func show(_ model: PanelModel) {
+  func show(_ model: PanelModel, on screen: NSScreen?) {
     guard !model.rows.isEmpty else { return }
     render(model)
     let height = CGFloat(model.rows.count) * (Self.rowHeight + 2) + Self.padding * 2
-    let screen = Self.screenWithMouse()
-    let visible = screen?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+    let visible =
+      (screen ?? NSScreen.screens.first)?.visibleFrame
+      ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
     let frame = NSRect(
       x: visible.midX - Self.width / 2, y: visible.midY - height / 2, width: Self.width,
       height: height)
@@ -110,10 +111,5 @@ final class SwitcherPanel {
       label.centerYAnchor.constraint(equalTo: view.centerYAnchor),
     ])
     return view
-  }
-
-  private static func screenWithMouse() -> NSScreen? {
-    let mouse = NSEvent.mouseLocation
-    return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) } ?? NSScreen.main
   }
 }
