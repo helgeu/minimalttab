@@ -35,6 +35,7 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
 scripts/e2e.sh smoke      # fixture, activate, keys, modifiers, minimize, dump schema
 scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
 scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
+scripts/e2e.sh mru        # most-recent-first order after focus changes
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
 scripts/stop.sh                        # stop the instance this worktree started
 ```
@@ -69,6 +70,7 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
 | `smoke` | The fixture starts. `activate` makes "Beta" the front window. `keys opt-down tab opt-up` exits 0. No modifier stays down (`modifiers`). Minimizing "Gamma" shows in `windows`. `--dump-windows` prints schema version 1. |
 | `hotkey` | Starts MinimAltTab and waits for the log `event tap created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
+| `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
 
 Status on 2026-12-28: `smoke` and `hotkey` pass. `windows` fails on `main`
 because the cache drops minimized and hidden windows. A cache fix is in progress.

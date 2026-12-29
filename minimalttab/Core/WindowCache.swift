@@ -8,6 +8,13 @@ struct AppRecord: Equatable, Sendable {
 struct WindowCache: Equatable, Sendable {
   var apps: [Int32: AppRecord] = [:]
   var windows: [WindowInfo] = []
+  var mru = MRUList()
+
+  /// Windows, most recently used first.
+  var orderedWindows: [WindowInfo] {
+    let byID = Dictionary(windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+    return mru.order.compactMap { byID[$0] }
+  }
 }
 
 enum WindowChange: Equatable, Sendable {
@@ -16,11 +23,13 @@ enum WindowChange: Equatable, Sendable {
   case windowsReplaced(pid: Int32, [WindowInfo])
   case appHidden(pid: Int32)
   case appUnhidden(pid: Int32)
+  case windowFocused(pid: Int32, id: UInt64)
 }
 
 /// Pure reducer. It ignores changes for apps that are not in the cache, so a
 /// late result for a terminated app has no effect. It keeps only switchable
-/// windows. App fields (name, bundle ID, hidden) always come from the app record.
+/// windows. A focus change moves a known window to the front of the MRU list. A
+/// focus change for an unknown window has no effect. App fields (name, bundle ID, hidden) always come from the app record.
 func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
   switch change {
   case .appLaunched(let record):
@@ -33,6 +42,7 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
     var next = cache
     next.apps[pid] = nil
     next.windows = cache.windows.filter { $0.pid != pid }
+    next.mru = cache.mru.reconciled(with: next.windows.map(\.id))
     return next
 
   case .windowsReplaced(let pid, let infos):
@@ -41,6 +51,7 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
     next.windows =
       cache.windows.filter { $0.pid != pid }
       + infos.filter { $0.pid == pid }.map { stamp($0, record) }.filter(WindowRules.isSwitchable)
+    next.mru = cache.mru.reconciled(with: next.windows.map(\.id))
     return next
 
   case .appHidden(let pid):
@@ -48,6 +59,12 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
 
   case .appUnhidden(let pid):
     return settingHidden(cache, pid: pid, false)
+
+  case .windowFocused(let pid, let id):
+    guard cache.windows.contains(where: { $0.id == id && $0.pid == pid }) else { return cache }
+    var next = cache
+    next.mru = cache.mru.touching(id)
+    return next
   }
 }
 
