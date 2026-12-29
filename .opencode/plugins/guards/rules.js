@@ -1,4 +1,5 @@
 // Pure matching logic for the command blocklist. No I/O. See index.js for the plugin.
+import { resolve } from "node:path"
 
 export const MSG = {
   kill: "Stop a process by its recorded PID. Use scripts/stop.sh.",
@@ -11,6 +12,8 @@ export const MSG = {
   background:
     "Run each command in the foreground. Use the script that does the job (scripts/run.sh, scripts/e2e.sh, or scripts/load.sh for load).",
   verify: "Fix the cause of the hook failure. Run scripts/check.sh.",
+  mainEdit: (main) =>
+    `Do not edit the main checkout. Edit in your worktree under ${main}/.worktrees/<name> (create it with scripts/worktree.sh create <type>/<id>-<name>) or in $TMPDIR.`,
 }
 
 const SEARCH_TOOLS = new Set(["find", "rg", "grep", "fd", "du"])
@@ -232,6 +235,47 @@ function checkTmpWrite(args) {
   return null
 }
 
+const unprivate = (p) => p.replace(/^\/private(?=\/)/, "")
+
+function underDir(path, dir) {
+  const a = unprivate(path)
+  const d = unprivate(dir)
+  return a === d || a.startsWith(d.endsWith("/") ? d : d + "/")
+}
+
+// guard = { main, tmp, cwd }: the main checkout, $TMPDIR and the session directory.
+export function mainEditTarget(path, guard) {
+  if (typeof path !== "string" || !path || path.includes("$(") || path.includes("`")) return null
+  const tmpVar = /^\$\{?TMPDIR\}?(\/|$)/.test(path)
+  if (tmpVar) return null
+  if (path.startsWith("$") || path.startsWith("~")) return null
+  const full = resolve(guard.cwd, path)
+  if (!underDir(full, guard.main)) return null
+  if (underDir(full, resolve(guard.main, ".worktrees"))) return null
+  if (guard.tmp && underDir(full, guard.tmp)) return null
+  return full
+}
+
+function writeTargets(args) {
+  const out = []
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (typeof a === "object" && a.redirect !== ">&" && typeof args[i + 1] === "string") out.push(args[i + 1])
+  }
+  const name = typeof args[0] === "string" ? base(args[0]) : ""
+  const words = args.filter((a) => typeof a === "string").slice(1)
+  const operands = words.filter((a) => a && !a.startsWith("-"))
+  if (name === "tee" || name === "rm" || name === "mv") out.push(...operands)
+  if (name === "cp" && operands.length > 1) out.push(operands.at(-1))
+  if (name === "sed" && words.some((a) => /^-[A-Za-z]*i/.test(a) || a.startsWith("--in-place"))) out.push(...operands.slice(1))
+  return out
+}
+
+function checkMainWrite(args, guard) {
+  const hit = writeTargets(args).some((p) => mainEditTarget(p, guard))
+  return hit ? MSG.mainEdit(guard.main) : null
+}
+
 const ENDLESS = ["true", ":", "false", "1"]
 
 function isEndlessCondition(args) {
@@ -244,17 +288,20 @@ function shellScript(args) {
   return i > 0 && typeof args[i + 1] === "string" ? args[i + 1] : ""
 }
 
-export function checkShell(command, roots = []) {
+export function checkShell(command, roots = [], guard = null) {
+  let dir = guard?.cwd
   for (const segment of tokenize(command)) {
     const args = argv(segment)
     if (!args.length) continue
     const name = typeof args[0] === "string" ? base(args[0]) : ""
+    const scoped = guard && { ...guard, cwd: dir }
+    if (scoped && name === "cd" && typeof args[1] === "string") dir = resolve(dir, args[1])
     if (segment.background) return MSG.background
     if (LOAD_TOOLS.has(name)) return MSG.load
     if ((name === "while" || name === "until") && isEndlessCondition(args)) return MSG.load
     if (SHELLS.has(name) || name === "eval") {
       const script = name === "eval" ? args.slice(1).filter((a) => typeof a === "string").join(" ") : shellScript(args)
-      const r = script ? checkShell(script, roots) : null
+      const r = script ? checkShell(script, roots, scoped) : null
       if (r) return r
     }
     if (name === "pkill" || name === "killall") return MSG.kill
@@ -272,20 +319,23 @@ export function checkShell(command, roots = []) {
     }
     const t = checkTmpWrite(args)
     if (t) return t
+    const m = scoped && checkMainWrite(args, scoped)
+    if (m) return m
   }
   return null
 }
 
-export function checkWrite(input) {
+export function checkWrite(input, guard = null) {
   for (const [key, value] of Object.entries(input ?? {})) {
     if (/path|file/i.test(key) && typeof value === "string" && TMP_RE.test(value)) return MSG.tmp
+    if (guard && /path|file/i.test(key) && mainEditTarget(value, guard)) return MSG.mainEdit(guard.main)
   }
   return null
 }
 
-export function check(tool, input, roots = []) {
-  if (tool === "shell" || tool === "bash") return checkShell(String(input?.command ?? ""), roots)
-  if (WRITE_TOOLS.has(tool)) return checkWrite(input)
+export function check(tool, input, roots = [], guard = null) {
+  if (tool === "shell" || tool === "bash") return checkShell(String(input?.command ?? ""), roots, guard)
+  if (WRITE_TOOLS.has(tool)) return checkWrite(input, guard)
   return null
 }
 

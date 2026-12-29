@@ -40,5 +40,24 @@ check_file() {
 check_file scripts/README.md '| Script | Purpose |' '| `a.sh` | A. |' '| `b.sh` | B. |' '| `z.sh` | Z. |'
 check_file docs/GOTCHAS.md '# Gotchas' '- Gotcha from A.' '- Gotcha from B.' ''
 
+# Both sides edit the same row: union keeps both versions, so the readme test must catch the duplicate.
+# shellcheck disable=SC2016
+printf '%s\n' '| Script | Purpose |' '| `a.sh` | Old. |' > scripts/README.md
+git add -A && git commit -q -m same-base
+base="$(git rev-parse HEAD)"
+# shellcheck disable=SC2016
+git switch -q -c same-a && printf '%s\n' '| Script | Purpose |' '| `a.sh` | New A. |' > scripts/README.md && git commit -qam same-a
+# shellcheck disable=SC2016
+git switch -q main && git switch -q -c same-b "$base" && printf '%s\n' '| Script | Purpose |' '| `a.sh` | New B. |' > scripts/README.md && git commit -qam same-b
+if git merge -q --no-edit same-a >/dev/null 2>&1; then
+  if "$HERE/readme-sorted.test.sh" scripts/README.md >/dev/null 2>&1; then
+    fail "same-row edit: duplicate a.sh rows passed the readme test"
+  fi
+else
+  fail "same-row edit: merge conflicted"
+  git merge --abort || true
+fi
+git switch -q main
+
 [ "$fails" -eq 0 ] || exit 1
 echo "union merge ok"

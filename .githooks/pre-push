@@ -39,7 +39,13 @@ check_conflicts() {
       *) continue ;;
     esac
     [ "$local_sha" = "$ZERO" ] && continue
-    "$(dirname "$0")/../scripts/check-conflicts.sh" "$local_sha" || die "the branch conflicts with origin/main."
+    local rc=0
+    "$(dirname "$0")/../scripts/check-conflicts.sh" "$local_sha" || rc=$?
+    case "$rc" in
+      0) ;;
+      1) die "the branch conflicts with origin/main." ;;
+      *) die "the conflict check failed (exit $rc). See the message above." ;;
+    esac
   done
 }
 

@@ -10,7 +10,10 @@ if [ "${NO_FETCH:-}" != "1" ]; then
   git fetch --quiet origin main 2>/dev/null || echo "check-conflicts: fetch failed; using the local $base" >&2
 fi
 git rev-parse --git-dir >/dev/null || exit 128
-git rev-parse --verify --quiet "$base" >/dev/null || exit 0
+git rev-parse --verify --quiet "$base" >/dev/null || {
+  echo "check-conflicts: $base not found; skipping the conflict check" >&2
+  exit 0
+}
 git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || {
   echo "check-conflicts: ref '$ref' not found" >&2
   exit 2

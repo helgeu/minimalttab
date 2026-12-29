@@ -5,6 +5,7 @@
 # auto-merge, then fast-forwards the main checkout and removes the PR worktree.
 # After the merge it prints the merge commit oid from gh; --bd <id> adds it to a bd note.
 # Env: MTT_MERGE_TIMEOUT (seconds to wait for MERGED, default 1800).
+#      MTT_RETRY_SLEEP (seconds between state reads, default 10; merge-commit reads use half).
 set -euo pipefail
 
 MAIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -61,15 +62,14 @@ decide() {
   echo "OK"
 }
 
-# The mode comes from .github/merge-mode on origin/main. Before that file
-# exists on main, the checkout that holds this script supplies it.
+# The mode comes from .github/merge-mode on origin/main.
 read_mode() {
   local mode="" file="${MTT_MODE_FILE:-}"
   if [ -n "$file" ]; then
     mode="$(cat "$file" 2>/dev/null || true)"
   else
     git -C "$MAIN" fetch -q origin main
-    mode="$(git -C "$MAIN" show origin/main:.github/merge-mode 2>/dev/null || cat "$(dirname "${BASH_SOURCE[0]}")/../.github/merge-mode" 2>/dev/null || true)"
+    mode="$(git -C "$MAIN" show origin/main:.github/merge-mode 2>/dev/null || true)"
   fi
   mode="${mode//[[:space:]]/}"
   case "$mode" in
@@ -88,22 +88,49 @@ fetch_state() {
   }' <<<"$raw"
 }
 
-# Print the merge commit oid from gh. With a bd id, add it to a bd note.
+# Read fresh PR state. GitHub reports UNKNOWN for a short time after a push or
+# comment, so read again (3 reads in total, MTT_RETRY_SLEEP seconds apart).
+fetch_state_settled() {
+  local pr="$1" i st
+  for i in 1 2 3; do
+    STATE_JSON="$(fetch_state "$pr")"
+    st="$(jq -r '.mergeStateStatus' <<<"$STATE_JSON")"
+    [ "$st" = "UNKNOWN" ] || return 0
+    [ "$i" = 3 ] || { echo "merge state is UNKNOWN; reading again" >&2; sleep "${MTT_RETRY_SLEEP:-10}"; }
+  done
+}
+
+# Print the merge commit oid from gh (3 reads, half of MTT_RETRY_SLEEP apart).
+# With a bd id, add it to a bd note. A failed bd note only warns.
 report_merge() {
-  local pr="$1" bd_id="$2" sha
-  sha="$(gh pr view "$pr" --json mergeCommit --jq .mergeCommit.oid)" || die "gh pr view failed"
-  [ -n "$sha" ] && [ "$sha" != "null" ] || die "gh has no merge commit for PR #$pr"
+  local pr="$1" bd_id="$2" sha="" i
+  for i in 1 2 3; do
+    sha="$(gh pr view "$pr" --json mergeCommit --jq .mergeCommit.oid)" || { echo "merge: gh pr view failed" >&2; return 1; }
+    { [ -n "$sha" ] && [ "$sha" != "null" ]; } && break
+    [ "$i" = 3 ] || sleep "$(( ${MTT_RETRY_SLEEP:-10} / 2 ))"
+  done
+  [ -n "$sha" ] && [ "$sha" != "null" ] || { echo "merge: gh has no merge commit for PR #$pr" >&2; return 1; }
   echo "merge commit: $sha"
   if [ -n "$bd_id" ]; then
-    bd update "$bd_id" --append-notes "PR #$pr merged as $sha" || die "bd note failed"
+    bd update "$bd_id" --append-notes "PR #$pr merged as $sha" || echo "merge: warning: bd note failed" >&2
   fi
 }
 
 main_checkout_ff() {
-  [ -z "$(git -C "$MAIN" status --porcelain)" ] || die "main checkout is dirty; not fast-forwarding"
+  local branch
+  branch="$(git -C "$MAIN" branch --show-current)"
+  if [ "$branch" != main ]; then
+    echo "merge: warning: main checkout is on '${branch:-detached HEAD}', not main; skipping fast-forward" >&2
+    return 0
+  fi
+  if [ -n "$(git -C "$MAIN" status --porcelain)" ]; then
+    echo "merge: warning: main checkout is dirty; skipping fast-forward" >&2
+    return 0
+  fi
   git -C "$MAIN" fetch origin
-  git -C "$MAIN" switch main
+  echo "main checkout is behind origin/main by $(git -C "$MAIN" rev-list --count main..origin/main) commits (before)"
   git -C "$MAIN" merge --ff-only origin/main
+  echo "main checkout is behind origin/main by $(git -C "$MAIN" rev-list --count main..origin/main) commits (after)"
 }
 
 remove_pr_worktree() {
@@ -137,7 +164,7 @@ run() {
   local mode
   mode="$(read_mode)"
   echo "merge mode: $mode"
-  STATE_JSON="$(fetch_state "$pr")"
+  fetch_state_settled "$pr"
   local result rc=0
   result="$(decide "$mode" <<<"$STATE_JSON")" || rc=$?
   echo "$result"
@@ -177,11 +204,14 @@ run() {
     waited=$((waited + 10))
   done
   echo "PR #$pr merged"
-  report_merge "$pr" "$bd_id"
+  local rc_report=0
+  report_merge "$pr" "$bd_id" || rc_report=$?
   main_checkout_ff
   remove_pr_worktree "$branch"
+  return "$rc_report"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   run "$@"
+  exit $?
 fi

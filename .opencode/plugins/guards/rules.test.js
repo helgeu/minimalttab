@@ -187,3 +187,75 @@ test("load and background messages name scripts/load.sh", () => {
   assert.match(MSG.background, /scripts\/load\.sh/)
   assert.doesNotMatch(MSG.background, /\bnot\b/i)
 })
+
+const main = "/Users/me/git/minimalttab"
+const guard = { main, tmp: "/private/var/folders/ab/cd/T", cwd: main }
+const wtGuard = { ...guard, cwd: main + "/.worktrees/feat-x" }
+
+const mainBlocked = [
+  "echo hi > docs/x.md",
+  "echo hi >> /Users/me/git/minimalttab/scripts/x.sh",
+  "echo hi | tee README.md",
+  "cp /tmp/a.txt scripts/a.sh",
+  "cp .worktrees/x/a docs/a",
+  "mv a.txt docs/a.txt",
+  "rm -f scripts/x.sh",
+  "sed -i '' s/a/b/ README.md",
+  "sed -i.bak s/a/b/ README.md",
+  "sh -c 'echo hi > docs/x.md'",
+  "cd docs && echo hi > x.md",
+  "cat <<EOF > docs/x.md\nhi\nEOF",
+]
+
+const mainAllowed = [
+  "echo hi > .worktrees/feat-x/docs/x.md",
+  "echo hi > /Users/me/git/minimalttab/.worktrees/feat-x/x",
+  "echo hi > $TMPDIR/x",
+  "echo hi > ${TMPDIR}/x",
+  "echo hi > /private/var/folders/ab/cd/T/x",
+  "echo hi > /var/folders/ab/cd/T/x",
+  "cp docs/a.md /private/var/folders/ab/cd/T/",
+  "cp docs/a.md .worktrees/feat-x/docs/",
+  "rm -rf .worktrees/feat-x/build",
+  "sed -i '' s/a/b/ .worktrees/feat-x/README.md",
+  "sed s/a/b/ README.md",
+  "cat README.md > /dev/null",
+  "echo hi > /Users/me/other/x",
+  "cd .worktrees/feat-x && echo hi > x.md",
+  "scripts/merge.sh 12 --head abc",
+  "scripts/close.sh mtt-zp3.1",
+  "git -C /Users/me/git/minimalttab pull --ff-only",
+  "ls docs",
+]
+
+for (const command of mainBlocked) {
+  test(`main checkout blocks: ${command}`, () => assert.equal(checkShell(command, roots, guard), MSG.mainEdit(main)))
+}
+
+for (const command of mainAllowed) {
+  test(`main checkout allows: ${command}`, () => assert.equal(checkShell(command, roots, guard), null))
+}
+
+test("main checkout rules are off without a guard", () => {
+  assert.equal(checkShell("echo hi > docs/x.md", roots), null)
+  assert.equal(check("write", { filePath: "docs/x.md" }, roots), null)
+})
+
+test("a worktree session may write relative paths", () => {
+  assert.equal(checkShell("echo hi > docs/x.md", roots, wtGuard), null)
+  assert.equal(check("edit", { filePath: "docs/x.md" }, roots, wtGuard), null)
+  assert.equal(check("edit", { filePath: main + "/docs/x.md" }, roots, wtGuard), MSG.mainEdit(main))
+})
+
+test("write tools refuse the main checkout and name the worktree", () => {
+  assert.equal(check("write", { filePath: main + "/docs/x.md", content: "a" }, roots, guard), MSG.mainEdit(main))
+  assert.equal(check("edit", { filePath: "scripts/x.sh" }, roots, guard), MSG.mainEdit(main))
+  assert.match(MSG.mainEdit(main), /\.worktrees\/<name>/)
+  assert.match(MSG.mainEdit(main), /scripts\/worktree\.sh/)
+})
+
+test("write tools allow worktrees, $TMPDIR and reads", () => {
+  assert.equal(check("write", { filePath: main + "/.worktrees/feat-x/a.md" }, roots, guard), null)
+  assert.equal(check("edit", { filePath: "/private/var/folders/ab/cd/T/x" }, roots, guard), null)
+  assert.equal(check("read", { filePath: main + "/docs/x.md" }, roots, guard), null)
+})
