@@ -106,3 +106,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Implementer first edited the main checkout by mistake
 - Slowed us: nothing
 - Change: Guard refuses edits in the main checkout (mtt-zp3.101)
+
+## 2026-12-29 mtt-zp3.95: Guard: close deliberate bypasses for load commands; heredoc false positives
+- Went wrong: The old guard blocked the implementer's own heredoc PR body
+- Slowed us: nothing
+- Change: nothing
