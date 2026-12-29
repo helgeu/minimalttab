@@ -78,15 +78,6 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     windows.append(dialog)
   }
 
-  private func openSheet() {
-    guard let parent = windows.first else { return }
-    let sheet = NSWindow(
-      contentRect: NSRect(x: 0, y: 0, width: 240, height: 80),
-      styleMask: [.titled], backing: .buffered, defer: false)
-    sheet.isReleasedWhenClosed = false
-    parent.beginSheet(sheet)
-  }
-
   private func handle(action: String, title: String?) {
     let target = windows.first { $0.title == title }
     switch action {
@@ -94,7 +85,6 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     case "unminimize": target?.deminiaturize(nil)
     case "close": target?.close()
     case "dialog": openDialog()
-    case "sheet": openSheet()
     case "hide": NSApp.hide(nil)
     case "unhide": NSApp.unhide(nil)
     case "report-text":

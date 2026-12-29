@@ -24,6 +24,7 @@ that take the run lock.
 - Mark an item `[x]` only with evidence you checked yourself.
 
 ### Correctness
+- Base OS-behaviour tests on recorded fixtures from CI (`scripts/e2e.sh record`); name them by macOS version.
 - Logic errors, off-by-one, wrong state transitions, missing edge cases (no
   windows, one window, app quits while the panel is open).
 - AX: every AX call handles errors; the messaging timeout is set; no AX call

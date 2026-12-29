@@ -276,7 +276,6 @@ scenario_record() {
   sleep 1.5
   record_state minimized
   fx dialog
-  fx sheet
   sleep 1.5
   record_state dialog-visible
   fx hide

@@ -20,14 +20,18 @@ final class RecordedFixtureTests: XCTestCase {
   private let app = AppRecord(pid: 10, bundleID: "fixture", appName: "Fixture", isHidden: false)
   private let ids = ["Alpha": 1, "Beta": 2, "Gamma": 3, "Dialog": 4].mapValues(UInt64.init)
 
-  private func load(_ state: String) throws -> Recording {
-    let dir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
-      .appendingPathComponent("Fixtures")
-    let name = try XCTUnwrap(
-      try FileManager.default.contentsOfDirectory(atPath: dir.path)
-        .first { $0.hasPrefix("macos-") && $0.hasSuffix("-\(state).json") })
-    return try JSONDecoder().decode(
-      Recording.self, from: Data(contentsOf: dir.appendingPathComponent(name)))
+  private let fixturesDir = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+    .appendingPathComponent("Fixtures")
+
+  private func versions() throws -> [String] {
+    let names = try FileManager.default.contentsOfDirectory(atPath: fixturesDir.path)
+    let found = Set(names.compactMap { $0.hasPrefix("macos-") ? $0.split(separator: "-")[1] : nil })
+    return found.map(String.init).sorted()
+  }
+
+  private func load(_ state: String, version: String) throws -> Recording {
+    let url = fixturesDir.appendingPathComponent("macos-\(version)-\(state).json")
+    return try JSONDecoder().decode(Recording.self, from: Data(contentsOf: url))
   }
 
   private func windows(_ recording: Recording) -> [WindowInfo] {
@@ -39,10 +43,10 @@ final class RecordedFixtureTests: XCTestCase {
     }
   }
 
-  private func replay(_ states: [String]) throws -> WindowCache {
+  private func replay(_ states: [String], version: String) throws -> WindowCache {
     var cache = apply(WindowCache(), .appLaunched(app))
     for state in states {
-      let recording = try load(state)
+      let recording = try load(state, version: version)
       cache = apply(cache, recording.appHidden ? .appHidden(pid: 10) : .appUnhidden(pid: 10))
       cache = apply(cache, .windowsReplaced(pid: 10, windows(recording)))
     }
@@ -54,35 +58,56 @@ final class RecordedFixtureTests: XCTestCase {
   }
 
   func testMinimizedWindowReportsDialogSubrole() throws {
-    let beta = try XCTUnwrap(load("minimized").windows.first { $0.title == "Beta" })
-    XCTAssertTrue(beta.isMinimized)
-    XCTAssertEqual(beta.subrole, "AXDialog")
+    for version in try versions() {
+      let beta = try XCTUnwrap(
+        load("minimized", version: version).windows.first { $0.title == "Beta" })
+      XCTAssertTrue(beta.isMinimized)
+      XCTAssertEqual(beta.subrole, "AXDialog")
+    }
   }
 
   func testHiddenAppWindowsReportDialogSubrole() throws {
-    let hidden = try load("app-hidden")
-    XCTAssertTrue(hidden.appHidden)
-    XCTAssertTrue(hidden.windows.allSatisfy { $0.subrole == "AXDialog" })
+    for version in try versions() {
+      let hidden = try load("app-hidden", version: version)
+      XCTAssertTrue(hidden.appHidden)
+      XCTAssertTrue(hidden.windows.allSatisfy { $0.subrole == "AXDialog" })
+    }
   }
 
   func testNormalWindowsAreAllListed() throws {
-    XCTAssertEqual(titles(try replay(["normal"])), ["Alpha", "Beta", "Gamma"])
+    for version in try versions() {
+      XCTAssertEqual(titles(try replay(["normal"], version: version)), ["Alpha", "Beta", "Gamma"])
+    }
   }
 
   func testMinimizedStandardWindowStaysListed() throws {
-    XCTAssertEqual(titles(try replay(["normal", "minimized"])), ["Alpha", "Beta", "Gamma"])
+    for version in try versions() {
+      XCTAssertEqual(
+        titles(try replay(["normal", "minimized"], version: version)), ["Alpha", "Beta", "Gamma"])
+    }
   }
 
   func testHiddenStandardWindowsStayListedAndRealDialogStaysOut() throws {
-    let cache = try replay(["normal", "minimized", "dialog-visible", "app-hidden"])
-    XCTAssertEqual(titles(cache), ["Alpha", "Beta", "Gamma"])
+    for version in try versions() {
+      let cache = try replay(
+        ["normal", "minimized", "dialog-visible", "app-hidden"], version: version)
+      XCTAssertEqual(titles(cache), ["Alpha", "Beta", "Gamma"])
+    }
   }
 
   func testRealDialogIsOutWhileVisible() throws {
-    XCTAssertFalse(titles(try replay(["dialog-visible"])).contains("Dialog"))
+    for version in try versions() {
+      XCTAssertFalse(titles(try replay(["dialog-visible"], version: version)).contains("Dialog"))
+    }
   }
 
   func testWithoutHistoryHiddenDialogIsListed() throws {
-    XCTAssertTrue(titles(try replay(["app-hidden"])).contains("Dialog"))
+    for version in try versions() {
+      XCTAssertTrue(titles(try replay(["app-hidden"], version: version)).contains("Dialog"))
+    }
+  }
+
+  func testAtLeastOneRecordedVersionExists() throws {
+    XCTAssertFalse(try versions().isEmpty)
   }
 }
