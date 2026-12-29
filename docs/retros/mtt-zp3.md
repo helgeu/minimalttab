@@ -1,0 +1,53 @@
+# Step checks: mtt-zp3
+
+One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.md.
+
+## 2026-12-28 mtt-zp3.4: Window cache: AX enumeration, AXObserver updates, filtering
+- Went wrong: PR #6 merged with an unchecked acceptance item; real macOS reports AXDialog for minimized/hidden windows (owner check failed, fix PR #8).
+- Slowed us: No e2e until the harness; macOS runner queue.
+- Change: Merge gate (mtt-zp3.28); recorded OS fixtures (mtt-zp3.29).
+
+## 2026-12-28 mtt-zp3.16: Hotkey: recover from a missed Option release, reset on Command/Control, pair Tab key-up with key-down
+- Went wrong: Owner's manual test broke because a parallel agent stopped the app.
+- Slowed us: macOS runner queue; strict up-to-date merges.
+- Change: Run lock (done); one screen agent (mtt-zp3.24); CI split (mtt-zp3.14).
+
+## 2026-12-28 mtt-zp3.15: Docs: agent process rules (own PIDs only, run lock, scratch files location)
+- Went wrong: PR #14 needed 3 review rounds: 2 MAJOR role conflicts (RETRO.md said the orchestrator merges; safety block lists inconsistent). TESTING.md moved to PR #16.
+- Slowed us: Rules spread over 5 docs; notes grew with each owner rule (positive form, paths); CI failed once on each fix round.
+- Change: Keep one home per rule; fold new rules into the acceptance list at once.
+
+## 2026-12-28 mtt-zp3.22: Land process rules (mtt-zp3.15) before new parallel work
+- Went wrong: nothing
+- Slowed us: Waited for PR #14 and PR #16 (3 + 2 review rounds); both stayed open until the TESTING.md rewrite.
+- Change: nothing
+
+## 2026-12-28 mtt-zp3.34: Meta-retro: assess the 2026-12-28 retro and its review loop
+- Went wrong: Review 1 of PR #17 found 2 MAJOR errors: A10 claimed reviews held the merge gate (PR #14 merged without APPROVE), and Q3 missed the 2 step checks held as bd notes.
+- Slowed us: One fix round.
+- Change: Check each claim against the PR history before writing it (see mtt-zp3.45).
+
+## 2026-12-29 mtt-zp3.40: Your action: run switch.sh to install the vale-commit fix
+- Went wrong: vale-commit exited 0 on alerts, so the PR #15 pre-push hook let them through (cause of mtt-zp3.35).
+- Slowed us: Waited for the owner to run switch.sh.
+- Change: nothing; fix is in the nix setup. LOW follow-ups: fixture commits run the global hook; summary counts suggestion-only messages.
+
+## 2026-12-29 mtt-zp3.41: Write step checks and incident retros through one close script
+- Went wrong: PR #19 review 1 found two gaps: close.sh wrote into the main checkout, and --retro accepted any string.
+- Slowed us: One fix round.
+- Change: nothing; this PR is the fix for the missing step checks. Gap: close.sh cannot write a step check for an already-closed issue (filed).
+
+## 2026-12-29 mtt-zp3.42: Prove the orchestrator only coordinates with a commit trailer check
+- Went wrong: Trailer check covers commits only; investigations stay unmeasured (acceptance part 2).
+- Slowed us: nothing
+- Change: Count orchestrator tool calls in the epic retro; sample 5 merged PRs for the trailer.
+
+## 2026-12-29 mtt-zp3.43: Hand off agent results through PR comments or the worktree
+- Went wrong: nothing
+- Slowed us: nothing
+- Change: nothing; check the next 3 hand-offs for a missing file.
+
+## 2026-12-29 mtt-zp3.6: MRU tracking from focus changes
+- Went wrong: PR #23 review 1 said CHANGES REQUESTED for an open acceptance item (quick-toggle) that was already moved to mtt-zp3.7; no code finding.
+- Slowed us: One review round for a bookkeeping gap.
+- Change: Move acceptance items and update the PR body before requesting review.
