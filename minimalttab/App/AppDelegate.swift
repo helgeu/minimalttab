@@ -11,6 +11,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var debugWindows = DebugWindowsMenu { [windowCache] in windowCache.cache.windows }
   #endif
   private let hotkey = HotkeyTap()
+  private let loginItem: LoginItemService = MainAppLoginItem()
+  private var permission: PermissionState = .notAllowed
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -32,14 +34,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     monitor?.openSettings()
   }
 
+  @objc func toggleLaunchAtLogin() {
+    performLoginItemToggle(loginItem)
+    rebuildMenu(permission)
+  }
+
   private func updateHotkey(_ state: PermissionState) {
     if state == .allowed { hotkey.start() } else { hotkey.stop() }
   }
 
   private func rebuildMenu(_ state: PermissionState) {
+    permission = state
     statusItem?.menu = makeStatusMenu(
       version: AppInfo.versionString(from: Bundle.main.infoDictionary),
-      permission: state, target: self, openSettings: #selector(openPermissionSettings))
+      permission: state, loginStatus: loginItem.status, target: self,
+      openSettings: #selector(openPermissionSettings),
+      toggleLogin: #selector(toggleLaunchAtLogin))
     #if DEBUG
       if let menu = statusItem?.menu { debugWindows.attach(to: menu) }
     #endif
