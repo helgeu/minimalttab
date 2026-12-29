@@ -71,3 +71,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: Merge waited for merge.sh to land (PR #18)
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.85: Announce and wait for owner OK before any load or stress test
+- Went wrong: Implementer ran the load test locally twice; orchestrator misread the owner's 'vice versa' and put the load test in CI
+- Slowed us: One review round because check.sh ran the load test locally
+- Change: Guard blocks ad hoc load commands (PR #39); flip to local-only load test (mtt-zp3.86)
