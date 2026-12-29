@@ -161,3 +161,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: CI lint failed on a test that copied worktree.sh without the new types file; two agents misread a piped tail as a pass
 - Slowed us: Two extra rounds (CI fix, merge of main)
 - Change: check.sh result line (mtt-zp3.115) and test isolation (mtt-zp3.114)
+
+## 2026-12-29 mtt-zp3.113: Merge gate: accept a clean merge-from-main on top of an approved head without a full re-review
+- Went wrong: nothing
+- Slowed us: nothing
+- Change: Attributes from origin/main and full sha in headers (mtt-zp3.116)
