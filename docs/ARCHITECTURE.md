@@ -21,7 +21,7 @@ OS callback ──► Event ──► reduce(State, Event) ──► (State, [Ef
 
 | Folder | Kind | Content |
 |---|---|---|
-| `Core/` | pure | `PermissionState`, `Permission`; `SwitcherState`, `SwitcherEvent`, `SwitcherEffect`, `reduce`; `WindowInfo`; `MRUList` (touch, remove, reconcile); `WindowCache.orderedWindows`; window filter; seeding/merge functions |
+| `Core/` | pure | `PermissionState`, `Permission`; `SwitcherState`, `SwitcherEvent`, `SwitcherEffect`, `reduce`; `WindowInfo`; `MRUList` (touch, remove, reconcile); `WindowCache.orderedWindows`; window filter; `SwitcherList` (panel model, commit target; the list is `orderedWindows`); `focusPlan`; seeding/merge functions |
 | `Shell/Hotkey/` | effect | `CGEventTap` adapter. Maps key events to `SwitcherEvent`. Decides only "swallow or pass". |
 | `Shell/Windows/` | effect | AX enumeration, `AXObserver` setup, AX timeout, window cache store |
 | `Shell/Private/` | effect | The only file that uses `_AXUIElementGetWindow` |

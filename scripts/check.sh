@@ -36,9 +36,19 @@ if [[ "$mode" != "--swift" ]]; then
   scripts/check-guards.sh
   step "gitleaks"
   gitleaks detect --no-banner --redact
+  step "merge script tests"
+  scripts/test-merge.sh
+  scripts/test-merge-mode.sh
   step "shellcheck"
   lint_shell
   step "script tests"
   scripts/tests/retro-lib.test.sh
+  if [ "${CI:-}" = "true" ]; then
+    scripts/tests/load.test.sh
+  else
+    echo "load.test.sh skipped (CI only)"
+  fi
+  step "guard plugin tests"
+  node --test .opencode/plugins/guards/rules.test.js
 fi
 echo "OK: all checks passed"

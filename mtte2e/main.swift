@@ -62,6 +62,17 @@ func app(bundleID: String) throws -> NSRunningApplication {
   return found
 }
 
+/// Reads the live frontmost app from AX. `NSWorkspace` can return a stale value in a
+/// tool without a run loop.
+func frontPid() -> pid_t? {
+  let system = AXUIElementCreateSystemWide()
+  if let focused: AXUIElement = axValue(system, kAXFocusedApplicationAttribute) {
+    var pid: pid_t = 0
+    if AXUIElementGetPid(focused, &pid) == .success { return pid }
+  }
+  return NSWorkspace.shared.frontmostApplication?.processIdentifier
+}
+
 /// Posts planned events and tracks held modifiers so that they can be released.
 final class KeyPoster: @unchecked Sendable {
   private let lock = NSLock()
@@ -82,9 +93,18 @@ final class KeyPoster: @unchecked Sendable {
     }
   }
 
-  func run(_ events: [PlannedKeyEvent], delayMs: Int) throws {
+  /// Checks the frontmost PID before EACH event. A commit can switch windows in
+  /// the middle of a batch, so one check per batch is not enough.
+  func run(_ events: [PlannedKeyEvent], delayMs: Int, expectFrontPid: Int32) throws {
     defer { releaseAll() }
     for event in events {
+      let front = frontPid()
+      guard front == expectFrontPid else {
+        throw Failure(
+          message:
+            "stopped keys: frontmost pid is \(front.map(String.init) ?? "none"), expected \(expectFrontPid)"
+        )
+      }
       try post(event)
       usleep(UInt32(delayMs) * 1000)
     }
@@ -148,11 +168,11 @@ func run(_ args: [String]) throws {
     let request = try KeySpec.parseArguments(rest).mapError { Failure(message: $0.message) }.get()
     let events = try KeySpec.parse(request.tokens).mapError { Failure(message: $0.message) }.get()
     try requireTrusted()
-    let frontPid = NSWorkspace.shared.frontmostApplication?.processIdentifier
-    guard frontPid == request.expectFrontPid else {
+    let startPid = frontPid()
+    guard startPid == request.expectFrontPid else {
       throw Failure(
         message:
-          "refusing to post keys: frontmost pid is \(frontPid.map(String.init) ?? "none"), expected \(request.expectFrontPid)"
+          "refusing to post keys: frontmost pid is \(startPid.map(String.init) ?? "none"), expected \(request.expectFrontPid)"
       )
     }
     let poster = KeyPoster()
@@ -160,7 +180,7 @@ func run(_ args: [String]) throws {
     defer {
       for source in sources { source.cancel() }
     }
-    try poster.run(events, delayMs: request.delayMs)
+    try poster.run(events, delayMs: request.delayMs, expectFrontPid: request.expectFrontPid)
     emit(["keys": request.tokens])
   case "dump-window":
     guard let pid = requestedPid, let title = rest.first else {

@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the Device Control and Data Access permission for the
 # terminal app. Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -76,6 +76,20 @@ send_keys() {
   e2e keys "$@" --expect-front-pid "$(fixture_pid)" >/dev/null
 }
 
+# Like send_keys, but it first brings the fixture window back to the front. A
+# commit of Option+Tab can focus another window, and the keys check the front app.
+send_keys_refocus() {
+  local pid
+  pid="$(fixture_pid)"
+  e2e activate "$FIXTURE_BUNDLE_ID" "$1" --pid "$pid" >/dev/null
+  shift
+  for _ in $(seq 1 50); do
+    [ "$(e2e front --field pid 2>/dev/null || true)" = "$pid" ] && break
+    sleep 0.1
+  done
+  send_keys "$@"
+}
+
 dump_field() {
   local title="$1" field="$2"
   "$APP_BINARY" --dump-windows | e2e dump-window "$title" --pid "$(fixture_pid)" --field "$field" \
@@ -139,7 +153,7 @@ scenario_hotkey() {
   fx clear-text
 
   echo "step 1: Option+Tab"
-  send_keys opt-down tab opt-up
+  send_keys_refocus Alpha opt-down tab opt-up
   assert_eq "$(fx text | od -An -c | tr -d ' ')" "" "no tab inserted by Option+Tab"
   wait_for_log_count "$app_pid" 3
   local want1 got
@@ -148,7 +162,7 @@ scenario_hotkey() {
   assert_eq "$got" "$want1" "log of Option+Tab"
 
   echo "step 2: Option+Tab x3, Shift+Tab, release"
-  send_keys opt-down tab tab tab shift-tab opt-up
+  send_keys_refocus Alpha opt-down tab tab tab shift-tab opt-up
   wait_for_log_count "$app_pid" 9
   got="$(hotkey_log "$app_pid")"
   assert_eq "$got" "$want1"$'\n'$'show step=1\nselect step=2\nselect step=3\nselect step=2\ncommit step=2\nhide' \
@@ -156,14 +170,14 @@ scenario_hotkey() {
   assert_eq "$(fx text | od -An -c | tr -d ' ')" "" "no tab inserted by the sequence"
 
   echo "step 3: plain Tab"
-  send_keys tab
+  send_keys_refocus Alpha tab
   sleep 0.3
   assert_eq "$(fx text | od -An -c | tr -d ' ')" '\t' "plain Tab inserts a tab"
   assert_eq "$(hotkey_log "$app_pid" | wc -l | tr -d ' ')" "9" "plain Tab adds no hotkey log"
 
   echo "step 4: Option+E, E"
   fx clear-text
-  send_keys opt-e e
+  send_keys_refocus Alpha opt-e e
   sleep 0.3
   # On a dead-key layout the text is "é". On a layout where Option+E gives "é"
   # at once (for example Norwegian), the second E adds "e". Both start with "é".
@@ -178,8 +192,8 @@ scenario_hotkey() {
   local mod count=9
   for mod in cmd ctrl; do
     echo "step 5: Option+Tab, then $mod while Option is held, then Option+Tab"
-    send_keys opt-down tab "$mod-down" "$mod-up" opt-up
-    send_keys opt-down tab opt-up
+    send_keys_refocus Alpha opt-down tab "$mod-down" "$mod-up" opt-up
+    send_keys_refocus Alpha opt-down tab opt-up
     count=$((count + 5))
     wait_for_log_count "$app_pid" "$count"
     want_all="$want_all"$'\n'"$want_reset"
@@ -198,6 +212,78 @@ hotkey_tap_ready() {
     *"event tap created"*) return 0 ;;
     *) return 1 ;;
   esac
+}
+
+wait_front_title() {
+  for _ in $(seq 1 50); do
+    [ "$(e2e front --field title 2>/dev/null || true)" = "$1" ] && return 0
+    sleep 0.1
+  done
+  return 1
+}
+
+start_instance_ready() {
+  require_no_foreign_instance || exit 4
+  start_instance
+  local app_pid
+  app_pid="$(recorded_instance)"
+  for _ in $(seq 1 100); do
+    hotkey_tap_ready "$app_pid" && break
+    sleep 0.1
+  done
+  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: the app has no permission?"
+}
+
+scenario_switch() {
+  start_instance_ready
+  local pid
+  start_fixture_front "Alpha,Beta"
+  pid="$(fixture_pid)"
+
+  echo "case 1: Alpha, then Beta; Option+Tab brings Alpha back"
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  e2e activate "$FIXTURE_BUNDLE_ID" Beta --pid "$pid" >/dev/null
+  wait_front_title Beta || die "Beta did not become the front window"
+  sleep 1
+  send_keys opt-down tab opt-up
+  wait_front_title Alpha || true
+  soft_eq "$(e2e front --field title)" "Alpha" "front window after Option+Tab"
+  soft_eq "$(e2e front --field pid)" "$pid" "front app after Option+Tab"
+
+  echo "case 0: quick toggle (MRU): focus Alpha, focus Beta, Option+Tab once and release"
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 1
+  e2e activate "$FIXTURE_BUNDLE_ID" Beta --pid "$pid" >/dev/null
+  wait_front_title Beta || die "Beta did not become the front window"
+  sleep 1
+  send_keys opt-down tab opt-up
+  wait_front_title Alpha || true
+  soft_eq "$(e2e front --field title)" "Alpha" "front window after the quick toggle"
+
+  echo "case 2: Alpha is minimized; Option+Tab restores it"
+  e2e activate "$FIXTURE_BUNDLE_ID" Beta --pid "$pid" >/dev/null
+  wait_front_title Beta || die "Beta did not become the front window"
+  fx minimize Alpha
+  sleep 1.5
+  soft_eq "$(e2e windows "$FIXTURE_BUNDLE_ID" --pid "$pid" --field minimizedTitles)" "Alpha" \
+    "Alpha is minimized before the switch"
+  send_keys opt-down tab opt-up
+  wait_front_title Alpha || true
+  soft_eq "$(e2e front --field title)" "Alpha" "front window after Option+Tab"
+  soft_eq "$(e2e windows "$FIXTURE_BUNDLE_ID" --pid "$pid" --field minimizedTitles)" "" \
+    "no window is minimized after the switch"
+
+  echo "case 3: Option+Tab, Tab, Shift+Tab, release keeps the second window"
+  e2e activate "$FIXTURE_BUNDLE_ID" Beta --pid "$pid" >/dev/null
+  wait_front_title Beta || die "Beta did not become the front window"
+  sleep 1
+  send_keys opt-down tab tab shift-tab opt-up
+  wait_front_title Alpha || true
+  soft_eq "$(e2e front --field title)" "Alpha" "front window after Option+Tab, Tab, Shift+Tab"
+  e2e modifiers
+  soft_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  [ "$FAILURES" = 0 ] || die "switch: $FAILURES assertion(s) failed"
+  echo "e2e switch: PASS"
 }
 
 scenario_windows() {
@@ -284,10 +370,33 @@ scenario_record() {
   echo "e2e record: PASS"
 }
 
+# The dump starts after the windows are stacked, so the start-up seeding decides the order.
+scenario_startup() {
+  fx start "Alpha,Beta,Gamma"
+  local pid out="$ROOT/build/startup-dump.json" titles="" i title
+  pid="$(fixture_pid)"
+  sleep 1
+  for title in Alpha Gamma Beta; do
+    e2e activate "$FIXTURE_BUNDLE_ID" "$title" --pid "$pid" >/dev/null
+    sleep 1
+  done
+  "$APP_BINARY" --dump-windows --settle 5 >"$out" || die "startup: dump failed"
+  for i in $(seq 0 40); do
+    [ "$(plutil -extract "mru.$i.pid" raw -o - "$out" 2>/dev/null || echo end)" = "end" ] && break
+    if [ "$(plutil -extract "mru.$i.pid" raw -o - "$out")" = "$pid" ]; then
+      titles="$titles$(plutil -extract "mru.$i.title" raw -o - "$out") "
+    fi
+  done
+  echo "stacking Beta, Gamma, Alpha:"
+  soft_eq "${titles% }" "Beta Gamma Alpha" "fixture windows in mru order"
+  [ "$FAILURES" = 0 ] || die "startup: $FAILURES assertion(s) failed"
+  echo "e2e startup: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | record) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, record)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

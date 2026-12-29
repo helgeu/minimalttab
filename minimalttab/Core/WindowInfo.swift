@@ -1,7 +1,7 @@
 struct WindowInfo: Equatable, Sendable, Identifiable {
   /// Per-session id. The shell assigns it. It is stable while the window lives.
   let id: UInt64
-  /// Real window number. Stays nil until the private-API step (mtt-zp3.5).
+  /// Real window number. Nil when `_AXUIElementGetWindow` is missing or fails.
   var windowID: UInt32?
   let pid: Int32
   var bundleID: String?

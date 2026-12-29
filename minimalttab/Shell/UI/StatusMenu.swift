@@ -2,7 +2,9 @@ import AppKit
 
 @MainActor
 func makeStatusMenu(
-  version: String, permission: PermissionState, target: AnyObject, openSettings: Selector
+  version: String, permission: PermissionState, loginStatus: LoginItemStatus,
+  displayEntries: [DisplayMenuEntry],
+  target: AnyObject, openSettings: Selector, toggleLogin: Selector, chooseDisplay: Selector
 ) -> NSMenu {
   let menu = NSMenu()
   let title = NSMenuItem(title: "MinimAltTab \(version)", action: nil, keyEquivalent: "")
@@ -20,10 +22,45 @@ func makeStatusMenu(
     menu.addItem(open)
   }
   menu.addItem(.separator())
+  let displays = NSMenuItem(title: PanelDisplay.menuTitle, action: nil, keyEquivalent: "")
+  let submenu = NSMenu(title: PanelDisplay.menuTitle)
+  for entry in displayEntries {
+    let item = NSMenuItem(title: entry.title, action: chooseDisplay, keyEquivalent: "")
+    item.target = target
+    item.representedObject = entry.choice.stored
+    item.state = entry.isChecked ? .on : .off
+    submenu.addItem(item)
+  }
+  displays.submenu = submenu
+  menu.addItem(displays)
+  menu.addItem(.separator())
+  let login = NSMenuItem(title: LaunchAtLogin.title, action: toggleLogin, keyEquivalent: "")
+  login.target = target
+  login.identifier = loginItemID
+  menu.addItem(login)
+  let note = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+  note.isEnabled = false
+  note.identifier = loginNoteID
+  menu.addItem(note)
+  applyLoginStatus(loginStatus, to: menu)
+  menu.addItem(.separator())
   menu.addItem(
     NSMenuItem(
       title: "Quit MinimAltTab",
       action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q"))
   return menu
+}
+
+private let loginItemID = NSUserInterfaceItemIdentifier("launchAtLogin")
+private let loginNoteID = NSUserInterfaceItemIdentifier("launchAtLoginNote")
+
+@MainActor
+func applyLoginStatus(_ status: LoginItemStatus, to menu: NSMenu) {
+  menu.items.first { $0.identifier == loginItemID }?.state =
+    LaunchAtLogin.isChecked(for: status) ? .on : .off
+  guard let note = menu.items.first(where: { $0.identifier == loginNoteID }) else { return }
+  let message = LaunchAtLogin.message(for: status)
+  note.title = message ?? ""
+  note.isHidden = message == nil
 }

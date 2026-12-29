@@ -47,8 +47,9 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **`DEBUG` is not set by default.** `project.yml` sets
   `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug only.
 - **The window cache lists windows of all Spaces.** `kAXWindowsAttribute` returns
-  windows from other Spaces for many apps. v1 of the cache (mtt-zp3.4) keeps all
-  of them. Exact current-Space filtering needs window ids. It moves to mtt-zp3.5.
+  windows from other Spaces for many apps. The cache keeps all of them. Start-up
+  seeding (mtt-zp3.5) puts the on-screen windows of the current Space first. Windows
+  of other Spaces follow. Exact current-Space filtering is not done.
 - **Minimized windows and windows of hidden apps report subrole `AXDialog`.**
   Seen on macOS 27.0.1 (CI recording) and 27.2.1. AX still lists these windows. A
   filter for `AXStandardWindow` alone drops them. The cache remembers the subrole
@@ -59,14 +60,38 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **A hung app leaves the cache responsive.** Each app has its own serial queue and
   AX messaging timeout (0.25 s). A failed read keeps the old windows of that app.
   The main thread applies results and leaves AX calls to the workers.
-- **Window ids are per session until mtt-zp3.5.** The worker assigns
-  `pid << 32 | counter` and matches AX elements with `CFEqual`.
+- **Cache ids are per session.** The worker assigns `pid << 32 | counter` and
+  matches AX elements with `CFEqual`. The real window number is `windowID`
+  (from `_AXUIElementGetWindow`, looked up with `dlsym`; nil when missing).
+- **Start-up order seeds once.** After every app has delivered its first window
+  list (or after 3 s), the order of `CGWindowListCopyWindowInfo` (on-screen, layer 0)
+  ranks the visible windows. Minimized, hidden, and other-Space windows follow.
 - **A new `AXObserver` can fail early after app launch.** A failed read retries
   with back-off (0.5 s, 1 s, 2 s, ... max 10 s) until it works. The old windows
   stay meanwhile. The log says when an app is unresponsive.
+- **Login item pane name.** `SMAppService.mainApp` shows in System Settings →
+  General → Login Items & Extensions (macOS 15 to 27). Status `requiresApproval`
+  means the owner turned the item off there; `register()` does not turn it on
+  again. Use `SMAppService.openSystemSettingsLoginItems()` to open the pane.
+  The background list heading differs by version (App Background Activity on
+  26, Background App Activity on 27.2); the code names only the pane.
+  The code opens the pane with `SMAppService.openSystemSettingsLoginItems()`
+  (Apple API, no URL string). Sources:
+  https://support.apple.com/guide/mac-help/change-login-items-extensions-settings-mtusr003/27/mac/27
+  and https://developer.apple.com/documentation/servicemanagement/smappservice/opensystemsettingsloginitems()
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
+- **The panel must not activate the app.** The panel is a `.nonactivatingPanel`
+  with `orderFrontRegardless`. It never becomes key, so the front app keeps focus
+  and the `mtte2e` key guard stays valid.
+- **Focus needs more than `NSRunningApplication.activate()`.** MinimAltTab is not the
+  front app, so a plain `activate()` can be refused. The focus plan also sets the
+  app's `AXFrontmost`, raises the window, and sets it main. Un-minimize is
+  asynchronous: the worker waits until `AXMinimized` is false before the raise.
 
 ## Test harness
+
+- **`NSWorkspace.frontmostApplication` can be stale in a CLI tool.** `mtte2e keys`
+  reads the front PID from AX (`kAXFocusedApplicationAttribute`) before each key event.
 
 - **The terminal is the responsible process for TCC.** `mtte2e` run from
   Ghostty uses the Accessibility permission of Ghostty, not of `mtte2e`.
@@ -127,3 +152,17 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with
   `xcode-select`. Check the runner-images readme before you change it.
 - **CI shellcheck can be newer than local.** CI had 0.12.0 and local had 0.11.0; 0.12 flags `grep -q` in a pipe (SC2337). Use `<<<` or `[[ =~ ]]` instead of a pipe. Compare `shellcheck --version` first.
+- **Guards block commands for agents, not for scripts.** The guard plugin
+  (`.opencode/plugins/guards/`) refuses `git worktree add`, `gh pr merge`, and
+  similar commands. A script may call them inside. Agents call the script
+  (`scripts/worktree.sh`, `scripts/merge.sh`).
+- **The guard plugin does not scan the diff text of the `patch` tool.** A patch
+  to `/tmp` passes. This gap is accepted. The `edit` and `write` tools are checked.
+- **The orchestrator agent cannot pipe.** Each piped part must match the
+  allowlist. Use `--json` and `--jq` flags (for example `gh pr list --json
+  number,title`) instead of `| head`.
+- **Worktree sessions may read the main checkout.** `opencode.jsonc` allows
+  `~/git/github/minimalttab/*` as an external directory for this reason.
+- **Every gate step must fail when its tool fails.** Use `set -euo pipefail`, never `|| true`, and never pipe a tool through a filter that hides its exit code. `scripts/test.sh` also reads the `.xcresult` and fails when a test fails or when 0 tests ran.
+- **Scripts run on macOS (BSD) and on the Linux CI runner (GNU).** Use only portable tools: edit a file through a temp file and `mv -f`, or through bash string replacement. Use the same `stat` and `date` flags on both systems (BSD `sed -i ''`, `stat -f`, `date -j` fail on GNU).
+- **zsh does not word-split `$VAR`.** `kill $PIDS` passes one argument (`"1 2 3"`) and fails in zsh, so the processes keep running. Store PIDs in an array (`pids+=("$!")`) and loop: `for pid in "${pids[@]}"; do ...; done`. Incident `mtt-zp3.84` leaked 16 `yes` processes this way.
