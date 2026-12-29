@@ -9,6 +9,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case appTerminated(pid: Pid, total: Count)
   case axRead(pid: Pid, app: AppName, windows: Count, ms: Milliseconds)
   case axReadFailed(pid: Pid, app: AppName, code: AXCode, attempt: Attempt)
+  case axRoleReadFailed(pid: Pid, app: AppName, window: WindowRef, code: AXCode)
   case axSubscribeFailed(pid: Pid, notification: AXNotificationName, code: AXCode)
   case axUnresponsive(pid: Pid, code: AXCode)
   case axResponsive(pid: Pid)
@@ -22,6 +23,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .appTerminated: "app.terminated"
     case .axRead: "ax.read"
     case .axReadFailed: "ax.read.failed"
+    case .axRoleReadFailed: "ax.role.failed"
     case .axSubscribeFailed: "ax.subscribe.failed"
     case .axUnresponsive: "ax.unresponsive"
     case .axResponsive: "ax.responsive"
@@ -59,6 +61,11 @@ enum TelemetryEvent: Equatable, Sendable {
       [
         ("pid", "\(pid.value)"), ("app", app.token), ("code", "\(code.value)"),
         ("attempt", "\(attempt.value)"),
+      ]
+    case .axRoleReadFailed(let pid, let app, let window, let code):
+      [
+        ("pid", "\(pid.value)"), ("app", app.token), ("window", "\(window.value)"),
+        ("code", "\(code.value)"),
       ]
     case .axSubscribeFailed(let pid, let notification, let code):
       [

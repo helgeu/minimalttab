@@ -7,6 +7,7 @@ enum AppWorkerSignal: Equatable, Sendable {
   case readBegan
   case readSucceeded(windows: Int)
   case readFailed(code: Int32, attempt: Int)
+  case roleReadFailed(window: UInt64, code: Int32)
   case subscribeFailed(notification: String, code: Int32)
   case unresponsive(code: Int32)
   case responsive
@@ -50,6 +51,9 @@ enum AppWorkerObserver {
         _ = state.finish(at: clock())
         sink.event(
           .axReadFailed(pid: pid, app: name, code: AXCode(code), attempt: Attempt(attempt)))
+      case .roleReadFailed(let window, let code):
+        sink.event(
+          .axRoleReadFailed(pid: pid, app: name, window: WindowRef(window), code: AXCode(code)))
       case .subscribeFailed(let notification, let code):
         sink.event(
           .axSubscribeFailed(

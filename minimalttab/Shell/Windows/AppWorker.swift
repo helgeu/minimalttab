@@ -32,8 +32,10 @@ final class AppWorker: @unchecked Sendable {
   private var failures = 0
   private var appSubscriptions = SubscriptionRetry(pending: AppWorker.appNotifications)
   private var windowSubscriptions: [UInt64: SubscriptionRetry] = [:]
-  private var subscriptionRounds = 0
-  private var roleRounds = 0
+  private var subscriptionRounds = RetryRounds(limit: SubscriptionRetry.maxRounds)
+  private var roleRounds = RetryRounds(limit: nil)
+  private var lastRoles: [UInt64: String] = [:]
+  private var retryScheduled = false
   private var stopped = false
 
   init(
@@ -180,23 +182,37 @@ final class AppWorker: @unchecked Sendable {
       AXUIElementSetMessagingTimeout(element, Self.timeout)
       let id = UInt64(pid) << 32 | counter
       windowSubscriptions[id] = SubscriptionRetry(pending: Self.windowNotifications)
+      subscriptionRounds.reset()
       return (element, id)
     }
     known = entries
     windowSubscriptions = windowSubscriptions.filter { id, _ in entries.contains { $0.id == id } }
     resubscribe()
-    let reads = entries.map { info(for: $0.element, id: $0.id) }
-    if WindowReadRetry.shouldRetry(roleCodes: reads.map { $0.roleCode }, round: roleRounds) {
-      roleRounds += 1
-      retryLater(.cannotComplete)
-      return
+    let resolution = WindowReadRetry.resolve(
+      reads: entries.map { info(for: $0.element, id: $0.id) }, lastKnown: lastRoles)
+    lastRoles = resolution.roles
+    for failure in resolution.failures {
+      report(.roleReadFailed(window: failure.windowID, code: failure.code))
     }
-    roleRounds = 0
     if failures > 0 { report(.responsive) }
     failures = 0
-    let infos = reads.map { $0.info }
-    report(.readSucceeded(windows: infos.count))
-    deliver(pid, infos)
+    if resolution.needsRetry, let round = roleRounds.next() {
+      scheduleRefresh(afterMilliseconds: RefreshBackoff.delayMilliseconds(afterFailures: round))
+    } else if !resolution.needsRetry {
+      roleRounds.reset()
+    }
+    report(.readSucceeded(windows: resolution.windows.count))
+    deliver(pid, resolution.windows)
+  }
+
+  /// At most one delayed refresh is pending. The earliest request wins.
+  private func scheduleRefresh(afterMilliseconds delay: Int) {
+    guard !retryScheduled, !stopped else { return }
+    retryScheduled = true
+    queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [self] in
+      retryScheduled = false
+      refresh()
+    }
   }
 
   // The old windows stay while the app fails. The app may only be slow.
@@ -208,7 +224,7 @@ final class AppWorker: @unchecked Sendable {
     if failures == RefreshBackoff.unresponsiveThreshold {
       report(.unresponsive(code: result.rawValue))
     }
-    queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [self] in refresh() }
+    scheduleRefresh(afterMilliseconds: delay)
   }
 
   /// Subscribes to the names that are still pending. Failures that can heal stay pending.
@@ -233,26 +249,25 @@ final class AppWorker: @unchecked Sendable {
     }
     let incomplete =
       !appSubscriptions.isComplete || windowSubscriptions.values.contains { !$0.isComplete }
-    guard incomplete, subscriptionRounds < SubscriptionRetry.maxRounds, !stopped else {
-      if !incomplete { subscriptionRounds = 0 }
+    guard incomplete else {
+      subscriptionRounds.reset()
       return
     }
-    subscriptionRounds += 1
-    let delay = RefreshBackoff.delayMilliseconds(afterFailures: subscriptionRounds)
-    queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [self] in refresh() }
+    guard let round = subscriptionRounds.next() else { return }
+    scheduleRefresh(afterMilliseconds: RefreshBackoff.delayMilliseconds(afterFailures: round))
   }
 
-  private func info(for element: AXUIElement, id: UInt64) -> (info: WindowInfo, roleCode: Int32) {
+  private func info(for element: AXUIElement, id: UInt64) -> WindowRoleRead {
     var role: CFTypeRef?
     let roleCode = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
-    return (
-      WindowInfo(
+    return WindowRoleRead(
+      info: WindowInfo(
         id: id, windowID: WindowNumber.of(element), pid: pid, bundleID: nil, appName: "",
         title: string(element, kAXTitleAttribute) ?? "",
         isMinimized: bool(element, kAXMinimizedAttribute) ?? false,
         isAppHidden: false,
         role: role as? String, subrole: string(element, kAXSubroleAttribute)),
-      roleCode.rawValue
+      roleCode: roleCode.rawValue
     )
   }
 
