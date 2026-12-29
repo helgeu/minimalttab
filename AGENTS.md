@@ -55,7 +55,7 @@ scratch files"), not what to avoid.
 - **Merge gate.** A Sonnet merge agent merges a PR on the orchestrator's
   instruction, or GitHub auto-merge merges it. Merge only PRs with every
   acceptance item checked `[x]`, a green CI, and a reviewer approval. This is
-  the one home of the merge rule.
+  the one home of the merge rule. Merges go through `scripts/merge.sh`.
 
 ## Orchestrator role
 

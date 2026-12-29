@@ -20,6 +20,8 @@
 | `retro-lib.sh` | Pure helpers for `close.sh`. Tests: `scripts/tests/retro-lib.test.sh` (`check.sh` runs it). |
 | `fixture.sh` | Takes the run lock (the GUI lock). Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
 | `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`). Needs a GUI session and Device Control and Data Access for the terminal. Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
+| `merge.sh` | `<pr> --subject <s> --body-file <f> [--dry-run]` merges a PR through the merge gate. It reads fresh PR state, refuses without an APPROVE review comment after the last commit, with a `[ ]` item in the PR body or review, or without green checks or CLEAN. It updates a BEHIND branch, arms squash auto-merge, then fast-forwards the main checkout (refuses when dirty) and removes the PR worktree. |
+| `test-merge.sh` | Fixture tests for the decision logic of `merge.sh`. `check.sh` runs it. |
 | `reset-permissions.sh` | Reset the Device Control and Data Access permission for the app. |
 
 The `commit-msg` hook rejects a commit on a branch other than `main` (and not on a detached HEAD) without a trailer line `Agent-Role: implementer|reviewer|merger|retro|planner|orchestrator|owner`. `git commit --trailer "Agent-Role: implementer"` adds it. Generated Merge, fixup and revert messages are exempt.
