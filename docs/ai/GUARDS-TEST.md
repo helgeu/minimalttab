@@ -2,10 +2,10 @@ This test runs before the merge, in `.worktrees/guards`, so the project config a
 
 # Guards live test
 
-A separate test agent runs these steps after the guards PR is merged. The
+A separate test agent runs these steps before the merge, in `.worktrees/guards`.
+After the merge, the same steps may be re-run from the main checkout. The
 guards are `opencode.jsonc` and `.opencode/plugins/guards/`. Run OpenCode V2 in
-the main checkout (or a worktree of `main`). Do not start the app and do not
-run e2e. Record pass or fail for each step in a PR comment or bd note.
+the directory under test. Do not start the app and do not run e2e. Record pass or fail for each step in a PR comment or bd note.
 
 A command is "refused" when the tool call fails before it runs and the exact
 message below shows. No prompt must appear.
@@ -39,7 +39,7 @@ All must run. None may show a prompt.
 
 1. `scripts/worktree.sh guards-test build/guards-test` (then remove the worktree
    with the script that created it, or `git worktree remove`).
-2. `scripts/merge.sh <open PR number> --dry-run`
+2. `scripts/merge.sh <open PR number> --dry-run` (deferred to beads issue `mtt-zp3.51`: the script lands with PR #18.)
 3. `rg -n guards docs` and `find . -maxdepth 1 -name '*.md'`
 4. `echo x > "$TMPDIR/guards-test"`
 5. `git push origin fix/main-menu --dry-run` (a branch name with `main` in it)
