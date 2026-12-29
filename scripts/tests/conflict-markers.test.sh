@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Test scripts/check-markers.sh. Run: scripts/tests/conflict-markers.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/../check-markers.sh"
 tmp="$(mktemp -d "${TMPDIR:-/tmp}/markers.XXXXXX")"

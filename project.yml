@@ -23,6 +23,9 @@ settings:
       ONLY_ACTIVE_ARCH: YES
       ENABLE_TESTABILITY: YES
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+    Release:
+      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+      OTHER_CODE_SIGN_FLAGS: --timestamp
 targets:
   minimalttab:
     type: application

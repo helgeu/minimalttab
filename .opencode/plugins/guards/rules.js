@@ -1,4 +1,5 @@
 // Pure matching logic for the command blocklist. No I/O. See index.js for the plugin.
+import { homedir } from "node:os"
 import { resolve } from "node:path"
 
 export const MSG = {
@@ -12,6 +13,8 @@ export const MSG = {
   background:
     "Run each command in the foreground. Use the script that does the job (scripts/run.sh, scripts/e2e.sh, or scripts/load.sh for load).",
   verify: "Fix the cause of the hook failure. Run scripts/check.sh.",
+  unknownCwd:
+    "Cannot tell which directory this cd uses. Use an absolute path, or set the tool workdir instead of cd.",
   mainEdit: (main) =>
     `Do not edit the main checkout. Edit in your worktree under ${main}/.worktrees/<name> (create it with scripts/worktree.sh create <type>/<id>-<name>) or in $TMPDIR.`,
 }
@@ -144,7 +147,11 @@ export function tokenize(command) {
       push()
       i = readHeredoc(i + 2)
     } else if (c === " " || c === "\t") push()
-    else if (c === "(" || c === ")" || c === "`") split()
+    else if (c === "`") {
+      push()
+      segments.at(-1).push({ word: c })
+      split()
+    } else if (c === "(" || c === ")") split()
     else if (c === "\n" && heredocs.length) {
       split()
       i = skipBodies(i + 1) - 1
@@ -301,7 +308,8 @@ export function mainEditTarget(path, guard) {
   const tmpVar = /^\$\{?TMPDIR\}?(\/|$)/.test(path)
   if (tmpVar) return null
   if (path.startsWith("$") || path.startsWith("~")) return null
-  const full = resolve(guard.cwd, path)
+  if (!guard.cwd && !path.startsWith("/")) return null
+  const full = resolve(guard.cwd ?? "/", path)
   if (!underDir(full, guard.main)) return null
   if (underDir(full, resolve(guard.main, ".worktrees"))) return null
   if (guard.tmp && underDir(full, guard.tmp)) return null
@@ -323,9 +331,24 @@ function writeTargets(args) {
   return out
 }
 
+const isRelative = (p) => p && !/^[/$~]/.test(p)
+
 function checkMainWrite(args, guard) {
+  if (!guard.cwd && writeTargets(args).some(isRelative)) return MSG.unknownCwd
   const hit = writeTargets(args).some((p) => mainEditTarget(p, guard))
   return hit ? MSG.mainEdit(guard.main) : null
+}
+
+// The directory after `cd <arg>`, or null when the guard cannot resolve it ($(...), backticks, -, other $VAR).
+function cdTarget(dir, arg, guard) {
+  const home = guard.home ?? homedir()
+  if (arg === undefined) return home
+  if (typeof arg !== "string" || arg === "-" || arg.startsWith("-")) return null
+  let expanded = arg.replace(/^~(?=\/|$)/, home).replace(/^\$\{?HOME\}?(?=\/|$)/, home)
+  if (guard.tmp) expanded = expanded.replace(/^\$\{?TMPDIR\}?(?=\/|$)/, guard.tmp)
+  if (/[$~`]/.test(expanded)) return null
+  if (expanded.startsWith("/")) return resolve(expanded)
+  return dir ? resolve(dir, expanded) : null
 }
 
 const ENDLESS = ["true", ":", "false", "1"]
@@ -347,7 +370,7 @@ export function checkShell(command, roots = [], guard = null) {
     if (!args.length) continue
     const name = typeof args[0] === "string" ? base(args[0]) : ""
     const scoped = guard && { ...guard, cwd: dir }
-    if (scoped && name === "cd" && typeof args[1] === "string") dir = resolve(dir, args[1])
+    if (scoped && name === "cd") dir = cdTarget(dir, args[1], guard)
     if (segment.background) return MSG.background
     if (LOAD_TOOLS.has(name)) return MSG.load
     if ((name === "while" || name === "until") && isEndlessCondition(args)) return MSG.load
