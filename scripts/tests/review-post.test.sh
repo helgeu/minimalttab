@@ -17,6 +17,7 @@ case "$1 $2" in
       shift
     done
     echo "https://github.com/x/y/pull/1#issuecomment-1" ;;
+  "pr checks") cat "$FAKE_CHECKS" ;;
   *) exit 1 ;;
 esac
 GH
@@ -25,6 +26,13 @@ export PATH="$TMP/bin:$PATH" FAKE_HEAD="$HEAD" FAKE_POSTED="$TMP/posted"
 RP="$HERE/../review-post.sh"
 git init -q "$TMP/repo"
 cd "$TMP/repo"
+mkdir .github
+echo fast >.github/merge-mode
+git add .github
+git -c user.name=t -c user.email=t@t commit -qm init
+git update-ref refs/remotes/origin/main HEAD
+export FAKE_CHECKS="$TMP/checks.json"
+echo '[{"name":"lint","bucket":"pass"},{"name":"pr-title","bucket":"pass"}]' >"$FAKE_CHECKS"
 echo "CHECK: PASS abc1234" >"$TMP/repo/.git/check-result"
 fails=0
 ok() { echo "ok   $1"; }
@@ -60,6 +68,23 @@ if "$RP" 7 CHANGES_REQUESTED --name mtt-1 --body-file "$TMP/good.md" >/dev/null;
 "$RP" 7 APPROVE --name mtt-1 --no-local-check --body-file "$TMP/good.md" >/dev/null
 if grep -q 'Local check skipped' "$TMP/posted"; then ok "--no-local-check says so"; else bad "--no-local-check says so"; fi
 echo "CHECK: PASS abc1234" >"$TMP/repo/.git/check-result"
+
+# APPROVE needs the required CI checks green
+rm -f "$TMP/posted"
+echo '[{"name":"lint","bucket":"fail"},{"name":"pr-title","bucket":"pass"}]' >"$FAKE_CHECKS"
+if err="$("$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>&1)"; then bad "refuses APPROVE with failing lint"; elif grep -q 'not green: lint' <<<"$err"; then ok "refuses APPROVE with failing lint"; else bad "wrong message: $err"; fi
+echo '[{"name":"lint","bucket":"pending"},{"name":"pr-title","bucket":"pass"}]' >"$FAKE_CHECKS"
+if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses pending lint"; else ok "refuses pending lint"; fi
+echo '[]' >"$FAKE_CHECKS"
+if "$RP" 7 APPROVE --name mtt-1 --no-local-check --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses missing checks"; else ok "refuses missing checks"; fi
+if [ ! -e "$TMP/posted" ]; then ok "posts nothing without green CI"; else bad "posts nothing without green CI"; fi
+if "$RP" 7 CHANGES_REQUESTED --name mtt-1 --body-file "$TMP/good.md" >/dev/null; then ok "CHANGES_REQUESTED needs no CI"; else bad "CHANGES_REQUESTED needs no CI"; fi
+echo '[{"name":"lint","bucket":"pass"},{"name":"pr-title","bucket":"pass"}]' >"$FAKE_CHECKS"
+echo strict >"$TMP/repo/.github/merge-mode"
+git add .github && git -c user.name=t -c user.email=t@t commit -qm strict && git update-ref refs/remotes/origin/main HEAD
+if err="$("$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>&1)"; then bad "strict needs check"; elif grep -q 'not green: check' <<<"$err"; then ok "strict mode needs check"; else bad "strict msg: $err"; fi
+echo fast >"$TMP/repo/.github/merge-mode"
+git add .github && git -c user.name=t -c user.email=t@t commit -qm fast && git update-ref refs/remotes/origin/main HEAD
 
 # merge.sh must accept the produced APPROVE header
 "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" >/dev/null
