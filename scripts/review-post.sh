@@ -40,8 +40,14 @@ if head -n 1 "$body_file" | grep -q '^## Review:'; then
   die "the body must not contain the header line; the script writes it"
 fi
 
-view="$(gh pr view "$pr" --json headRefOid,statusCheckRollup 2>&1)" || die "gh pr view failed: $view"
-oid="$(jq -r .headRefOid <<<"$view")"
+errf="$(mktemp "${TMPDIR:?TMPDIR must be set}/review-post-err.XXXXXX")"
+view="$(gh pr view "$pr" --json headRefOid,statusCheckRollup 2>"$errf")" || {
+  err="$(cat "$errf")"
+  rm -f "$errf"
+  die "gh pr view failed: $err"
+}
+rm -f "$errf"
+oid="$(jq -r .headRefOid <<<"$view")" || die "cannot parse gh output: $view"
 if [ "$verdict" = "APPROVE" ] && [ "$skip_check" -eq 0 ]; then
   result="$(cat "$(git rev-parse --absolute-git-dir)/check-result" 2>/dev/null || true)"
   [ "$result" = "CHECK: PASS ${oid:0:7}" ] ||

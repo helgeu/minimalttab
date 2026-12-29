@@ -12,6 +12,7 @@ cat >"$TMP/bin/gh" <<'GH'
 case "$1 $2" in
   "pr view")
     [ -z "${FAKE_GH_FAIL:-}" ] || { echo "HTTP 401: bad credentials" >&2; exit 1; }
+    [ -z "${FAKE_GH_HINT:-}" ] || printf 'hint: wait with this instead of polling:\n    gh event listen --resource x\n  - more text\n' >&2
     jq -n --arg h "$FAKE_HEAD" --slurpfile c "$FAKE_CHECKS" '{headRefOid: $h, statusCheckRollup: $c[0]}' ;;
   "pr comment")
     while [ $# -gt 0 ]; do
@@ -105,6 +106,7 @@ echo "$RERUN" >"$FAKE_CHECKS"
 if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" >/dev/null 2>&1; then bad "re-run with a fail refuses"; else ok "re-run with a fail refuses"; fi
 echo "$GREEN" >"$FAKE_CHECKS"
 if err="$(FAKE_GH_FAIL=1 "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>&1)"; then bad "refuses on gh failure"; elif grep -q 'bad credentials' <<<"$err"; then ok "gh error is printed"; else bad "gh error hidden: $err"; fi
+if FAKE_GH_HINT=1 "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" >/dev/null 2>&1; then ok "gh stderr hint on success does not break parsing"; else bad "gh stderr hint on success breaks parsing"; fi
 
 # merge.sh must accept the produced APPROVE header
 "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" >/dev/null
