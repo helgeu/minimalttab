@@ -1,0 +1,87 @@
+import ApplicationServices
+import Foundation
+
+/// What an `AppWorker` tells its observer. The port carries plain values, so
+/// the worker never sees the telemetry sink.
+enum AppWorkerSignal: Equatable, Sendable {
+  case readBegan
+  case readSucceeded(windows: Int)
+  case readFailed(code: Int32, attempt: Int)
+  case subscribeFailed(notification: String, code: Int32)
+  case unresponsive(code: Int32)
+  case responsive
+}
+
+typealias AppWorkerReport = @Sendable (AppWorkerSignal) -> Void
+
+extension AXNotificationName {
+  init(axName: String) {
+    switch axName {
+    case kAXWindowCreatedNotification: self = .windowCreated
+    case kAXApplicationHiddenNotification: self = .applicationHidden
+    case kAXApplicationShownNotification: self = .applicationShown
+    case kAXFocusedWindowChangedNotification: self = .focusedWindowChanged
+    case kAXUIElementDestroyedNotification: self = .elementDestroyed
+    case kAXTitleChangedNotification: self = .titleChanged
+    case kAXWindowMiniaturizedNotification: self = .windowMiniaturized
+    case kAXWindowDeminiaturizedNotification: self = .windowDeminiaturized
+    default: self = .other
+    }
+  }
+}
+
+/// Decorator for the `AppWorker` report port. It records AX telemetry. The window
+/// results do not pass through it.
+enum AppWorkerObserver {
+  static func observed(
+    by sink: TelemetrySink, app: RunningAppRecord, clock: @escaping @Sendable () -> Date = Date.init
+  ) -> AppWorkerReport {
+    let state = ReadState()
+    let name = AppName(app)
+    let pid = Pid(app.pid)
+    return { signal in
+      switch signal {
+      case .readBegan:
+        state.begin(sink.interval(.axRead), at: clock())
+      case .readSucceeded(let windows):
+        let ms = state.finish(at: clock())
+        sink.event(.axRead(pid: pid, app: name, windows: Count(windows), ms: Milliseconds(ms)))
+      case .readFailed(let code, let attempt):
+        _ = state.finish(at: clock())
+        sink.event(
+          .axReadFailed(pid: pid, app: name, code: AXCode(code), attempt: Attempt(attempt)))
+      case .subscribeFailed(let notification, let code):
+        sink.event(
+          .axSubscribeFailed(
+            pid: pid, notification: AXNotificationName(axName: notification), code: AXCode(code)))
+      case .unresponsive(let code):
+        sink.event(.axUnresponsive(pid: pid, code: AXCode(code)))
+      case .responsive:
+        sink.event(.axResponsive(pid: pid))
+      }
+    }
+  }
+}
+
+private final class ReadState: @unchecked Sendable {
+  private let lock = NSLock()
+  private var handle: IntervalHandle?
+  private var start = Date.distantPast
+
+  func begin(_ handle: IntervalHandle, at date: Date) {
+    lock.lock()
+    defer { lock.unlock() }
+    self.handle?.end()
+    self.handle = handle
+    start = date
+  }
+
+  /// Ends the open interval. Returns the elapsed milliseconds.
+  func finish(at date: Date) -> Int {
+    lock.lock()
+    defer { lock.unlock() }
+    handle?.end()
+    handle = nil
+    return max(0, Int((date.timeIntervalSince(start) * 1000).rounded()))
+  }
+}

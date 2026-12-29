@@ -6,7 +6,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "app")
   private var statusItem: NSStatusItem?
   private var monitor: PermissionMonitor?
-  private let windowCache = WindowCacheStore()
+  private let sink = TelemetrySink.os
+  private lazy var windowCache = WindowCacheStore(
+    observer: WindowCacheObserver.silent.observed(by: sink))
   #if DEBUG
     private lazy var debugWindows = DebugWindowsMenu { [windowCache] in windowCache.cache.windows }
   #endif
@@ -17,7 +19,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     panel: SwitcherPanel(),
     focuser: WindowFocuser { [windowCache] in windowCache.worker(for: $0) },
     windows: { [windowCache] in windowCache.cache.orderedWindows },
-    screen: { [weak self] in self?.panelScreen() })
+    screen: { [weak self] in self?.panelScreen() },
+    didShow: PanelObserver.observed(
+      by: sink, cache: { [windowCache] in windowCache.cache },
+      runningRegular: {
+        NSWorkspace.shared.runningApplications
+          .filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }
+          .map(\.processIdentifier)
+      }))
   private let displaySetting = PanelDisplaySetting(defaults: .standard)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
