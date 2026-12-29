@@ -8,6 +8,8 @@ final class WindowCacheStore {
   private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "windows")
 
   private(set) var cache = WindowCache()
+  /// Center of the focused window in global display coordinates. Nil: no focused window.
+  private(set) var focusedWindowCenter: CGPoint?
   private var workers: [Int32: AppWorker] = [:]
   private var tokens: [NSObjectProtocol] = []
   private var started = false
@@ -72,9 +74,14 @@ final class WindowCacheStore {
           MainActor.assumeIsolated { self?.dispatch(.windowsReplaced(pid: pid, windows)) }
         }
       },
-      deliverFocus: { [weak self] pid, id in
+      deliverFocus: { [weak self] pid, id, center in
         DispatchQueue.main.async {
-          MainActor.assumeIsolated { self?.dispatch(.windowFocused(pid: pid, id: id)) }
+          MainActor.assumeIsolated {
+            guard let self else { return }
+            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+            self.focusedWindowCenter = center
+            if let id { self.dispatch(.windowFocused(pid: pid, id: id)) }
+          }
         }
       })
     workers[pid] = worker

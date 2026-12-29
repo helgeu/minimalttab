@@ -1,0 +1,65 @@
+import AppKit
+
+/// Reads the connected displays from AppKit and CoreGraphics. No AX calls.
+@MainActor
+enum DisplayProvider {
+  static func id(of screen: NSScreen) -> DisplayID? {
+    guard
+      let number = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+    else { return nil }
+    return id(of: CGDirectDisplayID(number.uint32Value))
+  }
+
+  static func id(of display: CGDirectDisplayID) -> DisplayID? {
+    guard let uuid = CGDisplayCreateUUIDFromDisplayID(display)?.takeRetainedValue(),
+      let text = CFUUIDCreateString(nil, uuid) as String?
+    else { return nil }
+    return DisplayID(uuid: text)
+  }
+
+  static var connected: [DisplayInfo] {
+    NSScreen.screens.compactMap { screen in
+      id(of: screen).map { DisplayInfo(id: $0, name: screen.localizedName) }
+    }
+  }
+
+  /// The display with the menu bar. `NSScreen.main` is the focused screen, not this one.
+  static var mainID: DisplayID? { NSScreen.screens.first.flatMap(id(of:)) }
+
+  static var mouseID: DisplayID? {
+    let mouse = NSEvent.mouseLocation
+    return NSScreen.screens.first { NSMouseInRect(mouse, $0.frame, false) }.flatMap(id(of:))
+  }
+
+  static func displayID(at point: CGPoint?) -> DisplayID? {
+    guard let point else { return nil }
+    var display: CGDirectDisplayID = 0
+    var count: UInt32 = 0
+    guard CGGetDisplaysWithPoint(point, 1, &display, &count) == .success, count > 0 else {
+      return nil
+    }
+    return id(of: display)
+  }
+
+  static func screen(for id: DisplayID) -> NSScreen? {
+    NSScreen.screens.first { Self.id(of: $0) == id }
+  }
+}
+
+/// Stores the display choice in UserDefaults, by display UUID.
+struct PanelDisplaySetting {
+  private static let choiceKey = "panelDisplayChoice"
+  private static let nameKey = "panelDisplayName"
+  let defaults: UserDefaults
+
+  var choice: DisplayChoice {
+    DisplayChoice(stored: defaults.string(forKey: Self.choiceKey))
+  }
+
+  var lastName: String? { defaults.string(forKey: Self.nameKey) }
+
+  func set(_ choice: DisplayChoice, name: String?) {
+    defaults.set(choice.stored, forKey: Self.choiceKey)
+    defaults.set(name, forKey: Self.nameKey)
+  }
+}
