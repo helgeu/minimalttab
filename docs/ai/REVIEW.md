@@ -90,7 +90,9 @@ APPROVE only when there are no BLOCKER or MAJOR findings and every acceptance
 item is `[x]`. Answer CHANGES REQUESTED, or "BLOCKED: needs e2e", when any item
 is partial, pending, or not checkable. `<sha7>` is the first 7 characters of the PR head commit; the script fills it in.
 `scripts/merge.sh` accepts only an exact `APPROVE` whose `<sha7>` matches the
-head. Each new push, and each `update-branch`, needs a fresh review. Merging
+head. Each new push, and each `update-branch`, needs a fresh review; the one
+exception is a clean merge of `origin/main` on top of the approved head
+(`scripts/merge-main.sh`), which `merge.sh` accepts without a new review. Merging
 follows the `AGENTS.md` "Merge gate".
 
 Report anything that went wrong to the orchestrator so it can start an
