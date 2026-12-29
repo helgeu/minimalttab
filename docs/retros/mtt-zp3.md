@@ -121,3 +121,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Orchestrator first built the opposite (CI only) after misreading the owner
 - Slowed us: One extra PR to flip the behaviour
 - Change: Restate an owner decision in one line and get a yes before briefing
+
+## 2026-12-29 mtt-zp3.99: PR titles: dev tooling uses build/chore/ci, not feat
+- Went wrong: First version did not re-run on title edits
+- Slowed us: One review round
+- Change: nothing
