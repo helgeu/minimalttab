@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Post a review verdict with the exact header that merge.sh parses.
-# Usage: review-post.sh <pr> <APPROVE|CHANGES_REQUESTED> --name <reviewer> --body-file <f>
+# Usage: review-post.sh <pr> <APPROVE|CHANGES_REQUESTED> --name <reviewer> --body-file <f> [--no-local-check]
+# APPROVE needs scripts/check.sh to have written "CHECK: PASS <head sha7>" in this
+# checkout; --no-local-check skips that for a docs-only PR and says so in the comment.
 # The body file holds the review without the header line. The script reads the
 # PR head from GitHub, writes the header, refuses a body with a "[ ]", posts the
 # comment, and prints the comment URL.
@@ -10,11 +12,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 die() { echo "review-post: $*" >&2; exit 1; }
 
-pr="" verdict="" name="" body_file=""
+pr="" verdict="" name="" body_file="" skip_check=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --name) name="${2:?--name needs a value}"; shift 2 ;;
     --body-file) body_file="${2:?--body-file needs a value}"; shift 2 ;;
+    --no-local-check) skip_check=1; shift ;;
     -*) die "unknown option $1" ;;
     *)
       if [ -z "$pr" ]; then pr="$1"
@@ -36,9 +39,18 @@ if head -n 1 "$body_file" | grep -q '^## Review:'; then
 fi
 
 oid="$(gh pr view "$pr" --json headRefOid --jq .headRefOid)" || die "gh pr view failed"
+if [ "$verdict" = "APPROVE" ] && [ "$skip_check" -eq 0 ]; then
+  result="$(cat "$(git rev-parse --absolute-git-dir)/check-result" 2>/dev/null || true)"
+  [ "$result" = "CHECK: PASS ${oid:0:7}" ] ||
+    die "APPROVE needs a local 'CHECK: PASS ${oid:0:7}' (found: ${result:-none}); run scripts/check.sh at the PR head in this same worktree and run review-post.sh from it before you remove it (a '-dirty' result never counts), or pass --no-local-check for a docs-only PR"
+fi
 header="$(review_header "$name" "${oid:0:7}" "$verdict")" || exit 1
 
 tmp="$(mktemp "${TMPDIR:?TMPDIR must be set}/review-post.XXXXXX")"
 trap 'rm -f "$tmp"' EXIT
-{ printf '%s\n\n' "$header"; cat "$body_file"; } >"$tmp"
+{
+  printf '%s\n\n' "$header"
+  [ "$skip_check" -eq 1 ] && [ "$verdict" = "APPROVE" ] && printf 'Local check skipped (--no-local-check).\n\n'
+  cat "$body_file"
+} >"$tmp"
 gh pr comment "$pr" --body-file "$tmp"
