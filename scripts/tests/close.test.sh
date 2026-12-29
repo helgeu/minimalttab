@@ -20,15 +20,26 @@ fi
 STUB
 cat >"$T/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-# gh pr list --head B --state S ...: $GH_STATE_FILE holds "open" or "merged <head-sha>".
-state=""
+# gh pr list --head B --state S --json F -q Q: $GH_STATE_FILE holds "open" or
+# "merged <sha> <sha>..." (oldest merge first). Merged PRs list newest first, like gh.
+state="" q=""
 while [ "$#" -gt 0 ]; do
   [ "$1" = --state ] && state="$2"
+  [ "$1" = -q ] && q="$2"
   shift
 done
-read -r cur sha <"$GH_STATE_FILE"
-if [ "$state" = "$cur" ]; then
-  if [ "$state" = merged ]; then echo "$sha"; else echo 1; fi
+read -r cur shas <"$GH_STATE_FILE"
+[ "$state" = "$cur" ] || exit 0
+if [ "$state" = merged ]; then
+  n=0
+  json=""
+  for s in $shas; do
+    n=$((n + 1))
+    json="{\"headRefOid\":\"$s\",\"mergedAt\":\"2026-01-0${n}T00:00:00Z\"},$json"
+  done
+  echo "[${json%,}]" | jq -r "$q"
+else
+  echo 1
 fi
 exit 0
 STUB
@@ -65,6 +76,22 @@ squash_merge() {
   git -C "$E/squash" commit -q -m "docs: squash of step checks (#1)"
   git -C "$E/squash" push -q
   echo "merged $head" >"$GH_STATE_FILE"
+}
+
+# squash_merge_again: a second PR merges. The newest merged head is the branch head now.
+squash_merge_again() {
+  local head
+  head="$(git -C "$RETROS" rev-parse HEAD)"
+  git -C "$E/squash" pull -q --ff-only
+  git -C "$E/squash" fetch -q "$E/repo" "$head"
+  git -C "$E/squash" checkout -q "$head" -- docs/retros/mtt-e.md
+  git -C "$E/squash" commit -q -m "docs: second squash (#2)"
+  git -C "$E/squash" push -q
+  echo "$(cat "$GH_STATE_FILE") $head" >"$GH_STATE_FILE"
+}
+
+close_rc() {
+  (cd "$E/repo" && scripts/close.sh "$1" --reason finished --went-wrong "w $1" --slowed nothing --change nothing >"$E/out" 2>&1)
 }
 
 # extra_commit: a step check that lands after the merge.
@@ -120,6 +147,48 @@ squash_merge
 git -C "$E/repo" worktree remove "$RETROS"
 close t-2
 expect_on_main "worktree gone" 1 "t-2"
+
+new_env newest
+squash_merge
+echo mid >"$RETROS/mid.txt"
+echo "## mid-entry" >>"$RETROS/docs/retros/mtt-e.md"
+git -C "$RETROS" add mid.txt docs
+git -C "$RETROS" commit -q -m "docs: middle commit"
+squash_merge_again
+echo "## later-entry" >>"$RETROS/docs/retros/mtt-e.md"
+git -C "$RETROS" commit -q -am "docs: after second merge"
+close t-2
+expect_on_main "two merged PRs" 2 "later-entry" "t-2"
+git -C "$RETROS" diff origin/main HEAD | grep -q '^+mid' && { echo "FAIL: older merged head used" >&2; fails=$((fails + 1)); }
+
+new_env conflict
+squash_merge
+extra_commit
+git clone -q "$E/origin.git" "$E/other" 2>/dev/null
+echo "## main-edit" >>"$E/other/docs/retros/mtt-e.md"
+git -C "$E/other" commit -q -am "docs: other edit"
+git -C "$E/other" push -q
+before="$(git -C "$RETROS" rev-parse HEAD)"
+rc=0
+close_rc t-2 || rc=$?
+eq "$([ "$rc" -ne 0 ] && echo stop)" stop "conflict: stops"
+grep -q 'cannot replay' "$E/out" || { echo "FAIL: conflict: no message" >&2; fails=$((fails + 1)); }
+eq "$(git -C "$RETROS" rev-parse HEAD)" "$before" "conflict: branch not reset"
+[ ! -d "$(git -C "$RETROS" rev-parse --git-path rebase-merge)" ] || { echo "FAIL: conflict: rebase not aborted" >&2; fails=$((fails + 1)); }
+
+new_env diverged
+squash_merge
+git clone -q "$E/origin.git" "$E/other" 2>/dev/null
+git -C "$E/other" switch -q docs/retros-mtt-e
+echo "## remote-entry" >>"$E/other/docs/retros/mtt-e.md"
+git -C "$E/other" commit -q -am "docs: remote only"
+git -C "$E/other" push -q
+before="$(git -C "$RETROS" rev-parse HEAD)"
+rc=0
+close_rc t-2 || rc=$?
+eq "$([ "$rc" -ne 0 ] && echo stop)" stop "diverged: stops"
+grep -q 'lacks' "$E/out" || { echo "FAIL: diverged: no message" >&2; fails=$((fails + 1)); }
+eq "$(git -C "$RETROS" rev-parse HEAD)" "$before" "diverged: branch not reset"
 
 new_env dry
 squash_merge
