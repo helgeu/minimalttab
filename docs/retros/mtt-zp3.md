@@ -166,3 +166,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: nothing
 - Change: Attributes from origin/main and full sha in headers (mtt-zp3.116)
+
+## 2026-12-29 mtt-zp3.115: check.sh: unmistakable final result line so a piped tail cannot hide a failure
+- Went wrong: First version named a commit that was not what was tested (dirty tree)
+- Slowed us: One review round
+- Change: Require green CI before APPROVE (mtt-zp3.118)
