@@ -171,3 +171,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First version named a commit that was not what was tested (dirty tree)
 - Slowed us: One review round
 - Change: Require green CI before APPROVE (mtt-zp3.118)
+
+## 2026-12-29 mtt-zp3.18: Cache: remember each window's subrole while visible, so real dialogs stay out when minimized or hidden
+- Went wrong: PR went DIRTY three times while it waited for CI; the macOS runner queue cancelled two runs
+- Slowed us: About four hours of merge-main, review and CI queue rounds
+- Change: Merge-gate rule for clean merges of main (PR #68); faster Mac runner (mtt-zp3.64)
