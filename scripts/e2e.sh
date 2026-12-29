@@ -401,7 +401,7 @@ scenario_telemetry() {
   echo "$lines" | grep -Eq 'evt=ax.read pid=' || soft_eq "missing" "found" "ax.read"
   local signposts name
   signposts="$(signpost_log "$app_pid")"
-  echo "$signposts" | head -n 8
+  echo "$signposts" | grep -E 'interval: (switch|list|render|shown)$' | head -n 8
   for name in switch list render; do
     echo "$signposts" | grep -Eq "begin\\].* $name\$" || soft_eq "missing" "found" "signpost begin $name"
   done
