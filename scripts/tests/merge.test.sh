@@ -176,5 +176,27 @@ printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/bin/bd"
 out="$(PATH="$tmp/bin:$PATH" FAKE_COUNT="$tmp/count" FAKE_AFTER=0 FAKE_FIRST="$tmp/oid-set" FAKE_THEN="$tmp/oid-set" report_merge 7 mtt-9 2>&1)" && rc=0 || rc=$?
 if [ "$rc" = 0 ] && grep -q "warning: bd note failed" <<<"$out"; then echo "ok   report_merge warns when the bd note fails"; pass=$((pass + 1)); else echo "FAIL report_merge bd warn (rc=$rc): $out"; failed=$((failed + 1)); fi
 
+# main_checkout_ff: fast-forward a clean main; skip when dirty or on another branch
+git init -q --bare -b main "$tmp/ff-origin.git"
+git clone -q "$tmp/ff-origin.git" "$tmp/ff-main" 2>/dev/null
+git -C "$tmp/ff-main" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -q --allow-empty -m one
+git -C "$tmp/ff-main" branch -M main
+git -C "$tmp/ff-main" push -q origin main
+git clone -q "$tmp/ff-origin.git" "$tmp/ff-other"
+git -C "$tmp/ff-other" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -q --allow-empty -m two
+git -C "$tmp/ff-other" push -q origin HEAD:main
+ff_head() { git -C "$tmp/ff-main" rev-parse HEAD; }
+before="$(ff_head)"
+echo x >"$tmp/ff-main/dirty.txt"
+out="$(MAIN="$tmp/ff-main" main_checkout_ff 2>&1)"
+if grep -q "dirty; skipping" <<<"$out" && [ "$(ff_head)" = "$before" ]; then echo "ok   ff skips a dirty main checkout"; pass=$((pass + 1)); else echo "FAIL ff dirty: $out"; failed=$((failed + 1)); fi
+rm -f "$tmp/ff-main/dirty.txt"
+git -C "$tmp/ff-main" switch -q -c other
+out="$(MAIN="$tmp/ff-main" main_checkout_ff 2>&1)"
+if grep -q "on 'other', not main" <<<"$out" && [ "$(git -C "$tmp/ff-main" branch --show-current)" = other ]; then echo "ok   ff skips when not on main"; pass=$((pass + 1)); else echo "FAIL ff branch: $out"; failed=$((failed + 1)); fi
+git -C "$tmp/ff-main" switch -q main
+out="$(MAIN="$tmp/ff-main" main_checkout_ff 2>&1)"
+if grep -q "by 1 commits (before)" <<<"$out" && grep -q "by 0 commits (after)" <<<"$out" && [ "$(ff_head)" != "$before" ]; then echo "ok   ff prints behind-count before and after"; pass=$((pass + 1)); else echo "FAIL ff clean: $out"; failed=$((failed + 1)); fi
+
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]

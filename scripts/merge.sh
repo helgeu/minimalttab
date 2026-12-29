@@ -117,11 +117,20 @@ report_merge() {
 }
 
 main_checkout_ff() {
-  [ -z "$(git -C "$MAIN" status --porcelain)" ] || die "main checkout is dirty; not fast-forwarding"
+  local branch
+  branch="$(git -C "$MAIN" branch --show-current)"
+  if [ "$branch" != main ]; then
+    echo "merge: warning: main checkout is on '${branch:-detached HEAD}', not main; skipping fast-forward" >&2
+    return 0
+  fi
+  if [ -n "$(git -C "$MAIN" status --porcelain)" ]; then
+    echo "merge: warning: main checkout is dirty; skipping fast-forward" >&2
+    return 0
+  fi
   git -C "$MAIN" fetch origin
-  git -C "$MAIN" switch main
+  echo "main checkout is behind origin/main by $(git -C "$MAIN" rev-list --count main..origin/main) commits (before)"
   git -C "$MAIN" merge --ff-only origin/main
-  echo "main checkout is behind origin/main by $(git -C "$MAIN" rev-list --count HEAD..origin/main) commits"
+  echo "main checkout is behind origin/main by $(git -C "$MAIN" rev-list --count main..origin/main) commits (after)"
 }
 
 remove_pr_worktree() {

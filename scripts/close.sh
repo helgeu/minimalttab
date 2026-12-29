@@ -86,7 +86,8 @@ branch_exists_remote() {
 # Decide what to do with the retros branch after a squash merge. Sets
 # STALE_MODE: "" (keep as is), "reset" (every local commit is in a merged PR:
 # restart from origin/main) or "rebase" (later commits exist: replay them onto
-# origin/main). STALE_HEAD is the merged PR head that the rebase starts after.
+# origin/main). STALE_HEAD is the newest merged PR head (by mergedAt) that the
+# rebase starts after.
 # Stops when it cannot keep every commit.
 STALE_MODE="" STALE_HEAD=""
 plan_stale_retros_branch() {
@@ -100,7 +101,7 @@ plan_stale_retros_branch() {
     return 0
   fi
   [ -z "$(gh pr list --head "$branch" --state open --json number -q '.[].number')" ] || return 0
-  heads="$(gh pr list --head "$branch" --state merged --json headRefOid -q '.[].headRefOid')"
+  heads="$(gh pr list --head "$branch" --state merged --json headRefOid,mergedAt -q 'sort_by(.mergedAt) | .[].headRefOid')"
   [ -n "$heads" ] || return 0
   for h in $heads; do
     git -C "$MAIN" cat-file -e "$h^{commit}" 2>/dev/null || git -C "$MAIN" fetch --quiet origin "$h" 2>/dev/null || continue
@@ -128,7 +129,7 @@ plan_stale_retros_branch() {
 STALE_RESET=0
 reset_stale_retros_branch() {
   local branch="$1"
-  [ "$dry" = 1 ] || git -C "$MAIN" fetch --quiet --prune origin
+  git -C "$MAIN" fetch --quiet --prune origin
   plan_stale_retros_branch "$branch"
   [ -n "$STALE_MODE" ] || return 0
   STALE_RESET=1
