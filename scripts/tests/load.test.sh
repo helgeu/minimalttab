@@ -4,6 +4,8 @@
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 LOAD="$HERE/../load.sh"
+# shellcheck source=scripts/lib.sh
+source "$HERE/../lib.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/load-test.XXXXXX")"
 fails=0
 parent=""
@@ -12,7 +14,7 @@ worker_pids=()
 cleanup() {
   local pid
   for pid in ${worker_pids[@]+"${worker_pids[@]}"} ${parent:+"$parent"}; do
-    kill -0 "$pid" 2>/dev/null && kill "$pid" 2>/dev/null || true
+    if pid_alive "$pid"; then terminate_pid "$pid" || true; fi
   done
   rm -rf "$TMP"
 }
@@ -31,7 +33,7 @@ read_workers() {
 assert_none_alive() {
   local pid
   for pid in "${worker_pids[@]}"; do
-    if kill -0 "$pid" 2>/dev/null; then fail "$1: worker $pid survived"; fi
+    if pid_alive "$pid"; then fail "$1: worker $pid survived"; fi
   done
 }
 
@@ -50,8 +52,10 @@ for _ in $(seq 1 30); do
 done
 read_workers "$TMP/term.out"
 [ "${#worker_pids[@]}" -eq 2 ] || fail "term: expected 2 workers"
-kill -TERM "$parent"
+terminate_pid "$parent" &
+stopper=$!
 wait "$parent" 2>/dev/null || true
+wait "$stopper" || fail "term: parent did not stop"
 parent=""
 sleep 0.3
 assert_none_alive "parent TERM"
