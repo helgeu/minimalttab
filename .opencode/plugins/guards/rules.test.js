@@ -195,7 +195,7 @@ test("load and background messages name scripts/load.sh", () => {
 })
 
 const main = "/Users/me/git/minimalttab"
-const guard = { main, tmp: "/private/var/folders/ab/cd/T", cwd: main }
+const guard = { home: "/Users/me", main, tmp: "/private/var/folders/ab/cd/T", cwd: main }
 const wtGuard = { ...guard, cwd: main + "/.worktrees/feat-x" }
 
 const mainBlocked = [
@@ -213,6 +213,14 @@ const mainBlocked = [
   "cat <<EOF > docs/x.md\nhi\nEOF",
   "cd $TMPDIR/x && cd /Users/me/git/minimalttab && echo a > f",
   "cd $HOME && echo a > /Users/me/git/minimalttab/f",
+  "cd $HOME/git/minimalttab && echo x > scripts/a.sh",
+  "cd ${HOME}/git/minimalttab && echo x > scripts/a.sh",
+  "cd ~/git/minimalttab && rm AGENTS.md",
+  "cd $(git rev-parse --show-toplevel) && echo x > AGENTS.md",
+  "cd - && echo x > AGENTS.md",
+  "cd && cd git/minimalttab && echo x > AGENTS.md",
+  "cd `pwd` && echo a > f",
+  "cd $OTHER && echo a > f",
 ]
 
 const mainAllowed = [
@@ -238,13 +246,12 @@ const mainAllowed = [
   "cd ${TMPDIR}/x && git init -q && echo a > f && git add f",
   "mkdir -p $TMPDIR/x && cd $TMPDIR/x && echo a > f",
   "cd $TMPDIR && echo a > f",
-  "cd /private/var/folders/ab/cd/T/x && echo a > f",
-  "cd /var/folders/ab/cd/T/x && echo a > f",
   "cd ~ && echo a > f",
   'cd "$HOME/x" && echo a > f',
-  "cd $(mktemp -d) && git init && echo a > f",
-  "cd - && echo a > f",
   "cd && echo a > f",
+  "cd $(mktemp -d) && echo a > $TMPDIR/f",
+  "cd /private/var/folders/ab/cd/T/x && echo a > f",
+  "cd /var/folders/ab/cd/T/x && echo a > f",
   'cat > "$TMPDIR/f.sh" <<EOF\necho a\nEOF\nbash "$TMPDIR/f.sh"',
   'cat > "${TMPDIR}/f.sh" <<\'EOF\'\necho a\nEOF',
   "cd /Users/me/git/minimalttab && git status 2>&1 | head",
@@ -254,12 +261,18 @@ const mainAllowed = [
 ]
 
 for (const command of mainBlocked) {
-  test(`main checkout blocks: ${command}`, () => assert.equal(checkShell(command, roots, guard), MSG.mainEdit(main)))
+  test(`main checkout blocks: ${command}`, () =>
+    assert.ok([MSG.mainEdit(main), MSG.unknownCwd].includes(checkShell(command, roots, guard))))
 }
 
 for (const command of mainAllowed) {
   test(`main checkout allows: ${command}`, () => assert.equal(checkShell(command, roots, guard), null))
 }
+
+test("an unresolvable cd refuses relative writes", () => {
+  assert.equal(checkShell("cd $(mktemp -d) && git init && echo a > f", roots, guard), MSG.unknownCwd)
+  assert.equal(checkShell("cd $(mktemp -d) && git init", roots, guard), null)
+})
 
 test("main checkout rules are off without a guard", () => {
   assert.equal(checkShell("echo hi > docs/x.md", roots), null)
