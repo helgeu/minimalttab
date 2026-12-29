@@ -374,6 +374,14 @@ telemetry_log() {
     | grep 'evt=' || true
 }
 
+# Signpost lines (intervals switch, list, render) of one instance since scenario start.
+# The begin signpost message is the interval name. The end message is the outcome.
+signpost_log() {
+  /usr/bin/log show --signpost --style compact --info --debug --start "$SCENARIO_START" \
+    --predicate "processID == $1 AND subsystem == \"io.github.helgeu.minimalttab\"" 2>/dev/null \
+    | grep -E 'begin\]|end\]' || true
+}
+
 scenario_telemetry() {
   start_instance_ready
   local app_pid lines
@@ -391,6 +399,13 @@ scenario_telemetry() {
   echo "$lines" | grep -Eq 'evt=cache.snapshot .*untracked=' || soft_eq "missing" "found" "cache.snapshot with untracked"
   echo "$lines" | grep -Eq 'evt=panel.shown raw=[0-9]+ listed=[0-9]+ step=' || soft_eq "missing" "found" "panel.shown with raw and listed"
   echo "$lines" | grep -Eq 'evt=ax.read pid=' || soft_eq "missing" "found" "ax.read"
+  local signposts name
+  signposts="$(signpost_log "$app_pid")"
+  echo "$signposts" | head -n 8
+  for name in switch list render; do
+    echo "$signposts" | grep -Eq "begin\\].* $name\$" || soft_eq "missing" "found" "signpost begin $name"
+  done
+  echo "$signposts" | grep -Eq 'end\].* shown$' || soft_eq "missing" "found" "signpost end of switch with outcome shown"
   [ "$FAILURES" = 0 ] || die "telemetry: $FAILURES assertion(s) failed"
   echo "e2e telemetry: PASS"
 }

@@ -74,7 +74,7 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
 | `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
 | `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
-| `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`), and `evt=ax.read`. No line shows `<private>`. |
+| `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
 Status on 2026-12-28: `smoke` and `hotkey` pass. `windows` fails on `main`
@@ -229,8 +229,9 @@ current Space. Keep one minimized and one app hidden for the steps below.
 
 Setup: run `scripts/run.sh`. In a second terminal, run `scripts/logs.sh`.
 The log shows `evt=tap.created` after the start. Each effect below shows as
-`evt=hotkey.effect kind=<kind> step=<n>` (for example `kind=show step=1`; `hide` has no step). This step has no switcher
-window. The app only logs what it would do. Open TextEdit with an empty document.
+`evt=hotkey.effect kind=<kind> step=<n>` (for example `kind=show step=1`;
+`hide` has no step). The switcher panel shows too, and the log shows what the
+hotkey did. Open TextEdit with an empty document.
 
 1. Press Option+Tab. No tab character appears in TextEdit. The log shows
    `show step=1`, then (after you release Option) `commit step=1` and `hide`.
