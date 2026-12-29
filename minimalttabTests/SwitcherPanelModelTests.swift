@@ -1,0 +1,83 @@
+import XCTest
+
+@testable import minimalttab
+
+final class SwitcherPanelModelTests: XCTestCase {
+  private func window(
+    _ id: UInt64, pid: Int32 = 1, title: String = "", minimized: Bool = false, hidden: Bool = false
+  ) -> WindowInfo {
+    WindowInfo(
+      id: id, windowID: nil, pid: pid, bundleID: nil, appName: "App\(pid)", title: title,
+      isMinimized: minimized, isAppHidden: hidden, role: "AXWindow", subrole: "AXStandardWindow")
+  }
+
+  func testFirstTabSelectsSecondWindow() {
+    let list = [window(1), window(2), window(3)]
+    XCTAssertEqual(SwitcherList.target(in: list, step: 1)?.id, 2)
+  }
+
+  func testTargetWrapsBothWays() {
+    let list = [window(1), window(2), window(3)]
+    XCTAssertEqual(SwitcherList.target(in: list, step: 3)?.id, 1)
+    XCTAssertEqual(SwitcherList.target(in: list, step: 4)?.id, 2)
+    XCTAssertEqual(SwitcherList.target(in: list, step: -1)?.id, 3)
+  }
+
+  func testTargetOfSingleWindowIsThatWindow() {
+    XCTAssertEqual(SwitcherList.target(in: [window(7)], step: 1)?.id, 7)
+  }
+
+  func testTargetOfEmptyListIsNil() {
+    XCTAssertNil(SwitcherList.target(in: [], step: 1))
+  }
+
+  func testModelMarksOnlySelectedRow() {
+    let model = SwitcherList.model(windows: [window(1), window(2), window(3)], step: 1)
+    XCTAssertEqual(model.rows.map(\.isSelected), [false, true, false])
+  }
+
+  func testModelUsesAppNameForEmptyTitle() {
+    let model = SwitcherList.model(
+      windows: [window(1, pid: 5, title: ""), window(2, title: "Doc")], step: 0)
+    XCTAssertEqual(model.rows.map(\.title), ["App5", "Doc"])
+  }
+
+  func testModelCarriesMinimizedAndHiddenFlags() {
+    let model = SwitcherList.model(
+      windows: [window(1, minimized: true), window(2, hidden: true)], step: 0)
+    XCTAssertEqual(model.rows.map(\.isMinimized), [true, false])
+    XCTAssertEqual(model.rows.map(\.isAppHidden), [false, true])
+  }
+
+  func testModelOfEmptyListIsEmpty() {
+    XCTAssertEqual(SwitcherList.model(windows: [], step: 1), .empty)
+  }
+
+  func testLongListShowsOnlyMaxRowsAroundSelection() {
+    let list = (1...30).map { window(UInt64($0)) }
+    let model = SwitcherList.model(windows: list, step: 15, maxRows: 10)
+    XCTAssertEqual(model.rows.count, 10)
+    XCTAssertEqual(model.rows.first(where: \.isSelected)?.id, 16)
+  }
+
+  func testVisibleRangeClampsAtBothEnds() {
+    XCTAssertEqual(SwitcherList.visibleRange(count: 30, selected: 0, maxRows: 10), 0..<10)
+    XCTAssertEqual(SwitcherList.visibleRange(count: 30, selected: 29, maxRows: 10), 20..<30)
+    XCTAssertEqual(SwitcherList.visibleRange(count: 5, selected: 2, maxRows: 10), 0..<5)
+  }
+
+  func testFocusPlanForNormalWindow() {
+    XCTAssertEqual(focusPlan(for: window(1)), [.raise, .makeMain, .activateApp])
+  }
+
+  func testFocusPlanUnminimizesBeforeRaise() {
+    XCTAssertEqual(
+      focusPlan(for: window(1, minimized: true)), [.unminimize, .raise, .makeMain, .activateApp])
+  }
+
+  func testFocusPlanUnhidesFirst() {
+    XCTAssertEqual(
+      focusPlan(for: window(1, minimized: true, hidden: true)),
+      [.unhideApp, .unminimize, .raise, .makeMain, .activateApp])
+  }
+}

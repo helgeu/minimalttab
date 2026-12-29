@@ -103,6 +103,49 @@ final class AppWorker: @unchecked Sendable {
     }
   }
 
+  /// Runs the AX steps of a focus plan on this worker's queue. `done` runs on that queue.
+  func perform(
+    _ steps: [FocusStep], onWindow id: UInt64, done: @escaping @Sendable () -> Void
+  ) {
+    queue.async { [self] in
+      defer { done() }
+      guard let window = known.first(where: { $0.id == id })?.element else {
+        Self.log.notice("pid \(self.pid): focus target is gone")
+        return
+      }
+      for step in steps { run(step, on: window) }
+    }
+  }
+
+  private func run(_ step: FocusStep, on window: AXUIElement) {
+    let result: AXError
+    switch step {
+    case .unhideApp:
+      return
+    case .unminimize:
+      result = AXUIElementSetAttributeValue(
+        window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+      waitUntilNotMinimized(window)
+    case .raise:
+      result = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+    case .makeMain:
+      result = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+    case .activateApp:
+      result = AXUIElementSetAttributeValue(
+        app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
+    }
+    if result != .success {
+      Self.log.notice(
+        "pid \(self.pid): focus step \(String(describing: step)) failed, code \(result.rawValue)")
+    }
+  }
+
+  private func waitUntilNotMinimized(_ window: AXUIElement) {
+    for _ in 0..<25 where bool(window, kAXMinimizedAttribute) ?? false {
+      Thread.sleep(forTimeInterval: 0.02)
+    }
+  }
+
   private func refresh() {
     guard !stopped else { return }
     var value: CFTypeRef?
