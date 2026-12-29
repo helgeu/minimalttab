@@ -166,8 +166,8 @@ Copy diagnostics.
 | `app.started` | notice | `version`, `build`, `macos` | App launch |
 | `cache.started` | notice | `apps` | Window cache start |
 | `cache.snapshot` | notice | `total`, `apps`, `per_app` (`pid:count` list), `untracked` (pid list) | Cache content when the panel opens (Q1). `untracked` lists running regular apps (activation policy `.regular`) with zero cached windows or no cache entry |
-| `app.launched` | info | `pid`, `app` | Workspace launch event |
-| `app.terminated` | info | `pid`, `total` | Workspace terminate event |
+| `app.launched` | notice | `pid`, `app` | Workspace launch event |
+| `app.terminated` | notice | `pid`, `total` | Workspace terminate event |
 | `ax.read` | notice | `pid`, `app`, `windows`, `ms` | One AX window read finished |
 | `ax.read.failed` | notice | `pid`, `app`, `code`, `attempt` | AX read returned an error |
 | `ax.subscribe.failed` | notice | `pid`, `notification`, `code` | AXObserver subscribe failed |
@@ -183,9 +183,12 @@ Copy diagnostics.
 | `permission.changed` | notice | `allowed` | Permission state change |
 | `settings.open.failed` | error | none | System Settings did not open |
 | `login.item.failed` | error | `code` (`ErrorCode`) | SMAppService change failed |
+| `cache.seeded` | notice | `on_screen`, `numbers` (`available`, `missing`) | Start-up order seeded once |
 
-`debug` lines in the current code (per-change cache updates) stay at `debug`
-level with names `cache.change` and `focus.observed`. The fold ignores them.
+`debug` lines (per-change cache updates) have the names `cache.change` (`total`)
+and `focus.observed` (`pid`). The fold ignores them. `app.launched` and
+`app.terminated` are `notice`, not `info`: macOS does not keep `info` lines on
+disk, so the start-up launches were missing from `log show` (`mtt-zp3.110.4`).
 
 ## Signposts
 

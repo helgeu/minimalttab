@@ -1,12 +1,9 @@
 import AppKit
 import ApplicationServices
 import Foundation
-import os
 
 @MainActor
 final class PermissionMonitor {
-  private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "permission")
-
   // Tried in order. The first URL is the one that works on macOS 27.2.1.
   private static let settingsURLs = [
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
@@ -17,10 +14,15 @@ final class PermissionMonitor {
   private(set) var state: PermissionState
   private var timer: Timer?
   private let onChange: @MainActor (PermissionState) -> Void
+  private let onOpenFailed: @MainActor () -> Void
 
-  init(onChange: @escaping @MainActor (PermissionState) -> Void) {
+  init(
+    onChange: @escaping @MainActor (PermissionState) -> Void,
+    onOpenFailed: @escaping @MainActor () -> Void = {}
+  ) {
     state = PermissionState(isTrusted: AXIsProcessTrusted())
     self.onChange = onChange
+    self.onOpenFailed = onOpenFailed
   }
 
   func start() {
@@ -36,14 +38,13 @@ final class PermissionMonitor {
     let opened = Self.settingsURLs.lazy
       .compactMap(URL.init(string:))
       .contains { NSWorkspace.shared.open($0) }
-    if !opened { Self.log.error("could not open settings") }
+    if !opened { onOpenFailed() }
   }
 
   private func refresh() {
     let new = PermissionState(isTrusted: AXIsProcessTrusted())
     guard new != state else { return }
     state = new
-    Self.log.notice("permission changed: allowed=\(new == .allowed)")
     onChange(new)
     updatePolling()
   }

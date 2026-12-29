@@ -8,6 +8,15 @@ final class TelemetryTests: XCTestCase {
   private var samples: [TelemetryEvent] {
     let name = AppName(safari)
     return [
+      .appStarted(
+        version: AppVersion("1.2.3"), build: Count(9), macos: AppVersion(parts: [27, 2, 1])),
+      .cacheChange(total: Count(5)),
+      .cacheSeeded(onScreen: Count(6), numbers: .available),
+      .tapCreated, .tapFailed, .tapDisabled(reason: .userInput), .tapStopped,
+      .focus(pid: Pid(7), steps: Count(3)), .focusObserved(pid: Pid(7)),
+      .focusTargetGone(pid: Pid(7)),
+      .permissionChanged(allowed: true), .settingsOpenFailed,
+      .loginItemFailed(code: ErrorCode(domain: .serviceManagement, code: 1)),
       .cacheStarted(apps: Count(4)),
       .cacheSnapshot(
         total: Count(5), apps: Count(2),
@@ -29,7 +38,9 @@ final class TelemetryTests: XCTestCase {
   private func exhaustive(_ event: TelemetryEvent) {
     switch event {
     case .cacheStarted, .cacheSnapshot, .appLaunched, .appTerminated, .axRead, .axReadFailed,
-      .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown:
+      .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown, .appStarted, .cacheChange,
+      .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .focus, .focusObserved,
+      .focusTargetGone, .permissionChanged, .settingsOpenFailed, .loginItemFailed:
       break
     }
   }
@@ -58,6 +69,11 @@ final class TelemetryTests: XCTestCase {
   func testAppNameKeepsNoSpacesOrEquals() {
     let app = RunningAppRecord(pid: 1, displayName: "My App=1")
     XCTAssertEqual(AppName(app).token, "My_App_1")
+  }
+
+  func testAppNameKeepsNoCommaSoListsStayWhole() {
+    let app = RunningAppRecord(pid: 1, displayName: "Pages, Numbers")
+    XCTAssertEqual(AppName(app).token, "Pages__Numbers")
   }
 
   func testRoundTrip() throws {

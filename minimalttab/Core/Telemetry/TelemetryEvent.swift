@@ -3,6 +3,7 @@ import Foundation
 /// One telemetry event. No case carries a `String` or `Substring`: see
 /// `docs/OBSERVABILITY.md`, "Privacy by type".
 enum TelemetryEvent: Equatable, Sendable {
+  case appStarted(version: AppVersion, build: Count, macos: AppVersion)
   case cacheStarted(apps: Count)
   case cacheSnapshot(total: Count, apps: Count, perApp: [PidCount], untracked: [Pid])
   case appLaunched(pid: Pid, app: AppName)
@@ -13,9 +14,22 @@ enum TelemetryEvent: Equatable, Sendable {
   case axUnresponsive(pid: Pid, code: AXCode)
   case axResponsive(pid: Pid)
   case panelShown(raw: Count, listed: Count, step: Int)
+  case cacheChange(total: Count)
+  case cacheSeeded(onScreen: Count, numbers: WindowNumberSupport)
+  case tapCreated
+  case tapFailed
+  case tapDisabled(reason: TapDisabledReason)
+  case tapStopped
+  case focus(pid: Pid, steps: Count)
+  case focusObserved(pid: Pid)
+  case focusTargetGone(pid: Pid)
+  case permissionChanged(allowed: Bool)
+  case settingsOpenFailed
+  case loginItemFailed(code: ErrorCode)
 
   var name: String {
     switch self {
+    case .appStarted: "app.started"
     case .cacheStarted: "cache.started"
     case .cacheSnapshot: "cache.snapshot"
     case .appLaunched: "app.launched"
@@ -26,18 +40,33 @@ enum TelemetryEvent: Equatable, Sendable {
     case .axUnresponsive: "ax.unresponsive"
     case .axResponsive: "ax.responsive"
     case .panelShown: "panel.shown"
+    case .cacheChange: "cache.change"
+    case .cacheSeeded: "cache.seeded"
+    case .tapCreated: "tap.created"
+    case .tapFailed: "tap.failed"
+    case .tapDisabled: "tap.disabled"
+    case .tapStopped: "tap.stopped"
+    case .focus: "focus"
+    case .focusObserved: "focus.observed"
+    case .focusTargetGone: "focus.target.gone"
+    case .permissionChanged: "permission.changed"
+    case .settingsOpenFailed: "settings.open.failed"
+    case .loginItemFailed: "login.item.failed"
     }
   }
 
   var level: TelemetryLevel {
     switch self {
-    case .appLaunched, .appTerminated: .info
+    case .cacheChange, .focusObserved: .debug
+    case .tapFailed, .tapDisabled, .settingsOpenFailed, .loginItemFailed: .error
     default: .notice
     }
   }
 
   var fields: [(key: String, value: String)] {
     switch self {
+    case .appStarted(let version, let build, let macos):
+      [("version", version.token), ("build", "\(build.value)"), ("macos", macos.token)]
     case .cacheStarted(let apps):
       [("apps", "\(apps.value)")]
     case .cacheSnapshot(let total, let apps, let perApp, let untracked):
@@ -71,6 +100,22 @@ enum TelemetryEvent: Equatable, Sendable {
       [("pid", "\(pid.value)")]
     case .panelShown(let raw, let listed, let step):
       [("raw", "\(raw.value)"), ("listed", "\(listed.value)"), ("step", "\(step)")]
+    case .cacheChange(let total):
+      [("total", "\(total.value)")]
+    case .cacheSeeded(let onScreen, let numbers):
+      [("on_screen", "\(onScreen.value)"), ("numbers", numbers.rawValue)]
+    case .tapCreated, .tapFailed, .tapStopped, .settingsOpenFailed:
+      []
+    case .tapDisabled(let reason):
+      [("reason", reason.rawValue)]
+    case .focus(let pid, let steps):
+      [("pid", "\(pid.value)"), ("steps", "\(steps.value)")]
+    case .focusObserved(let pid), .focusTargetGone(let pid):
+      [("pid", "\(pid.value)")]
+    case .permissionChanged(let allowed):
+      [("allowed", allowed ? "true" : "false")]
+    case .loginItemFailed(let code):
+      [("code", code.token)]
     }
   }
 

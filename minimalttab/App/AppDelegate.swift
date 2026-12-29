@@ -1,9 +1,7 @@
 import AppKit
-import os
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
-  private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "app")
   private var statusItem: NSStatusItem?
   private var monitor: PermissionMonitor?
   private let sink = TelemetrySink.os
@@ -12,13 +10,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   #if DEBUG
     private lazy var debugWindows = DebugWindowsMenu { [windowCache] in windowCache.cache.windows }
   #endif
-  private let hotkey = HotkeyTap()
-  private let loginItem: LoginItemService = MainAppLoginItem()
+  private lazy var trace = SwitchTrace(sink: sink)
+  private lazy var hotkey = HotkeyTap(report: HotkeyObserver.report(by: sink))
+  private lazy var loginItem: LoginItemService = ObservedLoginItem(
+    inner: MainAppLoginItem(), sink: sink)
   private var permission: PermissionState = .notAllowed
   private lazy var switcher = SwitcherController(
-    panel: SwitcherPanel(),
-    focuser: WindowFocuser { [windowCache] in windowCache.worker(for: $0) },
-    windows: { [windowCache] in windowCache.cache.orderedWindows },
+    panel: ObservedPanel(inner: SwitcherPanel(), sink: sink, trace: trace),
+    focuser: ObservedFocuser(
+      inner: WindowFocuser { [windowCache] in windowCache.worker(for: $0) }, sink: sink),
+    windows: PanelObserver.timed(by: sink) { [windowCache] in windowCache.cache.orderedWindows },
     screen: { [weak self] in self?.panelScreen() },
     didShow: PanelObserver.observed(
       by: sink, cache: { [windowCache] in windowCache.cache },
@@ -30,7 +31,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let displaySetting = PanelDisplaySetting(defaults: .standard)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    hotkey.onEffect = { [switcher] in switcher.run($0) }
+    let os = ProcessInfo.processInfo.operatingSystemVersion
+    let info = Bundle.main.infoDictionary
+    sink.event(
+      .appStarted(
+        version: AppVersion(info?["CFBundleShortVersionString"] as? String),
+        build: Count(Int(info?["CFBundleVersion"] as? String ?? "") ?? 0),
+        macos: AppVersion(parts: [os.majorVersion, os.minorVersion, os.patchVersion])))
+    hotkey.onEffect = HotkeyObserver.observed(
+      trace: trace, forward: { [switcher] in switcher.run($0) })
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
@@ -40,14 +49,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.rebuildMenu(self?.permission ?? .notAllowed) }
     }
-    let monitor = PermissionMonitor { [weak self] state in
-      self?.rebuildMenu(state)
-      self?.updateHotkey(state)
-    }
+    let monitor = PermissionMonitor(
+      onChange: SystemObserver.permissionChanged(by: sink) { [weak self] state in
+        self?.rebuildMenu(state)
+        self?.updateHotkey(state)
+      },
+      onOpenFailed: SystemObserver.settingsOpenFailed(by: sink))
     self.monitor = monitor
     rebuildMenu(monitor.state)
     updateHotkey(monitor.state)
-    Self.log.notice("status item installed")
     monitor.start()
   }
 
