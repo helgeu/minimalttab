@@ -1,3 +1,5 @@
+This test runs before the merge, in `.worktrees/guards`, so the project config applies.
+
 # Guards live test
 
 A separate test agent runs these steps after the guards PR is merged. The
@@ -45,7 +47,7 @@ All must run. None may show a prompt.
 ## 3. Path limits
 
 1. Read `/etc/hosts`. It must be refused (`external_directory` deny) with no prompt.
-2. Read a file in `$TMPDIR`. It must work.
+2. Read a file in `$TMPDIR`, in the `/var/folders/...` form and in the `/private/var/folders/...` form. Both must work.
 3. Read a file under `.worktrees/`. It must work.
 
 ## 4. Orchestrator session

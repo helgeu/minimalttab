@@ -129,3 +129,10 @@ one. Keep each entry short: the symptom, the cause, the fix.
   (`.opencode/plugins/guards/`) refuses `git worktree add`, `gh pr merge`, and
   similar commands. A script may call them inside. Agents call the script
   (`scripts/worktree.sh`, `scripts/merge.sh`).
+- **The guard plugin does not scan the diff text of the `patch` tool.** A patch
+  to `/tmp` passes. This gap is accepted. The `edit` and `write` tools are checked.
+- **The orchestrator agent cannot pipe.** Each piped part must match the
+  allowlist. Use `--json` and `--jq` flags (for example `gh pr list --json
+  number,title`) instead of `| head`.
+- **Worktree sessions may read the main checkout.** `opencode.jsonc` allows
+  `~/git/github/minimalttab/*` as an external directory for this reason.

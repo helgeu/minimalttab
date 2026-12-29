@@ -4,7 +4,10 @@
   "permissions": [
     // Path limits. Last matching rule wins, so the broad deny comes first.
     { "action": "external_directory", "resource": "*", "effect": "deny" },
+    // The read tool matches the path as given, so allow the /var form and the canonical /private form.
     { "action": "external_directory", "resource": "/private/var/folders/*/T/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/var/folders/*/T/*", "effect": "allow" },
+    // Worktree sessions read the main checkout, which is outside their location.
     { "action": "external_directory", "resource": "~/git/github/minimalttab/*", "effect": "allow" },
     { "action": "external_directory", "resource": "~/.config/opencode/*", "effect": "allow" },
     { "action": "edit", "resource": "~/.config/opencode/*", "effect": "deny" },
@@ -14,7 +17,7 @@
     "orchestrator": {
       "description": "Coordinates agents. Cannot edit files or run arbitrary commands.",
       "mode": "primary",
-      "system": "You are the MinimAltTab orchestrator. Follow AGENTS.md, section \"Orchestrator role\". Brief agents, relay results, ask the owner, keep beads current. Start agents with subagent. Do no edits and no builds yourself.",
+      // Each piped part must match the allowlist: use --json flags (gh pr list --json ...), not a pipe.
       "permissions": [
         { "action": "edit", "resource": "*", "effect": "deny" },
         { "action": "shell", "resource": "*", "effect": "deny" },

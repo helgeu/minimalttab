@@ -13,6 +13,7 @@ export const MSG = {
 const SEARCH_TOOLS = new Set(["find", "rg", "grep", "fd", "du"])
 const WRAPPERS = new Set(["sudo", "env", "xargs", "command", "exec", "nohup", "time"])
 const WRITE_TOOLS = new Set(["edit", "write", "patch"])
+const MERGE_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls\/\d+\/merge\/?$/
 const TMP_RE = /^(\/private)?\/tmp(\/|$)/
 
 export function tokenize(command) {
@@ -152,7 +153,7 @@ function checkGit(args) {
 function checkGh(args) {
   const rest = args.slice(1).filter((a) => typeof a === "string")
   if (rest[0] === "pr" && rest[1] === "merge") return MSG.merge
-  if (rest[0] === "api" && rest.slice(1).some((a) => /merge/i.test(a))) return MSG.merge
+  if (rest[0] === "api" && rest.slice(1).some((a) => MERGE_ENDPOINT.test(a))) return MSG.merge
   return null
 }
 
