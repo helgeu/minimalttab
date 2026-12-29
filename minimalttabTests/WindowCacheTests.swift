@@ -148,3 +148,73 @@ final class WindowCacheTests: XCTestCase {
     XCTAssertEqual(after.windows.map(\.id), [1])
   }
 }
+
+// MARK: MRU
+
+extension WindowCacheTests {
+  private func mruApp(_ pid: Int32) -> AppRecord {
+    AppRecord(pid: pid, bundleID: nil, appName: "App\(pid)", isHidden: false)
+  }
+
+  private func mruWindow(_ id: UInt64, pid: Int32) -> WindowInfo {
+    WindowInfo(
+      id: id, windowID: nil, pid: pid, bundleID: nil, appName: "", title: "W\(id)",
+      isMinimized: false, isAppHidden: false, role: "AXWindow", subrole: "AXStandardWindow")
+  }
+
+  private func twoApps() -> WindowCache {
+    [
+      WindowChange.appLaunched(mruApp(10)), .appLaunched(mruApp(20)),
+      .windowsReplaced(pid: 10, [mruWindow(1, pid: 10), mruWindow(2, pid: 10)]),
+      .windowsReplaced(pid: 20, [mruWindow(3, pid: 20)]),
+    ].reduce(WindowCache()) { apply($0, $1) }
+  }
+
+  func testNewWindowsEnterMRU() {
+    XCTAssertEqual(twoApps().mru.order, [1, 2, 3])
+  }
+
+  func testFocusMovesWindowToFront() {
+    let c = apply(twoApps(), .windowFocused(pid: 20, id: 3))
+    XCTAssertEqual(c.orderedWindows.map(\.id), [3, 1, 2])
+  }
+
+  func testFocusAlternatesBetweenTwoWindows() {
+    var c = twoApps()
+    c = apply(c, .windowFocused(pid: 10, id: 1))
+    c = apply(c, .windowFocused(pid: 20, id: 3))
+    XCTAssertEqual(c.orderedWindows.map(\.id).prefix(2), [3, 1])
+    c = apply(c, .windowFocused(pid: 10, id: 1))
+    XCTAssertEqual(c.orderedWindows.map(\.id).prefix(2), [1, 3])
+  }
+
+  func testFocusOnUnknownWindowIsIgnored() {
+    let before = twoApps()
+    XCTAssertEqual(apply(before, .windowFocused(pid: 10, id: 99)), before)
+    XCTAssertEqual(apply(before, .windowFocused(pid: 20, id: 1)), before)
+  }
+
+  func testReplaceKeepsOrderAndAppendsNewWindow() {
+    var c = apply(twoApps(), .windowFocused(pid: 10, id: 2))
+    c = apply(
+      c,
+      .windowsReplaced(
+        pid: 10, [mruWindow(1, pid: 10), mruWindow(2, pid: 10), mruWindow(4, pid: 10)]))
+    XCTAssertEqual(c.mru.order, [2, 1, 3, 4])
+  }
+
+  func testClosedWindowLeavesMRU() {
+    let c = apply(twoApps(), .windowsReplaced(pid: 10, [mruWindow(2, pid: 10)]))
+    XCTAssertEqual(c.mru.order, [2, 3])
+  }
+
+  func testTerminateRemovesAppFromMRU() {
+    let c = apply(twoApps(), .appTerminated(pid: 10))
+    XCTAssertEqual(c.mru.order, [3])
+  }
+
+  func testDumpListsWindowsInMRUOrder() {
+    let c = apply(twoApps(), .windowFocused(pid: 20, id: 3))
+    XCTAssertEqual(WindowDump.make(from: c).mru.map(\.title), ["W3", "W1", "W2"])
+  }
+}

@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the Device Control and Data Access permission for the
 # terminal app. Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -226,10 +226,41 @@ scenario_windows() {
   echo "e2e windows: PASS"
 }
 
+# The dump runs in the background, so it sees focus changes after its start.
+scenario_mru() {
+  fx start "Alpha,Beta"
+  local pid out="$ROOT/build/mru-dump.json"
+  pid="$(fixture_pid)"
+  sleep 1
+  "$APP_BINARY" --dump-windows --settle 8 >"$out" &
+  local dump_pid=$!
+  sleep 3
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 1
+  e2e activate "$FIXTURE_BUNDLE_ID" Beta --pid "$pid" >/dev/null
+  sleep 1
+  wait "$dump_pid" || die "mru: dump failed"
+  echo "Beta, then Alpha:"
+  soft_eq "$(plutil -extract mru.0.title raw -o - "$out")" "Beta" "mru[0]"
+  soft_eq "$(plutil -extract mru.1.title raw -o - "$out")" "Alpha" "mru[1]"
+
+  "$APP_BINARY" --dump-windows --settle 8 >"$out" &
+  dump_pid=$!
+  sleep 3
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 1
+  wait "$dump_pid" || die "mru: dump failed"
+  echo "Alpha moves to the front:"
+  soft_eq "$(plutil -extract mru.0.title raw -o - "$out")" "Alpha" "mru[0]"
+  soft_eq "$(plutil -extract mru.1.title raw -o - "$out")" "Beta" "mru[1]"
+  [ "$FAILURES" = 0 ] || die "mru: $FAILURES assertion(s) failed"
+  echo "e2e mru: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

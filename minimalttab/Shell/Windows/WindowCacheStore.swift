@@ -26,6 +26,9 @@ final class WindowCacheStore {
       observe(center, NSWorkspace.didUnhideApplicationNotification) {
         $0.dispatch(.appUnhidden(pid: $1.processIdentifier))
       },
+      observe(center, NSWorkspace.didActivateApplicationNotification) {
+        $0.workers[$1.processIdentifier]?.requestFocusRead()
+      },
     ]
     NSWorkspace.shared.runningApplications.forEach(register)
     Self.log.notice("window cache started")
@@ -52,11 +55,18 @@ final class WindowCacheStore {
     dispatch(
       .appLaunched(
         AppRecord(pid: pid, bundleID: app.bundleIdentifier, appName: name, isHidden: app.isHidden)))
-    let worker = AppWorker(pid: pid) { [weak self] pid, windows in
-      DispatchQueue.main.async {
-        MainActor.assumeIsolated { self?.dispatch(.windowsReplaced(pid: pid, windows)) }
-      }
-    }
+    let worker = AppWorker(
+      pid: pid,
+      deliver: { [weak self] pid, windows in
+        DispatchQueue.main.async {
+          MainActor.assumeIsolated { self?.dispatch(.windowsReplaced(pid: pid, windows)) }
+        }
+      },
+      deliverFocus: { [weak self] pid, id in
+        DispatchQueue.main.async {
+          MainActor.assumeIsolated { self?.dispatch(.windowFocused(pid: pid, id: id)) }
+        }
+      })
     workers[pid] = worker
     worker.start()
   }
@@ -81,6 +91,8 @@ final class WindowCacheStore {
       Self.log.info("app launched: \(record.appName, privacy: .public)")
     case .appTerminated(let pid):
       Self.log.info("app terminated: pid \(pid), total \(self.cache.windows.count)")
+    case .windowFocused(let pid, let id):
+      Self.log.debug("focus: pid \(pid) window \(id)")
     default:
       Self.log.debug("change applied, total \(self.cache.windows.count)")
     }
