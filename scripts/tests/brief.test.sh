@@ -56,9 +56,18 @@ sed -i.bak 's/Use `\$TMPDIR` for scratch files\./Use anything for scratch files.
 out="$(BRIEF_FILE="$TMP/BRIEF.md" "$ROOT/scripts/brief.sh" retro mtt-x.1)"
 contains_block "$out" && fail "changed BRIEF.md still yields the original block"
 
-# The main checkout line uses the git common dir, also from a worktree.
-main="$(cd "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
-out="$("$ROOT/scripts/brief.sh" implementer mtt-x.1)"
+# The main checkout line names the main checkout, also when run from a real worktree.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+mkdir -p "$TMP/repo/scripts" "$TMP/repo/docs/ai"
+cp "$ROOT/scripts/brief.sh" "$TMP/repo/scripts/"
+cp "$ROOT/docs/ai/BRIEF.md" "$TMP/repo/docs/ai/"
+git -C "$TMP/repo" init -q -b main
+git -C "$TMP/repo" add .
+git -C "$TMP/repo" commit -q -m init
+git -C "$TMP/repo" worktree add -q "$TMP/wt" -b side
+main="$(cd "$TMP/repo" && pwd -P)"
+out="$("$TMP/wt/scripts/brief.sh" implementer mtt-x.1)"
 [[ "$out" == *"(main checkout: $main)"* ]] || fail "main checkout line is not the main checkout"
 
 # The section flag resets at the next heading: a fence under a later heading is not the block.
