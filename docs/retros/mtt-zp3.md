@@ -146,3 +146,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: nothing
 - Change: Print behind-count on skip (mtt-zp3.111)
+
+## 2026-12-29 mtt-zp3.105: Guard: arithmetic shift read as heredoc; & inside arithmetic
+- Went wrong: First version let commands hide inside arithmetic
+- Slowed us: One review round for the blocker
+- Change: nothing
