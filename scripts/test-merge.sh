@@ -22,31 +22,44 @@ expect() {
   fi
 }
 
-# state <review-body> <review-at> <pr-body> <merge-state> <check-conclusion>
+HEAD="abc1234def5678abc1234def5678abc1234def56"
+CHECKS='[{"name":"check","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"version","status":"COMPLETED","conclusion":"FAILURE"}]'
+
+# state <review-body> <pr-body> <merge-state> [checks-json] [head-oid]
 state() {
-  jq -n --arg rb "$1" --arg ra "$2" --arg pb "$3" --arg ms "$4" --arg cc "$5" '{
-    state: "OPEN", mergeStateStatus: $ms, body: $pb, lastCommitAt: "2026-12-29T10:00:00Z",
-    comments: (if $rb == "" then [] else [{body: $rb, createdAt: $ra}] end),
-    checks: [{status: "COMPLETED", conclusion: $cc}]
+  jq -n --arg rb "$1" --arg pb "$2" --arg ms "$3" --argjson ch "${4:-$CHECKS}" --arg oid "${5:-$HEAD}" '{
+    state: "OPEN", mergeStateStatus: $ms, body: $pb, headRefOid: $oid,
+    comments: (if $rb == "" then [] else [{body: $rb, createdAt: "2026-12-29T11:00:00Z"}] end),
+    checks: $ch
   }'
 }
 
-APPROVE=$'## Review: mtt-1 — APPROVE\n\n### Acceptance\n- [x] done — evidence'
-CHANGES=$'## Review: mtt-1 — CHANGES REQUESTED\n\n- [ ] missing'
-OPEN_REVIEW=$'## Review: mtt-1 — APPROVE\n\n- [ ] still open'
-AFTER="2026-12-29T11:00:00Z"
-BEFORE="2026-12-29T09:00:00Z"
+review() { printf '## Review: mtt-1 @ %s — %s\n\n### Acceptance\n%s\n' "$1" "$2" "${3:-- [x] done — evidence}"; }
+APPROVE="$(review abc1234 APPROVE)"
+OK_BODY=$'- [x] a'
 
-expect "approve after last commit, green" 0 "^OK" "$(state "$APPROVE" $AFTER $'- [x] a' BLOCKED SUCCESS)"
-expect "approve after last commit, CLEAN" 0 "^OK" "$(state "$APPROVE" $AFTER $'- [x] a' CLEAN FAILURE)"
-expect "approve before last commit" 1 "not after the last commit" "$(state "$APPROVE" $BEFORE $'- [x] a' CLEAN SUCCESS)"
-expect "no review comment" 1 "no review comment" "$(state "" $AFTER $'- [x] a' CLEAN SUCCESS)"
-expect "latest verdict is CHANGES REQUESTED" 1 "not APPROVE" "$(state "$CHANGES" $AFTER $'- [x] a' CLEAN SUCCESS)"
-expect "unchecked item in PR body" 1 "PR body has an unchecked" "$(state "$APPROVE" $AFTER $'- [x] a\n- [ ] b' CLEAN SUCCESS)"
-expect "unchecked item in review" 1 "review has an unchecked" "$(state "$OPEN_REVIEW" $AFTER $'- [x] a' CLEAN SUCCESS)"
-expect "checks red, not CLEAN" 1 "checks are not green" "$(state "$APPROVE" $AFTER $'- [x] a' BLOCKED FAILURE)"
-expect "merge conflicts" 1 "merge conflicts" "$(state "$APPROVE" $AFTER $'- [x] a' DIRTY SUCCESS)"
-expect "BEHIND and green updates the branch" 0 "ACTION: update-branch" "$(state "$APPROVE" $AFTER $'- [x] a' BEHIND SUCCESS)"
+expect "approve for head, required checks green" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" BLOCKED)"
+expect "approve for head, CLEAN, optional check red" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" CLEAN)"
+expect "approve for an old head (old commit date, new head)" 1 "is for 1111111, but the head is abc1234" "$(state "$(review 1111111 APPROVE)" "$OK_BODY" CLEAN)"
+expect "header without sha7" 1 "not an exact APPROVE" "$(state $'## Review: mtt-1 — APPROVE\n- [x] a' "$OK_BODY" CLEAN)"
+expect "no review comment" 1 "no review comment" "$(state "" "$OK_BODY" CLEAN)"
+expect "latest verdict is CHANGES REQUESTED" 1 "not an exact APPROVE" "$(state "$(review abc1234 'CHANGES REQUESTED' '- [ ] missing')" "$OK_BODY" CLEAN)"
+expect "NOT APPROVE" 1 "not an exact APPROVE" "$(state "$(review abc1234 'NOT APPROVE')" "$OK_BODY" CLEAN)"
+expect "review header in a code fence is no review" 1 "no review comment" "$(state $'text\n```\n## Review: mtt-1 @ abc1234 — APPROVE\n```' "$OK_BODY" CLEAN)"
+expect "review header in a quote is no review" 1 "no review comment" "$(state $'> ## Review: mtt-1 @ abc1234 — APPROVE' "$OK_BODY" CLEAN)"
+expect "unchecked item in PR body" 1 "PR body has an unchecked" "$(state "$APPROVE" $'- [x] a\n- [ ] b' CLEAN)"
+expect "quoted unchecked item in PR body" 1 "PR body has an unchecked" "$(state "$APPROVE" $'> - [ ] b' CLEAN)"
+expect "numbered unchecked item in PR body" 1 "PR body has an unchecked" "$(state "$APPROVE" $'1. [ ] b' CLEAN)"
+expect "star unchecked item in PR body" 1 "PR body has an unchecked" "$(state "$APPROVE" $'* [ ] b' CLEAN)"
+expect "unchecked item in review" 1 "review has an unchecked" "$(state "$(review abc1234 APPROVE '- [ ] open')" "$OK_BODY" CLEAN)"
+expect "unchecked text in a code fence is ignored" 0 "^OK" "$(state "$APPROVE" $'- [x] a\n```\n- [ ] sample\n```' CLEAN)"
+NO_LINT='[{"name":"check","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"}]'
+RED_CHECK='[{"name":"check","status":"COMPLETED","conclusion":"FAILURE"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]'
+expect "required check missing, CLEAN" 1 "required check lint is missing" "$(state "$APPROVE" "$OK_BODY" CLEAN "$NO_LINT")"
+expect "required check red, CLEAN" 1 "required check check is not green" "$(state "$APPROVE" "$OK_BODY" CLEAN "$RED_CHECK")"
+expect "empty check list, CLEAN" 1 "required check check is missing" "$(state "$APPROVE" "$OK_BODY" CLEAN '[]')"
+expect "merge conflicts" 1 "merge conflicts" "$(state "$APPROVE" "$OK_BODY" DIRTY)"
+expect "BEHIND asks for an update" 0 "ACTION: update-branch" "$(state "$APPROVE" "$OK_BODY" BEHIND)"
 
 # Dry run end to end with a fake gh. Merges nothing.
 tmp="$(mktemp -d)"
@@ -64,17 +77,17 @@ FAKE
 chmod +x "$tmp/bin/gh"
 cat >"$tmp/pr.json" <<'JSON'
 {"state":"OPEN","mergeStateStatus":"CLEAN","body":"- [x] a","headRefName":"build/x",
- "commits":[{"committedDate":"2026-12-29T10:00:00Z"}],
- "comments":[{"body":"## Review: mtt-1 — APPROVE\n- [x] ok","createdAt":"2026-12-29T11:00:00Z"}],
- "statusCheckRollup":[{"status":"COMPLETED","conclusion":"SUCCESS"}]}
+ "headRefOid":"abc1234def5678abc1234def5678abc1234def56",
+ "comments":[{"body":"## Review: mtt-1 @ abc1234 — APPROVE\n- [x] ok","createdAt":"2026-12-29T11:00:00Z"}],
+ "statusCheckRollup":[{"name":"check","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]}
 JSON
 echo "body" >"$tmp/body.md"
 out="$(PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
 if grep -q "dry run: would merge PR #1" <<<"$out"; then echo "ok   dry run"; pass=$((pass + 1)); else echo "FAIL dry run: $out"; failed=$((failed + 1)); fi
-sed -i '' 's/2026-12-29T11:00:00Z/2026-12-29T09:00:00Z/' "$tmp/pr.json"
+sed -i '' 's/@ abc1234/@ 1111111/' "$tmp/pr.json"
 rc=0
 PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run >/dev/null 2>&1 || rc=$?
-if [ "$rc" = 1 ]; then echo "ok   dry run refuses stale approve"; pass=$((pass + 1)); else echo "FAIL dry run stale (rc=$rc)"; failed=$((failed + 1)); fi
+if [ "$rc" = 1 ]; then echo "ok   dry run refuses an approve for an old head"; pass=$((pass + 1)); else echo "FAIL dry run stale (rc=$rc)"; failed=$((failed + 1)); fi
 
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]

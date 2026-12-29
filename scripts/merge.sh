@@ -12,51 +12,60 @@ MAIN="$(cd "$(git -C "$MAIN" rev-parse --git-common-dir)/.." && pwd)"
 die() { echo "merge: $*" >&2; exit 1; }
 
 # Pure decision. Input: PR state JSON on stdin. Output: one line per refusal
-# ("REFUSE: <reason>"), then "ACTION: update-branch" when BEHIND, or
-# "OK" when nothing refuses. Exit 0 when OK, 1 when refused.
+# ("REFUSE: <reason>"), then "ACTION: update-branch" when BEHIND, or "OK" when
+# nothing refuses. Exit 0 when OK, 1 when refused.
 # State shape:
-#   { state, mergeStateStatus, body, lastCommitAt,
+#   { state, mergeStateStatus, body, headRefOid,
 #     comments: [{body, createdAt}],
-#     checks: [{status, conclusion}] }
+#     checks: [{name, status, conclusion}] }
+# The review binds to the head commit through the sha7 in its header. Nobody
+# checks who wrote the comment: all agents share one gh account, so the sha7
+# is the guard, not the author.
 decide() {
   local out
   out="$(jq -r '
-    def verdict: (.body | split("\n") | map(select(test("^## Review:"))) | .[0] // "");
-    def is_review: (verdict | length) > 0;
-    def unchecked: (.body // "") | test("(^|\n)\\s*[-*] \\[ \\]");
+    def first_line: (.body | split("\n") | .[0] | sub("\\r$"; ""));
+    def is_review: first_line | test("^## Review: ");
+    def sha7: (first_line | capture("^## Review: \\S+ @ (?<s>[0-9a-f]{7}) — (APPROVE|CHANGES REQUESTED)$") | .s) // "";
+    def verdict_ok: first_line | test("^## Review: \\S+ @ [0-9a-f]{7} — APPROVE$");
+    def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
+      | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
+    def required: ["check", "pr-title", "lint"];
+    def passed($c): $c.status == "COMPLETED" and ($c.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL"));
     . as $s
     | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
-    | ($s.checks | length > 0 and all(.status == "COMPLETED" and (.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL")))) as $green
     | [
         (if $s.state != "OPEN" then "REFUSE: PR is \($s.state), not OPEN" else empty end),
-        (if $r == null then "REFUSE: no review comment found (needs a \"## Review: <id> — APPROVE\" comment)"
-         elif ($r | verdict | test("APPROVE\\s*$") | not) then "REFUSE: the latest review verdict is not APPROVE: \($r | verdict)"
-         elif $r.createdAt <= $s.lastCommitAt then "REFUSE: the latest review (\($r.createdAt)) is not after the last commit (\($s.lastCommitAt)); review again"
+        (if $r == null then "REFUSE: no review comment found (needs a \"## Review: <id> @ <sha7> — APPROVE\" first line)"
+         elif ($r | verdict_ok | not) then "REFUSE: the latest review header is not an exact APPROVE: \($r | first_line)"
+         elif ($r | sha7) != ($s.headRefOid[0:7]) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
          else empty end),
         (if ($s | unchecked) then "REFUSE: the PR body has an unchecked [ ] item" else empty end),
         (if $r != null and ($r | unchecked) then "REFUSE: the latest review has an unchecked [ ] item" else empty end),
-        (if $s.mergeStateStatus == "DIRTY" then "REFUSE: the PR has merge conflicts"
-         elif $s.mergeStateStatus == "CLEAN" or $green then empty
-         else "REFUSE: required checks are not green and the PR is not CLEAN (state \($s.mergeStateStatus))" end)
-      ] | .[]' )" || die "cannot parse PR state"
-  if [ -n "$out" ]; then
+        (if $s.mergeStateStatus == "DIRTY" then "REFUSE: the PR has merge conflicts" else empty end),
+        (required[] as $n
+         | ([$s.checks[] | select(.name == $n or (.name | startswith($n + " ")))] ) as $m
+         | if ($m | length) == 0 then "REFUSE: required check \($n) is missing"
+           elif ($m | all(passed(.)) | not) then "REFUSE: required check \($n) is not green"
+           else empty end),
+        (if ["CLEAN","BEHIND","HAS_HOOKS","UNSTABLE","BLOCKED"] | index($s.mergeStateStatus) | not then "REFUSE: unexpected merge state \($s.mergeStateStatus)" else empty end)
+      ] | .[]
+    , (if $s.mergeStateStatus == "BEHIND" then "ACTION: update-branch" else empty end)')" || die "cannot parse PR state"
+  if grep -q '^REFUSE' <<<"$out"; then
     echo "$out"
     return 1
   fi
-  if [ "$(jq -r '.mergeStateStatus' <<<"$STATE_JSON")" = "BEHIND" ]; then
-    echo "ACTION: update-branch"
-  fi
+  [ -z "$out" ] || echo "$out"
   echo "OK"
 }
 
 fetch_state() {
   local pr="$1" raw
-  raw="$(gh pr view "$pr" --json state,mergeStateStatus,body,headRefName,commits,comments,statusCheckRollup)" || die "gh pr view failed"
+  raw="$(gh pr view "$pr" --json state,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
   jq '{
-    state, mergeStateStatus, body, headRefName,
-    lastCommitAt: ([.commits[].committedDate] | max),
+    state, mergeStateStatus, body, headRefName, headRefOid,
     comments: [.comments[] | {body, createdAt}],
-    checks: [(.statusCheckRollup // [])[] | {status: (.status // "COMPLETED"), conclusion: (.conclusion // .state)}]
+    checks: [(.statusCheckRollup // [])[] | {name: (.name // .context), status: (.status // "COMPLETED"), conclusion: (.conclusion // .state)}]
   }' <<<"$raw"
 }
 
@@ -109,8 +118,17 @@ run() {
 
   if grep -q "ACTION: update-branch" <<<"$result"; then
     gh pr update-branch "$pr"
+    die "branch was behind main and is updated; the head commit changed, so the review no longer binds. Get a fresh review of the new head, then run merge.sh again"
   fi
-  gh pr merge "$pr" --auto --squash --delete-branch --subject "$subject" --body-file "$body_file"
+  local oid trailer="Agent-Role: merger" body_tmp
+  oid="$(jq -r '.headRefOid' <<<"$STATE_JSON")"
+  body_tmp="$(mktemp)"
+  cp "$body_file" "$body_tmp"
+  if ! grep -qxF "$trailer" "$body_tmp"; then
+    printf '\n%s\n' "$trailer" >>"$body_tmp"
+  fi
+  gh pr merge "$pr" --auto --squash --delete-branch --match-head-commit "$oid" --subject "$subject" --body-file "$body_tmp"
+  rm -f "$body_tmp"
 
   local waited=0 limit="${MTT_MERGE_TIMEOUT:-1800}" state
   while :; do
