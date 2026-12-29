@@ -41,9 +41,36 @@ const blocked = [
   ["git commit -n -m x", MSG.verify],
   ["git commit -nm x", MSG.verify],
   ["git commit -anm x", MSG.verify],
+  ["yes > /dev/null", MSG.load],
+  ["for i in 1 2 3; do yes > /dev/null & done", MSG.background],
+  ["yes | head -1", MSG.load],
+  ["for i in 1 2; do yes; done", MSG.load],
+  ["/usr/bin/yes", MSG.load],
+  ["nohup yes", MSG.load],
+  ["while true; do :; done", MSG.load],
+  ["while :; do sleep 1; done", MSG.load],
+  ["until false; do x; done", MSG.load],
+  ["stress --cpu 4", MSG.load],
+  ["stress-ng --cpu 8", MSG.load],
+  ["sleep 100 &", MSG.background],
+  ["scripts/load.sh 2 5 &", MSG.background],
+  ["sleep 5 & echo done", MSG.background],
 ]
 
 const allowed = [
+  "scripts/load.sh 2 5",
+  "./scripts/load.sh 8 60",
+  "echo yes",
+  "for f in a b; do echo $f; done",
+  "echo 'while true; do yes; done'",
+  "bd close x --yes",
+  "brew install foo --yes",
+  "cmd 2>&1 | tail -3",
+  "cmd &> /dev/null",
+  "a && b",
+  "a || b",
+  "rg yes docs",
+  "git commit -m 'stress yes &'",
   "ls",
   "pkill_not_a_command=1 echo hi",
   "echo pkill",
@@ -119,4 +146,9 @@ test("session start text", () => {
     "Main checkout is 3 commits behind origin/main. Run git pull --ff-only.\nbd ready:\na\nb",
   )
   assert.equal(sessionStartText({ behind: 0, ready: ["1", "2", "3", "4", "5", "6"] }).split("\n").length, 5)
+})
+
+test("load and background messages name scripts/load.sh", () => {
+  assert.match(MSG.load, /scripts\/load\.sh/)
+  assert.match(MSG.background, /scripts\/load\.sh/)
 })

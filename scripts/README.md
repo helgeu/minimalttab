@@ -2,30 +2,31 @@
 
 | Script | Use |
 |---|---|
+| `build-harness.sh` | Build the test fixture app `mttFixture` and the helper `mtte2e` (Debug). `check.sh` runs it. |
+| `build.sh` | Generate and build (Debug) into `build/`. |
+| `check-guards.sh` | Fail when a script stops a process outside `terminate_pid` in `lib.sh`, or uses `pkill`/`killall`. `check.sh` runs it. |
+| `check-roles.sh` | Fail when a commit in a range (default `origin/main..HEAD`, merge commits and `[bot]` authors ignored) has no valid `Agent-Role:` trailer. CI runs it in the `lint` job. |
+| `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. |
+| `close.sh` | Close a beads issue and record the step check. `close.sh <id> --reason <r> --went-wrong <t> --slowed <t> --change <t> [--retro <path>] [--dry-run]`. Write "nothing" for an empty answer; when all three are "nothing" it writes no entry. It appends three lines to `docs/retros/<epic-id>.md` (the parent id) in the fixed worktree `.worktrees/retros` (created through `worktree.sh` when missing) on branch `docs/retros-<epic-id>`, commits with `Agent-Role: orchestrator`, pushes, and opens a draft PR `docs: step checks for <epic-id>` when none is open. The epic retro reviews and merges that PR. The calling checkout stays clean. An issue with label `process` and a title that starts "Incident:" closes only with `--retro docs/retros/<file>.md`: the file must exist in `.worktrees/retros` or the main checkout and contain the issue id. `--dry-run` prints the git and gh commands and changes nothing. Then it runs `bd close`. |
+| `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`, `switch`). Needs a GUI session and Device Control and Data Access for the terminal. Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
+| `fixture.sh` | Takes the run lock (the GUI lock). Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
+| `format.sh` | Format Swift files in place. `--check` only lints (strict). |
+| `gen.sh` | Generate `minimalttab.xcodeproj` from `project.yml`. |
 | `install-hooks.sh` | Set `core.hooksPath=.githooks` and check that gitleaks is installed. Run once after you clone. |
 | `lib.sh` | Shared helpers. Other scripts source it. |
-| `gen.sh` | Generate `minimalttab.xcodeproj` from `project.yml`. |
-| `build.sh` | Generate and build (Debug) into `build/`. |
-| `test.sh` | Generate and run the unit tests. |
-| `run.sh` | Take the run lock, build, and open the app. Stops only the instance this worktree started. Refuses next to a foreign instance. |
+| `load.sh` | `<workers 1-8> <seconds 1-60>` runs CPU workers with a hard time limit. It records the PIDs and stops them with a trap on EXIT, INT and TERM. Run it only after the owner said OK. Tests: `scripts/tests/load.test.sh` (`check.sh --lint` runs it only when `CI=true`, so only in CI). |
 | `logs.sh` | Stream the app logs (subsystem `io.github.helgeu.minimalttab`). |
-| `format.sh` | Format Swift files in place. `--check` only lints (strict). |
-| `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. |
-| `build-harness.sh` | Build the test fixture app `mttFixture` and the helper `mtte2e` (Debug). `check.sh` runs it. |
-| `stop.sh` | Stop the MinimAltTab that this worktree started (by recorded PID). There is no stop-by-name. |
-| `check-guards.sh` | Fail when a script stops a process outside `terminate_pid` in `lib.sh`, or uses `pkill`/`killall`. `check.sh` runs it. |
-| `worktree.sh` | `create <name> [branch]` makes `.worktrees/<name>` from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
-| `close.sh` | Close a beads issue and record the step check. `close.sh <id> --reason <r> --went-wrong <t> --slowed <t> --change <t> [--retro <path>] [--dry-run]`. Write "nothing" for an empty answer; when all three are "nothing" it writes no entry. It appends three lines to `docs/retros/<epic-id>.md` (the parent id) in the fixed worktree `.worktrees/retros` (created through `worktree.sh` when missing) on branch `docs/retros-<epic-id>`, commits with `Agent-Role: orchestrator`, pushes, and opens a draft PR `docs: step checks for <epic-id>` when none is open. The epic retro reviews and merges that PR. The calling checkout stays clean. An issue with label `process` and a title that starts "Incident:" closes only with `--retro docs/retros/<file>.md`: the file must exist in `.worktrees/retros` or the main checkout and contain the issue id. `--dry-run` prints the git and gh commands and changes nothing. Then it runs `bd close`. |
-| `check-roles.sh` | Fail when a commit in a range (default `origin/main..HEAD`, merge commits and `[bot]` authors ignored) has no valid `Agent-Role:` trailer. CI runs it in the `lint` job. |
-| `retro-lib.sh` | Pure helpers for `close.sh`. Tests: `scripts/tests/retro-lib.test.sh` (`check.sh` runs it). |
-| `fixture.sh` | Takes the run lock (the GUI lock). Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
-| `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`, `switch`). Needs a GUI session and Device Control and Data Access for the terminal. Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
-| `merge.sh` | `<pr> --subject <s> --body-file <f> [--dry-run] [--bd <id>]` merges a PR through the merge gate. It reads fresh PR state, refuses a draft PR (also in a dry run), refuses without an APPROVE review comment for the head commit, with a `[ ]` item in the PR body or review, or without green checks or CLEAN. It reads the mode from `.github/merge-mode` (fast: `lint` + `pr-title`, BEHIND is fine; strict: `check` + `lint` + `pr-title`, updates a BEHIND branch and needs a fresh review), arms squash auto-merge, then fast-forwards the main checkout (refuses when dirty) and removes the PR worktree. It prints the merge commit oid from gh; `--bd <id>` adds it to a bd note. |
 | `merge-mode.sh` | `fast\|strict\|status`. Write `.github/merge-mode` and set the branch protection of `main` (`docs/PLAN.md` "Merge modes"). `status` reports a mismatch. |
+| `merge.sh` | `<pr> --subject <s> --body-file <f> [--dry-run] [--bd <id>]` merges a PR through the merge gate. It reads fresh PR state, refuses a draft PR (also in a dry run), refuses without an APPROVE review comment for the head commit, with a `[ ]` item in the PR body or review, or without green checks or CLEAN. It reads the mode from `.github/merge-mode` (fast: `lint` + `pr-title`, BEHIND is fine; strict: `check` + `lint` + `pr-title`, updates a BEHIND branch and needs a fresh review), arms squash auto-merge, then fast-forwards the main checkout (refuses when dirty) and removes the PR worktree. It prints the merge commit oid from gh; `--bd <id>` adds it to a bd note. |
+| `reset-permissions.sh` | Reset the Device Control and Data Access permission for the app. |
+| `resume.sh` | Read only. Print owner-rule, agent-rule (`hard-rule*`, `orchestrator-*`) and RESUME memories in full, open PRs (head sha7, review verdict, stale or matching, draft, mergeable), in-progress and owner-labelled items, worktrees with dirty state, and the process/feature balance (label `deterministic` tasks are listed apart and not counted) with a warning when more than 1 process task runs per 2 feature tasks. Tests inject JSON through `MTT_RESUME_MEMORIES`, `MTT_RESUME_PRS`, `MTT_RESUME_ISSUES`: `scripts/tests/resume.test.sh`. Review header parsing lives in `scripts/review.jq`, shared with `merge.sh`. |
+| `retro-lib.sh` | Pure helpers for `close.sh`. Tests: `scripts/tests/retro-lib.test.sh` (`check.sh` runs it). |
+| `run.sh` | Take the run lock, build, and open the app. Stops only the instance this worktree started. Refuses next to a foreign instance. |
+| `stop.sh` | Stop the MinimAltTab that this worktree started (by recorded PID). There is no stop-by-name. |
 | `test-merge-mode.sh` | Tests for `merge-mode.sh` with a fake `gh`. `check.sh` runs it. |
 | `test-merge.sh` | Fixture tests for the decision logic of `merge.sh`. `check.sh` runs it. |
-| `load.sh` | `<workers 1-8> <seconds 1-60>` runs CPU workers with a hard time limit. It records the PIDs and stops them with a trap on EXIT, INT and TERM. Run it only after the owner said OK. Tests: `scripts/tests/load.test.sh` (`check.sh --lint` runs it only when `CI=true`, so only in CI). |
-| `reset-permissions.sh` | Reset the Device Control and Data Access permission for the app. |
+| `test.sh` | Generate and run the unit tests. |
+| `worktree.sh` | `create <name> [branch]` makes `.worktrees/<name>` from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
 
 The `commit-msg` hook rejects a commit on a branch other than `main` (and not on a detached HEAD) without a trailer line `Agent-Role: implementer|reviewer|merger|retro|planner|orchestrator|owner`. `git commit --trailer "Agent-Role: implementer"` adds it. Generated Merge, fixup and revert messages are exempt.
 

@@ -27,11 +27,8 @@ die() { echo "merge: $*" >&2; exit 1; }
 # is the guard, not the author.
 decide() {
   local out mode="${1:?mode required}"
-  out="$(jq -r --arg mode "$mode" '
-    def first_line: (.body | split("\n") | .[0] | sub("\\r$"; ""));
-    def is_review: first_line | test("^## Review: ");
-    def sha7: (first_line | capture("^## Review: \\S+ @ (?<s>[0-9a-f]{7}) — (APPROVE|CHANGES REQUESTED)$") | .s) // "";
-    def verdict_ok: first_line | test("^## Review: \\S+ @ [0-9a-f]{7} — APPROVE$");
+  out="$(jq -r -L "$(dirname "${BASH_SOURCE[0]}")" --arg mode "$mode" '
+    include "review";
     def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
     def required: if $mode == "strict" then ["check", "pr-title", "lint"] else ["pr-title", "lint"] end;
