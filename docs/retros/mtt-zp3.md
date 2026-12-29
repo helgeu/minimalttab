@@ -196,3 +196,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The first review found four bypasses (cd $HOME/..., cd ~/..., cd $(...), cd -, bare cd, then a relative write to the main checkout). The approving review found a subshell cd leak that was already on main; mtt-zp3.122 tracks it.
 - Slowed us: The re-review waited for the owner log out check; the PR title also needed a rename before the merge.
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.119: Guard: main has a bypass via cd $HOME/... or cd ~/... to the main checkout
+- Went wrong: The main-checkout guard did not expand ~ and $HOME, so a cd to the main checkout through them passed; the PR #69 review found it, not a test.
+- Slowed us: nothing
+- Change: nothing
