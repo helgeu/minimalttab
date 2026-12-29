@@ -45,16 +45,29 @@ final class SwitchTraceTests: XCTestCase {
   func testHotkeyEffectsBeginAndCancel() {
     let trace = SwitchTrace(sink: sink)
     var forwarded: [SwitcherEffect] = []
-    let observed = HotkeyObserver.observed(trace: trace, forward: { forwarded.append($0) })
+    let observed = HotkeyObserver.observed(
+      trace: trace, sink: sink, forward: { forwarded.append($0) })
     let effects: [SwitcherEffect] = [.show(step: 1), .select(step: 2), .commit(step: 2), .hide]
     effects.forEach(observed)
     XCTAssertEqual(forwarded, effects)
     XCTAssertEqual(recorder.intervals, ["begin switch", "end switch outcome=cancelled"])
   }
 
+  func testEveryEffectIsLogged() {
+    let observed = HotkeyObserver.observed(
+      trace: SwitchTrace(sink: sink), sink: sink, forward: { _ in })
+    [SwitcherEffect.show(step: 1), .select(step: 2), .commit(step: 2), .hide].forEach(observed)
+    XCTAssertEqual(
+      recorder.messages.filter { $0.hasPrefix("evt=hotkey.effect") },
+      [
+        "evt=hotkey.effect kind=show step=1", "evt=hotkey.effect kind=select step=2",
+        "evt=hotkey.effect kind=commit step=2", "evt=hotkey.effect kind=hide",
+      ])
+  }
+
   func testShowThenPanelVisibleEndsAsShownAndLaterHideRecordsNothingMore() {
     let trace = SwitchTrace(sink: sink)
-    let observed = HotkeyObserver.observed(trace: trace, forward: { _ in })
+    let observed = HotkeyObserver.observed(trace: trace, sink: sink, forward: { _ in })
     observed(.show(step: 1))
     trace.finish(.shown)
     observed(.commit(step: 1))

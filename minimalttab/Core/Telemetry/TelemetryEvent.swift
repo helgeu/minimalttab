@@ -3,7 +3,7 @@ import Foundation
 /// One telemetry event. No case carries a `String` or `Substring`: see
 /// `docs/OBSERVABILITY.md`, "Privacy by type".
 enum TelemetryEvent: Equatable, Sendable {
-  case appStarted(version: AppVersion, build: Count, macos: AppVersion)
+  case appStarted(version: AppVersion, build: AppVersion, macos: AppVersion)
   case cacheStarted(apps: Count)
   case cacheSnapshot(total: Count, apps: Count, perApp: [PidCount], untracked: [Pid])
   case appLaunched(pid: Pid, app: AppName)
@@ -20,6 +20,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case tapFailed
   case tapDisabled(reason: TapDisabledReason)
   case tapStopped
+  case hotkeyEffect(SwitcherEffect)
   case focus(pid: Pid, steps: Count)
   case focusObserved(pid: Pid)
   case focusTargetGone(pid: Pid)
@@ -46,6 +47,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .tapFailed: "tap.failed"
     case .tapDisabled: "tap.disabled"
     case .tapStopped: "tap.stopped"
+    case .hotkeyEffect: "hotkey.effect"
     case .focus: "focus"
     case .focusObserved: "focus.observed"
     case .focusTargetGone: "focus.target.gone"
@@ -66,7 +68,7 @@ enum TelemetryEvent: Equatable, Sendable {
   var fields: [(key: String, value: String)] {
     switch self {
     case .appStarted(let version, let build, let macos):
-      [("version", version.token), ("build", "\(build.value)"), ("macos", macos.token)]
+      [("version", version.token), ("build", build.token), ("macos", macos.token)]
     case .cacheStarted(let apps):
       [("apps", "\(apps.value)")]
     case .cacheSnapshot(let total, let apps, let perApp, let untracked):
@@ -108,6 +110,13 @@ enum TelemetryEvent: Equatable, Sendable {
       []
     case .tapDisabled(let reason):
       [("reason", reason.rawValue)]
+    case .hotkeyEffect(let effect):
+      switch effect {
+      case .show(let step): [("kind", "show"), ("step", "\(step)")]
+      case .select(let step): [("kind", "select"), ("step", "\(step)")]
+      case .commit(let step): [("kind", "commit"), ("step", "\(step)")]
+      case .hide: [("kind", "hide")]
+      }
     case .focus(let pid, let steps):
       [("pid", "\(pid.value)"), ("steps", "\(steps.value)")]
     case .focusObserved(let pid), .focusTargetGone(let pid):

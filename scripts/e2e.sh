@@ -96,11 +96,12 @@ dump_field() {
     2>/dev/null || echo "missing"
 }
 
-# Hotkey log messages (show/select/commit/hide) of one instance since scenario start.
+# Hotkey effects (evt=hotkey.effect: show/select/commit/hide) of one instance since scenario start.
 hotkey_log() {
   /usr/bin/log show --style compact --start "$SCENARIO_START" \
     --predicate "processID == $1 AND category == \"hotkey\"" 2>/dev/null \
-    | grep -E '(show|select|commit) step=|\] hide$' | sed -E 's/.*\] //' || true
+    | grep 'evt=hotkey.effect ' \
+    | sed -E 's/.*evt=hotkey.effect kind=([a-z]+)( step=(-?[0-9]+))?.*/\1\2/' || true
 }
 
 wait_for_log_count() {
@@ -147,7 +148,7 @@ scenario_hotkey() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: the app has no permission?"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: the app has no permission?"
 
   start_fixture_front "Alpha"
   fx clear-text
@@ -207,9 +208,9 @@ scenario_hotkey() {
 hotkey_tap_ready() {
   local out
   out="$(/usr/bin/log show --style compact --start "$SCENARIO_START" \
-    --predicate "processID == $1 AND category == \"hotkey\"" 2>/dev/null || true)"
+    --predicate "processID == $1 AND category == \"tap\"" 2>/dev/null || true)"
   case "$out" in
-    *"event tap created"*) return 0 ;;
+    *"evt=tap.created"*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -231,7 +232,7 @@ start_instance_ready() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: the app has no permission?"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: the app has no permission?"
 }
 
 scenario_switch() {

@@ -136,7 +136,7 @@ let tap = HotkeyTap(onEvent: handle).observed(by: sink)
 |---|---|
 | AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, interval `ax.read` |
 | Window cache (`WindowCacheStore`) | `cache.started`, `app.launched`, `app.terminated` |
-| Hotkey tap (`HotkeyTap`) | `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
+| Hotkey tap (`HotkeyTap`) | `hotkey.effect`, `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
 | Switcher panel (`SwitcherController`) | `cache.snapshot`, `panel.shown` (issue 1); intervals `list`, `render`, `switch` end (issue 2) |
 | Focus (`WindowFocuser`) | `focus`, `focus.target.gone` |
 | Permission, login item | `permission.changed`, `settings.open.failed`, `login.item.failed` |
@@ -177,6 +177,7 @@ Copy diagnostics.
 | `tap.failed` | error | none | Event tap creation failed |
 | `tap.disabled` | error | `reason` (`timeout`, `user_input`) | macOS disabled the tap (Q3) |
 | `tap.stopped` | notice | none | Event tap removed |
+| `hotkey.effect` | notice | `kind` (`show`, `select`, `commit`, `hide`), `step` (not for `hide`) | The tap sent one effect to the switcher |
 | `panel.shown` | notice | `raw`, `listed`, `step` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1) |
 | `focus` | notice | `pid`, `steps` | Focus plan run |
 | `focus.target.gone` | notice | `pid` | Window closed before focus |
@@ -201,6 +202,9 @@ them in the Points of Interest track.
 | `list` | Start of the ordered list build | List ready | `switch` |
 | `render` | Start of panel layout | Panel visible | `switch` |
 | `ax.read` | AX read for one app starts | Read ends | none |
+
+`list` and `render` have no explicit parent ID. Instruments nests them under
+`switch` by time only: they begin and end inside the open `switch` interval.
 
 Note: the switcher builds the list from the window cache, not from a live AX
 read. So the child of `switch` is `list`, not `ax.list`. AX reads have their

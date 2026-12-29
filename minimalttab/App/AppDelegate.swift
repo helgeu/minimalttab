@@ -36,10 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     sink.event(
       .appStarted(
         version: AppVersion(info?["CFBundleShortVersionString"] as? String),
-        build: Count(Int(info?["CFBundleVersion"] as? String ?? "") ?? 0),
+        build: AppVersion(info?["CFBundleVersion"] as? String),
         macos: AppVersion(parts: [os.majorVersion, os.minorVersion, os.patchVersion])))
     hotkey.onEffect = HotkeyObserver.observed(
-      trace: trace, forward: { [switcher] in switcher.run($0) })
+      trace: trace, sink: sink, forward: { [switcher] in switcher.run($0) })
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")

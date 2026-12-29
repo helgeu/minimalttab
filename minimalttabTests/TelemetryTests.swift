@@ -9,9 +9,11 @@ final class TelemetryTests: XCTestCase {
     let name = AppName(safari)
     return [
       .appStarted(
-        version: AppVersion("1.2.3"), build: Count(9), macos: AppVersion(parts: [27, 2, 1])),
+        version: AppVersion("1.2.3"), build: AppVersion("1.2"),
+        macos: AppVersion(parts: [27, 2, 1])),
       .cacheChange(total: Count(5)),
       .cacheSeeded(onScreen: Count(6), numbers: .available),
+      .hotkeyEffect(.select(step: -2)),
       .tapCreated, .tapFailed, .tapDisabled(reason: .userInput), .tapStopped,
       .focus(pid: Pid(7), steps: Count(3)), .focusObserved(pid: Pid(7)),
       .focusTargetGone(pid: Pid(7)),
@@ -39,7 +41,8 @@ final class TelemetryTests: XCTestCase {
     switch event {
     case .cacheStarted, .cacheSnapshot, .appLaunched, .appTerminated, .axRead, .axReadFailed,
       .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown, .appStarted, .cacheChange,
-      .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .focus, .focusObserved,
+      .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect, .focus,
+      .focusObserved,
       .focusTargetGone, .permissionChanged, .settingsOpenFailed, .loginItemFailed:
       break
     }

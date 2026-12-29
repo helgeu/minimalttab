@@ -20,12 +20,13 @@ enum HotkeyObserver {
     }
   }
 
-  /// Begins the `switch` interval on `.show`. Ends it as cancelled on `.hide` or
+  /// Logs every effect as `hotkey.effect`. Begins the `switch` interval on `.show`. Ends it as cancelled on `.hide` or
   /// `.commit` while it is still open: the panel never showed.
   static func observed(
-    trace: SwitchTrace, forward: @escaping @MainActor (SwitcherEffect) -> Void
+    trace: SwitchTrace, sink: TelemetrySink, forward: @escaping @MainActor (SwitcherEffect) -> Void
   ) -> @MainActor (SwitcherEffect) -> Void {
     { effect in
+      sink.event(.hotkeyEffect(effect))
       switch effect {
       case .show: trace.begin()
       case .hide, .commit: trace.finish(.cancelled)
