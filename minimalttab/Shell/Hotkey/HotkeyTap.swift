@@ -11,6 +11,9 @@ final class HotkeyTap {
   private var state = SwitcherState.idle
   private var swallowedTabDown = false
 
+  /// Receives every effect after it is logged. Set before `start()`.
+  var onEffect: (SwitcherEffect) -> Void = { _ in }
+
   var isRunning: Bool { tap != nil }
 
   func start() {
@@ -84,7 +87,10 @@ final class HotkeyTap {
   private func apply(_ event: SwitcherEvent) {
     let (next, effects) = reduce(state, event)
     state = next
-    effects.forEach(Self.run)
+    for effect in effects {
+      Self.run(effect)
+      onEffect(effect)
+    }
   }
 
   private static func run(_ effect: SwitcherEffect) {
