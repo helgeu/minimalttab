@@ -181,3 +181,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The owner ran the check before the mtt-zp3.77 fix merged; the issue note asked for the check after that fix.
 - Slowed us: The log out needed a quiet period with no agents running, so the check waited for running agents to finish.
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.10: Launch at login toggle (SMAppService)
+- Went wrong: Two review rounds requested changes: register errors were not shown, and a DEBUG menu delegate replaced the AppDelegate, so the status refresh on menu open did not run.
+- Slowed us: The close waited for the owner log out and in check (mtt-zp3.73), which needed a quiet period with no agents running.
+- Change: nothing
