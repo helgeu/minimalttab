@@ -18,6 +18,7 @@ lacks() { if grep -qF -- "$2" <<<"$1"; then fail "$3 (found '$2')"; fi; }
 
 # ---- Pure helpers ------------------------------------------------------------
 eq "$(dmg_name 1.2.3)" "MinimAltTab-1.2.3.dmg" "dmg name"
+eq "$(dmg_name 1.2.3 -unnotarized)" "MinimAltTab-1.2.3-unnotarized.dmg" "unnotarized dmg name"
 if valid_version "1.2"; then fail "1.2 must be invalid"; fi
 if valid_version "1.2.3-preview.1"; then fail "preview must be invalid"; fi
 valid_version "10.20.30" || fail "10.20.30 must be valid"
@@ -33,6 +34,8 @@ ids='  1) AAAA "Apple Development: A (B)"
   2) 22E2B12E334F4D252860DF95B2F14DB3FF053887 "Developer ID Application: Jane Doe (ABCDE12345)"
   3) F1464E32761F8ED5B097547B65FE223363E2E128 "Developer ID Application: Other (ZZZZZ99999)"'
 eq "$(pick_identity <<<"$ids")" "22E2B12E334F4D252860DF95B2F14DB3FF053887 Developer ID Application: Jane Doe (ABCDE12345)" "first Developer ID identity"
+eq "$(pick_identity ZZZZZ99999 <<<"$ids")" "F1464E32761F8ED5B097547B65FE223363E2E128 Developer ID Application: Other (ZZZZZ99999)" "identity by team"
+if pick_identity NOPE123456 <<<"$ids"; then fail "unknown team must fail"; fi
 if pick_identity <<<"  1) AAAA \"Apple Development: A (B)\""; then fail "no Developer ID must fail"; fi
 eq "$(team_from_identity "Developer ID Application: Jane Doe (ABCDE12345)")" "ABCDE12345" "team from identity"
 
@@ -47,7 +50,11 @@ stub gitversion "$LOG; echo 1.2.3"
 stub security "$LOG; echo '  1) 22E2B12E334F4D252860DF95B2F14DB3FF053887 \"Developer ID Application: Jane Doe (ABCDE12345)\"'"
 stub xcodebuild "$LOG
 if [ \"\$1\" = -exportArchive ]; then
-  while [ \$# -gt 0 ]; do if [ \"\$1\" = -exportPath ]; then mkdir -p \"\$2/MinimAltTab.app\"; fi; shift; done
+  while [ \$# -gt 0 ]; do
+    if [ \"\$1\" = -exportPath ]; then mkdir -p \"\$2/MinimAltTab.app\"; fi
+    if [ \"\$1\" = -exportOptionsPlist ]; then cp \"\$2\" \"\$STUB_LOG.plist\"; fi
+    shift
+  done
 fi"
 stub ditto "$LOG; cp -R \"\$1\" \"\$2\""
 stub hdiutil "$LOG
@@ -56,14 +63,15 @@ case \"\$1\" in
   attach) while [ \$# -gt 0 ]; do if [ \"\$1\" = -mountpoint ]; then mkdir -p \"\$2/MinimAltTab.app\"; fi; shift; done ;;
 esac"
 stub codesign "$LOG
+if [ -n \"\${STUB_FAIL_MNT:-}\" ] && [[ \"\$*\" == */mnt/* ]]; then exit 1; fi
 case \"\$*\" in
   *-dvv*) printf 'CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nTimestamp=Dec 29, 2026\n' ;;
 esac"
 stub spctl "$LOG"
 stub xcrun "$LOG
 case \"\$1 \$2\" in
-  'notarytool submit') echo \"{\\\"id\\\":\\\"sub-123\\\",\\\"status\\\":\\\"\${STUB_STATUS:-Accepted}\\\"}\" ;;
-  'notarytool log') for a; do last=\$a; done; echo '{\"status\":\"x\"}' >\"\$last\" ;;
+  'notarytool submit') if [ -n \"\${STUB_NOID:-}\" ]; then echo '{}'; else echo \"{\\\"id\\\":\\\"sub-123\\\",\\\"status\\\":\\\"\${STUB_STATUS:-Accepted}\\\"}\"; fi ;;
+  'notarytool log') if [ -n \"\${STUB_LOGFAIL:-}\" ]; then exit 1; fi; for a; do last=\$a; done; echo '{\"status\":\"x\"}' >\"\$last\" ;;
 esac"
 
 run_release() { # args...; sets RC and OUTTXT
@@ -71,7 +79,7 @@ run_release() { # args...; sets RC and OUTTXT
   : >"$TMP/calls"
   RC=0
   OUTTXT="$(env PATH="$BIN:$PATH" STUB_LOG="$TMP/calls" RELEASE_OUT="$TMP/out" TMPDIR="$TMP" \
-    APPLE_ID="" APPLE_TEAM_ID="" NOTARY_APP_PASSWORD="" NOTARY_PROFILE="" "$@" 2>&1)" || RC=$?
+    APPLE_TEAM_ID="" NOTARY_PROFILE="" "$@" 2>&1)" || RC=$?
   CALLS="$(cat "$TMP/calls")"
 }
 line_of() { grep -nF -- "$1" <<<"$CALLS" | head -n 1 | cut -d: -f1; }
@@ -86,6 +94,7 @@ run_release "$SCRIPT" --version 1.2.3 --build x --dry-run; eq "$RC" 2 "bad build
 rm "$BIN/gitversion"
 run_release "$SCRIPT" --dry-run
 if [ "$RC" -ne 1 ]; then fail "no version and no GitVersion must fail (exit $RC)"; fi
+contains "$OUTTXT" "GitVersion is not installed" "no GitVersion message"
 stub gitversion "$LOG; echo 1.2.3"
 
 # ---- Dry run -----------------------------------------------------------------
@@ -96,20 +105,24 @@ for tool in xcodebuild ditto hdiutil codesign xcrun spctl xcodegen; do
 done
 contains "$OUTTXT" "+ xcodebuild" "dry run prints xcodebuild"
 contains "$OUTTXT" "+ xcrun notarytool submit" "dry run prints notarytool"
-if [ -e "$TMP/out/MinimAltTab-1.2.3.dmg" ]; then fail "dry run made a dmg"; fi
+if [ -e "$TMP/out" ]; then fail "dry run wrote to the output folder"; fi
+contains "$OUTTXT" "developer-id" "dry run prints the plist"
+if ls -d "$TMP"/release.* >/dev/null 2>&1; then fail "dry run made a temp dir"; fi
 
-# ---- Full run order and arguments --------------------------------------------
+# ---- Skip notarize: order and arguments --------------------------------------
 run_release "$SCRIPT" --version 1.2.3 --build 7 --skip-notarize
 eq "$RC" 0 "skip-notarize exit"
-if [ ! -f "$TMP/out/MinimAltTab-1.2.3.dmg" ]; then fail "dmg file name"; fi
-if [ ! -s "$TMP/out/MinimAltTab-1.2.3.dmg.sha256" ]; then fail "sha256 file"; fi
-contains "$(cat "$TMP/out/MinimAltTab-1.2.3.dmg.sha256")" "  MinimAltTab-1.2.3.dmg" "sha256 uses the file name"
-contains "$(cat "$TMP/out/ExportOptions.plist")" "developer-id" "ExportOptions.plist method"
+U="$TMP/out/MinimAltTab-1.2.3-unnotarized.dmg"
+if [ ! -f "$U" ]; then fail "unnotarized dmg name"; fi
+if [ -e "$TMP/out/MinimAltTab-1.2.3.dmg" ]; then fail "skip-notarize must not use the release name"; fi
+if ls "$TMP"/out/*.sha256 >/dev/null 2>&1; then fail "skip-notarize must write no sha256"; fi
+contains "$(cat "$TMP/calls.plist")" "<string>developer-id</string>" "ExportOptions.plist method"
 contains "$CALLS" "MARKETING_VERSION=1.2.3 CURRENT_PROJECT_VERSION=7" "version settings"
+contains "$CALLS" "-derivedDataPath" "derived data path"
 contains "$CALLS" "CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY=Developer ID Application DEVELOPMENT_TEAM=ABCDE12345" "archive signing settings"
 contains "$CALLS" "hdiutil create -srcfolder" "hdiutil create"
-contains "$CALLS" "-volname MinimAltTab -format UDZO -o $TMP/out/MinimAltTab-1.2.3.dmg" "hdiutil args"
-contains "$CALLS" "codesign -s 22E2B12E334F4D252860DF95B2F14DB3FF053887 --timestamp -i io.github.helgeu.minimalttab.dmg $TMP/out/MinimAltTab-1.2.3.dmg" "codesign dmg args"
+contains "$CALLS" "-volname MinimAltTab -format UDZO -o " "hdiutil args"
+contains "$CALLS" "codesign -s 22E2B12E334F4D252860DF95B2F14DB3FF053887 --timestamp -i io.github.helgeu.minimalttab.dmg " "codesign dmg args"
 lacks "$CALLS" "notarytool" "skip-notarize must not call notarytool"
 lacks "$CALLS" "stapler" "skip-notarize must not staple"
 a="$(line_of "xcodebuild -project")"; b="$(line_of "xcodebuild -exportArchive")"
@@ -117,35 +130,58 @@ c="$(line_of "hdiutil create")"; d="$(line_of "codesign -s")"
 if ! { [ -n "$a" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ]; }; then fail "step order archive<export<dmg<sign ($a $b $c $d)"; fi
 
 # ---- Notarize path -----------------------------------------------------------
-SECRET="s3cret-app-password-value"
-run_release env APPLE_ID=me@example.com APPLE_TEAM_ID=TEAM123456 NOTARY_APP_PASSWORD="$SECRET" \
-  "$SCRIPT" --version 1.2.3 --build 7
+run_release "$SCRIPT" --version 1.2.3 --build 7
 eq "$RC" 0 "notarize exit"
-lacks "$CALLS" "$SECRET" "secret in stub argv"
-lacks "$OUTTXT" "$SECRET" "secret in output"
-contains "$CALLS" "notarytool submit $TMP/out/MinimAltTab-1.2.3.dmg --apple-id me@example.com --team-id TEAM123456 --password @env:NOTARY_APP_PASSWORD --wait --output-format json" "env sign-in args"
-contains "$CALLS" "stapler staple $TMP/out/MinimAltTab-1.2.3.dmg" "staple call"
-contains "$CALLS" "stapler validate $TMP/out/MinimAltTab-1.2.3.dmg" "stapler validate dmg"
-contains "$CALLS" "spctl -vvv --assess --type exec" "spctl call"
+D="$TMP/out/MinimAltTab-1.2.3.dmg"
+if [ ! -f "$D" ]; then fail "dmg file name"; fi
+contains "$(cat "$D.sha256")" "  MinimAltTab-1.2.3.dmg" "sha256 uses the file name"
+contains "$CALLS" "--keychain-profile minimalttab-notary --wait --output-format json" "default keychain profile"
+lacks "$CALLS" "--password" "no password option"
+lacks "$CALLS" "--keychain " "no --keychain by default"
+contains "$CALLS" "stapler staple " "staple call"
+contains "$CALLS" "stapler validate " "stapler validate dmg"
+if grep -E 'stapler (validate|staple) .*\.app' <<<"$CALLS" >/dev/null; then fail "stapler must not touch the app"; fi
+eq "$(grep -c '^spctl ' <<<"$CALLS")" 1 "spctl runs once"
 contains "$CALLS" "hdiutil attach -nobrowse -readonly" "attach call"
+contains "$CALLS" "hdiutil detach" "detach call"
 if [ ! -s "$TMP/out/notary-log.json" ]; then fail "notary log saved"; fi
+if [ ! -d "$TMP/out/MinimAltTab.app" ]; then fail "app published"; fi
 a="$(line_of "notarytool submit")"; b="$(line_of "notarytool log")"; c="$(line_of "stapler staple")"; d="$(line_of "spctl")"
 if ! { [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] && [ "$c" -lt "$d" ]; }; then fail "order submit<log<staple<spctl ($a $b $c $d)"; fi
 
-run_release "$SCRIPT" --version 1.2.3 --build 7
-eq "$RC" 0 "keychain profile exit"
-contains "$CALLS" "--keychain-profile minimalttab-notary" "default keychain profile"
-run_release env NOTARY_PROFILE=other "$SCRIPT" --version 1.2.3 --build 7
-contains "$CALLS" "--keychain-profile other" "profile override"
+run_release env NOTARY_PROFILE=other "$SCRIPT" --version 1.2.3 --build 7 --keychain /tmp/ci.keychain-db
+contains "$CALLS" "--keychain-profile other --keychain /tmp/ci.keychain-db" "profile and keychain override"
+run_release env APPLE_TEAM_ID=ZZZZZ99999 "$SCRIPT" --version 1.2.3 --build 7 --skip-notarize
+if [ "$RC" -ne 1 ]; then fail "team without identity must fail (exit $RC)"; fi
 
-# ---- Notarize failure --------------------------------------------------------
+# ---- Failures ----------------------------------------------------------------
+no_outputs() { # $1 = name
+  if ls "$TMP"/out/*.dmg "$TMP"/out/*.sha256 >/dev/null 2>&1; then fail "$1: dmg or sha256 left behind"; fi
+}
 run_release env STUB_STATUS=Invalid "$SCRIPT" --version 1.2.3 --build 7
 eq "$RC" 1 "invalid status exit"
 contains "$OUTTXT" "sub-123" "failure prints the notary id"
 contains "$CALLS" "notarytool log sub-123" "log fetched on failure"
 lacks "$CALLS" "stapler" "no staple after failure"
 if [ ! -s "$TMP/out/notary-log.json" ]; then fail "notary log saved on failure"; fi
-if [ -e "$TMP/out/MinimAltTab-1.2.3.dmg.sha256" ]; then fail "no sha256 after failure"; fi
+no_outputs "invalid"
+
+run_release env STUB_NOID=1 "$SCRIPT" --version 1.2.3 --build 7
+eq "$RC" 1 "no id exit"; contains "$OUTTXT" "no submission id" "no id message"; no_outputs "no id"
+
+run_release env STUB_LOGFAIL=1 "$SCRIPT" --version 1.2.3 --build 7
+eq "$RC" 0 "log fetch failure with Accepted still passes"
+contains "$OUTTXT" "could not fetch the notary log" "log fetch warning"
+
+mkdir -p "$TMP/out"; echo stale >"$TMP/out/notary-log.json"
+RC=0; PATH="$BIN:$PATH" STUB_LOG="$TMP/calls" RELEASE_OUT="$TMP/out" TMPDIR="$TMP" STUB_LOGFAIL=1 STUB_STATUS=Invalid \
+  "$SCRIPT" --version 1.2.3 --build 7 >/dev/null 2>&1 || RC=$?
+if [ -e "$TMP/out/notary-log.json" ]; then fail "stale notary log must be removed"; fi
+
+run_release env STUB_FAIL_MNT=1 "$SCRIPT" --version 1.2.3 --build 7
+eq "$RC" 1 "verify failure exit"
+if ! grep -qE '^hdiutil detach .*/mnt -force' <<<"$CALLS"; then fail "mounted dmg must be detached after a failed check"; fi
+no_outputs "verify failure"
 
 if [ "$fails" -ne 0 ]; then exit 1; fi
 echo "release tests ok"
