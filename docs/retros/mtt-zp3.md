@@ -136,3 +136,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: nothing
 - Change: Fast-forward only a clean main checkout (mtt-zp3.108)
+
+## 2026-12-29 mtt-zp3.101: Guard: refuse file edits in the main checkout for implementer and reviewer agents
+- Went wrong: First attempt with .105 in one agent failed with a provider error
+- Slowed us: Relaunch
+- Change: One issue per agent brief
