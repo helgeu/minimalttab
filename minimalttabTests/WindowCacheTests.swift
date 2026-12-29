@@ -147,6 +147,52 @@ final class WindowCacheTests: XCTestCase {
     let after = apply(hidden, .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]))
     XCTAssertEqual(after.windows.map(\.id), [1])
   }
+
+  // MARK: subrole memory (mtt-zp3.18)
+
+  func testRememberedRealDialogStaysOutWhenAppHides() {
+    let shown = cache(
+      .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]))
+    let hidden = apply(
+      apply(shown, .appHidden(pid: 10)),
+      .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]))
+    XCTAssertTrue(hidden.windows.isEmpty)
+  }
+
+  func testRememberedRealDialogStaysOutWhenMinimized() {
+    var minimized = window(1, subrole: "AXDialog")
+    minimized.isMinimized = true
+    let c = cache(
+      .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]),
+      .windowsReplaced(pid: 10, [minimized]))
+    XCTAssertTrue(c.windows.isEmpty)
+  }
+
+  func testRememberedStandardWindowStaysWhenItTurnsDialog() {
+    var minimized = window(1, subrole: "AXDialog")
+    minimized.isMinimized = true
+    let c = cache(
+      .appLaunched(app), .windowsReplaced(pid: 10, [window(1)]),
+      .windowsReplaced(pid: 10, [minimized]))
+    XCTAssertEqual(c.windows.map(\.id), [1])
+  }
+
+  func testRememberedMissingSubroleStaysWhenItTurnsDialog() {
+    var minimized = window(1, subrole: "AXDialog")
+    minimized.isMinimized = true
+    let c = cache(
+      .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: nil)]),
+      .windowsReplaced(pid: 10, [minimized]))
+    XCTAssertEqual(c.windows.map(\.id), [1])
+  }
+
+  func testMemoryIsDroppedWhenWindowClosesOrAppQuits() {
+    let c = cache(.appLaunched(app), .windowsReplaced(pid: 10, [window(1), window(2)]))
+    XCTAssertEqual(c.visibleSubroles.count, 2)
+    let closed = apply(c, .windowsReplaced(pid: 10, [window(2)]))
+    XCTAssertEqual(Set(closed.visibleSubroles.keys), [2])
+    XCTAssertTrue(apply(closed, .appTerminated(pid: 10)).visibleSubroles.isEmpty)
+  }
 }
 
 // MARK: MRU
@@ -216,5 +262,36 @@ extension WindowCacheTests {
   func testDumpListsWindowsInMRUOrder() {
     let c = apply(twoApps(), .windowFocused(pid: 20, id: 3))
     XCTAssertEqual(WindowDump.make(from: c).mru.map(\.title), ["W3", "W1", "W2"])
+  }
+
+  func testMinimizedDialogWithoutHistoryIsListed() {
+    var w = window(1, subrole: "AXDialog")
+    w.isMinimized = true
+    let c = cache(.appLaunched(app), .windowsReplaced(pid: 10, [w]))
+    XCTAssertEqual(c.windows.map(\.id), [1])
+  }
+
+  func testMemoryFollowsLatestVisibleSubrole() {
+    var minimized = window(1, subrole: "AXDialog")
+    minimized.isMinimized = true
+    let standardThenDialog = cache(
+      .appLaunched(app), .windowsReplaced(pid: 10, [window(1)]),
+      .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]),
+      .windowsReplaced(pid: 10, [minimized]))
+    XCTAssertTrue(standardThenDialog.windows.isEmpty)
+    let dialogThenStandard = cache(
+      .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]),
+      .windowsReplaced(pid: 10, [window(1)]),
+      .windowsReplaced(pid: 10, [minimized]))
+    XCTAssertEqual(dialogThenStandard.windows.map(\.id), [1])
+  }
+
+  func testReusedIdWithoutHistoryUsesOldRule() {
+    var minimized = window(1, subrole: "AXDialog")
+    minimized.isMinimized = true
+    let c = cache(
+      .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]),
+      .windowsReplaced(pid: 10, []), .windowsReplaced(pid: 10, [minimized]))
+    XCTAssertEqual(c.windows.map(\.id), [1])
   }
 }

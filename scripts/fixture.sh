@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Control the mttFixture test app. Window titles must be unique. Usage:
 #   fixture.sh start [Alpha,Beta,Gamma] | minimize <title> | unminimize <title>
-#   fixture.sh hide | unhide | close <title> | text | clear-text | pid | quit
+#   fixture.sh hide | unhide | dialog | close <title> | text | clear-text | pid | quit
 # The fixture writes its PID to build/fixture.pid. Every command targets that PID.
 # `quit` stops only that PID, never by name. Every command except `pid` takes
 # the run lock (the GUI lock), unless the caller holds it already.
@@ -79,7 +79,7 @@ case "$cmd" in
   minimize | unminimize | close)
     [ -n "${2:-}" ] || { echo "usage: fixture.sh $cmd <title>" >&2; exit 2; }
     send "$cmd" "$2" ;;
-  hide | unhide | clear-text) send "$cmd" ;;
+  hide | unhide | clear-text | dialog) send "$cmd" ;;
   text) text ;;
   pid) fixture_pid ;;
   quit)
@@ -89,5 +89,5 @@ case "$cmd" in
     for _ in $(seq 1 30); do pid_alive "$pid" || break; sleep 0.1; done
     pid_alive "$pid" && terminate_pid "$pid" || true
     rm -f "$FIXTURE_PID_FILE" ;;
-  *) echo "usage: fixture.sh start [titles] | minimize|unminimize|close <title> | hide | unhide | text | clear-text | pid | quit" >&2; exit 2 ;;
+  *) echo "usage: fixture.sh start [titles] | minimize|unminimize|close <title> | hide | unhide | dialog | text | clear-text | pid | quit" >&2; exit 2 ;;
 esac

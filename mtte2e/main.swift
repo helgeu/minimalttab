@@ -139,7 +139,9 @@ func installSignalHandlers(_ poster: KeyPoster) -> [DispatchSourceSignal] {
 func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
-      message: "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window")
+      message:
+        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|ax-record"
+    )
   }
   let rest = Array(args.dropFirst())
   switch command {
@@ -221,6 +223,26 @@ func run(_ args: [String]) throws {
       "windows": list.map { ["title": $0.title, "isMinimized": $0.minimized] },
       "titles": list.map(\.title).joined(separator: ","),
       "minimizedTitles": list.filter(\.minimized).map(\.title).joined(separator: ","),
+    ])
+  case "ax-record":
+    try requireTrusted()
+    guard let pid = requestedPid, let target = NSRunningApplication(processIdentifier: pid) else {
+      throw Failure(message: "usage: ax-record --pid <pid> [--macos <version>]")
+    }
+    let windows: [[String: Any]] = axWindows(pid: pid).map { window in
+      var entry: [String: Any] = [
+        "title": (axValue(window, kAXTitleAttribute) as String?) ?? "",
+        "isMinimized": (axValue(window, kAXMinimizedAttribute) as Bool?) ?? false,
+      ]
+      entry["role"] = axValue(window, kAXRoleAttribute) as String?
+      entry["subrole"] = axValue(window, kAXSubroleAttribute) as String?
+      return entry
+    }
+    emit([
+      "schemaVersion": 1,
+      "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
+      "appHidden": target.isHidden,
+      "windows": windows,
     ])
   case "activate":
     try requireTrusted()

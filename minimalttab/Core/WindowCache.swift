@@ -15,6 +15,9 @@ struct WindowCache: Equatable, Sendable {
     let byID = Dictionary(windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
     return mru.order.compactMap { byID[$0] }
   }
+  /// Subrole of each window id from the last time it was visible. It also holds
+  /// windows that the rules drop, such as a real dialog.
+  var visibleSubroles: [UInt64: VisibleSubrole] = [:]
 }
 
 enum WindowChange: Equatable, Sendable {
@@ -43,15 +46,23 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
     var next = cache
     next.apps[pid] = nil
     next.windows = cache.windows.filter { $0.pid != pid }
+    next.visibleSubroles = cache.visibleSubroles.filter { $0.value.pid != pid }
     next.mru = cache.mru.reconciled(with: next.windows.map(\.id))
     return next
 
   case .windowsReplaced(let pid, let infos):
     guard let record = cache.apps[pid] else { return cache }
+    let stamped = infos.filter { $0.pid == pid }.map { stamp($0, record) }
+    let liveIDs = Set(stamped.map(\.id))
+    var memory = cache.visibleSubroles.filter { $0.value.pid != pid || liveIDs.contains($0.key) }
+    for window in stamped where !window.isMinimized && !window.isAppHidden {
+      memory[window.id] = VisibleSubrole(pid: pid, subrole: window.subrole)
+    }
     var next = cache
+    next.visibleSubroles = memory
     next.windows =
       cache.windows.filter { $0.pid != pid }
-      + infos.filter { $0.pid == pid }.map { stamp($0, record) }.filter(WindowRules.isSwitchable)
+      + stamped.filter { WindowRules.isSwitchable($0, visibleSubrole: memory[$0.id]) }
     next.mru = cache.mru.reconciled(with: next.windows.map(\.id))
     return next
 
