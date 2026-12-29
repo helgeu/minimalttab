@@ -39,6 +39,7 @@ if [[ "$mode" != "--swift" ]]; then
   step "merge script tests"
   scripts/test-merge.sh
   scripts/test-merge-mode.sh
+  scripts/test-worktree.sh
   step "shellcheck"
   lint_shell
   step "script tests"
