@@ -18,6 +18,7 @@ die() {
 }
 
 cleanup() {
+  stop_app_runs >/dev/null 2>&1 || true
   "$ROOT/scripts/fixture.sh" quit >/dev/null 2>&1 || true
   stop_own_instance >/dev/null 2>&1 || true
   release_run_lock
@@ -447,6 +448,8 @@ case "$scenario" in
 esac
 
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 acquire_run_lock
 SCENARIO_START="$(date '+%Y-%m-%d %H:%M:%S')"
 if [ -n "$(fixture_pid)" ]; then

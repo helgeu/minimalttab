@@ -295,6 +295,12 @@ if let index = arguments.firstIndex(of: "--result-file"), index + 1 < arguments.
   arguments.removeSubrange(index...(index + 1))
 }
 
+if let index = arguments.firstIndex(of: "--app-pid-file"), index + 1 < arguments.count {
+  try? "\(getpid())\n".write(
+    toFile: arguments[index + 1], atomically: true, encoding: .utf8)
+  arguments.removeSubrange(index...(index + 1))
+}
+
 do {
   try run(arguments)
   finish(0)

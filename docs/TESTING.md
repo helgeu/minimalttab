@@ -22,7 +22,9 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
    27.2). Click +, pick the app, choose **Override System Protections** (not
    Choose Apps: it blocks key events and window reads), confirm, enter the
    password. Do this once for `build/Build/Products/Debug/mtte2e.app` and once
-   for `MinimAltTab.app`. The terminal (Ghostty) needs no grant. Source:
+   for `MinimAltTab.app`. The terminal (Ghostty) needs no grant. Remove Ghostty
+   from System & App Protection Override (and from Device Control and Data
+   Access if it is still listed). Source:
    https://support.apple.com/en-us/149699
 3. Why: macOS gives the permission to the "responsible" app. A process that a
    terminal starts counts as the terminal, so every process in that terminal
@@ -30,7 +32,9 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
    (`open -n -g -j -W -a <app> --stdout/--stderr <file> --args ...`, see
    `run_as_app` in `scripts/lib.sh`), so each app is its own responsible app.
    The app writes its exit code to the file of `--result-file`; the script
-   returns it. `MTT_E2E_DIRECT=1` runs the binary in the calling process (CI).
+   returns it. The app also writes its PID. After `MTT_APP_TIMEOUT` seconds
+   (default 60) the script stops the app by that PID and returns 124; `e2e.sh`
+   also stops running apps when it exits (Ctrl-C or a failed check). `MTT_E2E_DIRECT=1` runs the binary in the calling process (CI).
 4. Check the permission:
    ```bash
    source scripts/lib.sh; run_e2e trusted    # {"trusted":true}, exit 0

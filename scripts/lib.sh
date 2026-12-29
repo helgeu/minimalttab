@@ -185,31 +185,71 @@ start_instance() {
 # app writes it to the file of `--result-file`.
 # Usage: run_as_app <app> <args...>
 # Prints the app output on stdout and stderr and returns its exit code.
+# The app records its PID (`--app-pid-file`). After MTT_APP_TIMEOUT seconds
+# (default 60) run_as_app stops the app by that PID and returns 124.
+# stop_app_runs stops every app that is still running (call it from a trap).
 # MTT_E2E_DIRECT=1 runs the binary in the calling process (CI runner, where the
 # shell holds the permission).
+APP_RUNS_DIR="${TMPDIR:?TMPDIR must be set}/mtt-runs.$$"
+
+# Stop the app of one run directory, by its recorded PID, only when the PID
+# still runs the expected binary.
+stop_app_in() {
+  local dir="$1" binary="$2" pid
+  pid="$(cat "$dir/pid" 2>/dev/null || true)"
+  if pid_alive "$pid" && [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$binary" ]; then
+    terminate_pid "$pid" || true
+  fi
+}
+
+stop_app_runs() {
+  local dir binary
+  for dir in "$APP_RUNS_DIR"/*/; do
+    [ -f "$dir/binary" ] || continue
+    binary="$(cat "$dir/binary")"
+    stop_app_in "${dir%/}" "$binary"
+  done
+  rm -rf "$APP_RUNS_DIR"
+}
+
 run_as_app() {
-  local app="$1" dir code
+  local app="$1" dir code binary open_pid waited=0 limit
   shift
-  local binary
   binary="$app/Contents/MacOS/$(basename "$app" .app)"
   if [ "${MTT_E2E_DIRECT:-}" = "1" ]; then
     "$binary" "$@" </dev/null
     return
   fi
-  dir="$(mktemp -d "${TMPDIR:?TMPDIR must be set}/mtt-app.XXXXXX")"
+  limit=$((${MTT_APP_TIMEOUT:-60} * 10))
+  mkdir -p "$APP_RUNS_DIR"
+  dir="$(mktemp -d "$APP_RUNS_DIR/run.XXXXXX")"
+  printf '%s' "$binary" >"$dir/binary"
   : >"$dir/out"
   : >"$dir/err"
-  open -n -g -j -W -a "$app" --stdout "$dir/out" --stderr "$dir/err" --args "$@" --result-file "$dir/code" 2>"$dir/open-err" || true
+  open -n -g -j -W -a "$app" --stdout "$dir/out" --stderr "$dir/err" --args "$@" \
+    --result-file "$dir/code" --app-pid-file "$dir/pid" 2>"$dir/open-err" &
+  open_pid=$!
+  while pid_alive "$open_pid"; do
+    if [ "$waited" -ge "$limit" ]; then
+      echo "$(basename "$app") did not finish in ${MTT_APP_TIMEOUT:-60} s (MTT_APP_TIMEOUT); stopping it" >&2
+      stop_app_in "$dir" "$binary"
+      terminate_pid "$open_pid" || true
+      rm -rf "$dir"
+      return 124
+    fi
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  wait "$open_pid" || true
   grep -v '^Unable to block on application' "$dir/open-err" >&2 || true
   cat "$dir/out"
   grep -v '^Unable to block on application' "$dir/err" >&2 || true
-  if [ -s "$dir/code" ]; then
-    code="$(cat "$dir/code")"
-  else
-    echo "$(basename "$app") left no result file (it did not run to the end)" >&2
-    code=125
-  fi
+  code="$(tr -d '[:space:]' <"$dir/code" 2>/dev/null || true)"
   rm -rf "$dir"
+  if ! [[ "$code" =~ ^[0-9]+$ ]]; then
+    echo "$(basename "$app") left no valid result file (it did not run to the end)" >&2
+    return 125
+  fi
   return "$code"
 }
 
