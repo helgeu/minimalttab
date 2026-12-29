@@ -23,6 +23,9 @@ GH
 chmod +x "$TMP/bin/gh"
 export PATH="$TMP/bin:$PATH" FAKE_HEAD="$HEAD" FAKE_POSTED="$TMP/posted"
 RP="$HERE/../review-post.sh"
+git init -q "$TMP/repo"
+cd "$TMP/repo"
+echo "CHECK: PASS abc1234" >"$TMP/repo/.git/check-result"
 fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
@@ -43,6 +46,20 @@ if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/open.md" 2>/dev/null; then bad
 if [ ! -e "$TMP/posted" ]; then ok "posts nothing on refusal"; else bad "posts nothing on refusal"; fi
 if "$RP" 7 MAYBE --name mtt-1 --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses bad verdict"; else ok "refuses bad verdict"; fi
 if "$RP" 7 APPROVE --name "PR 7" --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses name with space"; else ok "refuses name with space"; fi
+
+# APPROVE needs a matching local PASS
+echo "CHECK: FAIL build abc1234" >"$TMP/repo/.git/check-result"
+rm -f "$TMP/posted"
+if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses APPROVE after FAIL"; else ok "refuses APPROVE after FAIL"; fi
+echo "CHECK: PASS abc1234-dirty" >"$TMP/repo/.git/check-result"
+if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses dirty PASS"; else ok "refuses dirty PASS"; fi
+echo "CHECK: PASS 0000000" >"$TMP/repo/.git/check-result"
+if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses APPROVE for other sha"; else ok "refuses APPROVE for other sha"; fi
+if [ ! -e "$TMP/posted" ]; then ok "posts nothing without PASS"; else bad "posts nothing without PASS"; fi
+if "$RP" 7 CHANGES_REQUESTED --name mtt-1 --body-file "$TMP/good.md" >/dev/null; then ok "CHANGES_REQUESTED needs no check"; else bad "CHANGES_REQUESTED needs no check"; fi
+"$RP" 7 APPROVE --name mtt-1 --no-local-check --body-file "$TMP/good.md" >/dev/null
+if grep -q 'Local check skipped' "$TMP/posted"; then ok "--no-local-check says so"; else bad "--no-local-check says so"; fi
+echo "CHECK: PASS abc1234" >"$TMP/repo/.git/check-result"
 
 # merge.sh must accept the produced APPROVE header
 "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" >/dev/null

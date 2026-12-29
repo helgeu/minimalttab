@@ -5,7 +5,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 export APP="$ROOT/build/Build/Products/Debug/MinimAltTab.app"
 
-step() { echo "==> $*"; }
+export CURRENT_STEP="startup"
+step() { CURRENT_STEP="$*"; echo "==> $*"; }
 
 destination() {
   echo "platform=macOS,arch=$(uname -m)"

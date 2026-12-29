@@ -33,7 +33,7 @@ reviews your work.
 
 ## Before you commit
 
-1. Run `scripts/check.sh` and fix it until it passes.
+1. Run `scripts/check.sh` and fix it until it passes. Quote its last line (`CHECK: PASS <sha7>`) as evidence; never a piped `tail`.
 2. Run the e2e scenarios that touch your change (`scripts/e2e.sh <scenario>`,
    see `docs/TESTING.md`). Write down the result of each. Check by hand only
    what a robot cannot judge. Stop processes by the PID you recorded. The
