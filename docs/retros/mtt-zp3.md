@@ -186,3 +186,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Two review rounds requested changes: register errors were not shown, and a DEBUG menu delegate replaced the AppDelegate, so the status refresh on menu open did not run.
 - Slowed us: The close waited for the owner log out and in check (mtt-zp3.73), which needed a quiet period with no agents running.
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.114: Script tests: isolate temp repos from global git hooks; print the failing step
+- Went wrong: Two review rounds requested changes: the meta-test passed with the source line removed and missed 'git -C x init'; then CI lint failed on the merge ref because merge-main.test.sh from main ran git init without lib-test.sh.
+- Slowed us: The re-review waited for the owner log out check; after the merge, merge.sh could not fast-forward the main checkout (cannot lock ref refs/remotes/origin/main), and the merger fixed it by hand.
+- Change: Reviewers run the gate on the PR merged with current main before APPROVE; mtt-zp3.118 tracks this.
