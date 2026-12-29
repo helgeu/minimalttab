@@ -9,7 +9,19 @@ base="${BASE_REF:-origin/main}"
 if [ "${NO_FETCH:-}" != "1" ]; then
   git fetch --quiet origin main 2>/dev/null || echo "check-conflicts: fetch failed; using the local $base" >&2
 fi
+git rev-parse --git-dir >/dev/null || exit 128
 git rev-parse --verify --quiet "$base" >/dev/null || exit 0
+git rev-parse --verify --quiet "$ref^{commit}" >/dev/null || {
+  echo "check-conflicts: ref '$ref' not found" >&2
+  exit 2
+}
+
+version="$(git version | sed -E 's/^git version ([0-9]+)\.([0-9]+).*/\1 \2/')"
+read -r major minor <<<"$version"
+if [ "${major:-0}" -lt 2 ] || { [ "${major:-0}" -eq 2 ] && [ "${minor:-0}" -lt 38 ]; }; then
+  echo "check-conflicts: git $(git version) is older than 2.38 (no merge-tree --write-tree); skipping" >&2
+  exit 0
+fi
 
 if out="$(git merge-tree --write-tree --name-only "$base" "$ref" 2>&1)"; then
   exit 0
@@ -17,8 +29,9 @@ else
   status=$?
 fi
 if [ "$status" -ne 1 ]; then
-  echo "check-conflicts: git merge-tree failed (needs git 2.38+); skipping" >&2
-  exit 0
+  echo "check-conflicts: git merge-tree failed with exit $status:" >&2
+  echo "$out" >&2
+  exit "$status"
 fi
 
 echo "$ref conflicts with $base in these files:" >&2
