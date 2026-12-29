@@ -83,29 +83,74 @@ branch_exists_remote() {
   git -C "$MAIN" show-ref --verify --quiet "refs/remotes/origin/$1"
 }
 
-# True when a PR of this branch was merged and no PR is open. The local branch
-# then holds merged (squashed) commits and must restart from origin/main.
-retros_branch_is_stale() {
-  local branch="$1"
-  git -C "$MAIN" show-ref --verify --quiet "refs/heads/$branch" || return 1
-  [ -z "$(gh pr list --head "$branch" --state open --json number -q '.[].number')" ] || return 1
-  [ -n "$(gh pr list --head "$branch" --state merged --json number -q '.[].number')" ]
+# Decide what to do with the retros branch after a squash merge. Sets
+# STALE_MODE: "" (keep as is), "reset" (every local commit is in a merged PR:
+# restart from origin/main) or "rebase" (later commits exist: replay them onto
+# origin/main). STALE_HEAD is the merged PR head that the rebase starts after.
+# Stops when it cannot keep every commit.
+STALE_MODE="" STALE_HEAD=""
+plan_stale_retros_branch() {
+  local branch="$1" local_ref="refs/heads/$1" remote_ref="refs/remotes/origin/$1" tip heads h
+  STALE_MODE="" STALE_HEAD=""
+  if git -C "$MAIN" show-ref --verify --quiet "$local_ref"; then
+    tip="$local_ref"
+  elif git -C "$MAIN" show-ref --verify --quiet "$remote_ref"; then
+    tip="$remote_ref"
+  else
+    return 0
+  fi
+  [ -z "$(gh pr list --head "$branch" --state open --json number -q '.[].number')" ] || return 0
+  heads="$(gh pr list --head "$branch" --state merged --json headRefOid -q '.[].headRefOid')"
+  [ -n "$heads" ] || return 0
+  for h in $heads; do
+    git -C "$MAIN" cat-file -e "$h^{commit}" 2>/dev/null || git -C "$MAIN" fetch --quiet origin "$h" 2>/dev/null || continue
+    if git -C "$MAIN" merge-base --is-ancestor "$tip" "$h"; then
+      STALE_MODE=reset
+      break
+    fi
+    if git -C "$MAIN" merge-base --is-ancestor "$h" "$tip"; then
+      STALE_MODE=rebase
+      STALE_HEAD="$h"
+    fi
+  done
+  if [ -z "$STALE_MODE" ]; then
+    echo "close: $branch has commits that no merged PR contains. Not resetting it. Inspect it in $RETROS_DIR." >&2
+    exit 1
+  fi
+  if [ "$tip" = "$local_ref" ] && git -C "$MAIN" show-ref --verify --quiet "$remote_ref" \
+    && ! git -C "$MAIN" merge-base --is-ancestor "$remote_ref" "$local_ref"; then
+    echo "close: origin/$branch has commits that the local $branch lacks. Not resetting it. Inspect it first." >&2
+    exit 1
+  fi
 }
 
-# Sets STALE_RESET=1 when the branch restarted, so the push replaces the old remote branch.
+# Apply STALE_MODE. STALE_RESET=1 means the history changed, so the push replaces the remote branch.
 STALE_RESET=0
 reset_stale_retros_branch() {
   local branch="$1"
-  [ "$dry" = 0 ] || { echo "+ (when the PR of $branch is merged and none is open: restart $branch from origin/main)"; return 0; }
-  git -C "$MAIN" fetch --quiet --prune origin
-  retros_branch_is_stale "$branch" || return 0
+  [ "$dry" = 1 ] || git -C "$MAIN" fetch --quiet --prune origin
+  plan_stale_retros_branch "$branch"
+  [ -n "$STALE_MODE" ] || return 0
   STALE_RESET=1
-  if [ -d "$RETROS_DIR" ]; then
-    [ -z "$(git -C "$RETROS_DIR" status --porcelain)" ] || { echo "close: $RETROS_DIR has uncommitted changes. Commit or discard them first." >&2; exit 1; }
-    git -C "$RETROS_DIR" switch --quiet "$branch"
+  if [ "$dry" = 1 ]; then
+    echo "+ (PR of $branch is merged: $STALE_MODE $branch onto origin/main)"
+    return 0
+  fi
+  if [ ! -d "$RETROS_DIR" ]; then
+    if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$branch"; then
+      git -C "$MAIN" worktree add --quiet "$RETROS_DIR" "$branch"
+    else
+      git -C "$MAIN" worktree add --quiet -b "$branch" "$RETROS_DIR" "origin/$branch"
+    fi
+  fi
+  [ -z "$(git -C "$RETROS_DIR" status --porcelain)" ] || { echo "close: $RETROS_DIR has uncommitted changes. Commit or discard them first." >&2; exit 1; }
+  git -C "$RETROS_DIR" switch --quiet "$branch"
+  if [ "$STALE_MODE" = reset ]; then
     git -C "$RETROS_DIR" reset --quiet --hard origin/main
-  else
-    git -C "$MAIN" branch -D "$branch" >/dev/null
+  elif ! git -C "$RETROS_DIR" rebase --quiet --onto origin/main "$STALE_HEAD"; then
+    git -C "$RETROS_DIR" rebase --abort || true
+    echo "close: cannot replay the later commits of $branch onto origin/main. Resolve it by hand in $RETROS_DIR." >&2
+    exit 1
   fi
 }
 

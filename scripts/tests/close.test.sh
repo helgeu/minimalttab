@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for the retros branch reset in scripts/close.sh, in a temp git repo with bd and gh stubbed.
+# Tests for the retros branch restart in scripts/close.sh, in temp git repos with bd and gh stubbed.
 # Run: scripts/tests/close.test.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -11,15 +11,6 @@ fails=0
 eq() { [ "$1" = "$2" ] || { echo "FAIL: $3: expected '$2', got '$1'" >&2; fails=$((fails + 1)); }; }
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
-git init -q --bare -b main "$T/origin.git"
-git clone -q "$T/origin.git" "$T/repo" 2>/dev/null
-mkdir "$T/repo/scripts"
-cp "$SRC/close.sh" "$SRC/lib.sh" "$SRC/retro-lib.sh" "$SRC/worktree.sh" "$T/repo/scripts/"
-echo x >"$T/repo/README"
-git -C "$T/repo" add -A
-git -C "$T/repo" commit -q -m init
-git -C "$T/repo" push -q
-
 mkdir "$T/bin"
 cat >"$T/bin/bd" <<'STUB'
 #!/usr/bin/env bash
@@ -29,50 +20,113 @@ fi
 STUB
 cat >"$T/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-# gh pr list --head B --state S ...: prints a PR number when $GH_STATE_FILE names S.
+# gh pr list --head B --state S ...: $GH_STATE_FILE holds "open" or "merged <head-sha>".
 state=""
 while [ "$#" -gt 0 ]; do
   [ "$1" = --state ] && state="$2"
   shift
 done
-[ "$state" = "$(cat "$GH_STATE_FILE")" ] && echo 1
+read -r cur sha <"$GH_STATE_FILE"
+if [ "$state" = "$cur" ]; then
+  if [ "$state" = merged ]; then echo "$sha"; else echo 1; fi
+fi
 exit 0
 STUB
 chmod +x "$T/bin/bd" "$T/bin/gh"
 export PATH="$T/bin:$PATH" GH_STATE_FILE="$T/gh-state"
 
-close() {
-  (cd "$T/repo" && scripts/close.sh "$1" --reason finished --went-wrong "w $1" --slowed nothing --change nothing >/dev/null)
+# new_env <name>: bare origin, main clone with the scripts, one step check (t-1) on the retros branch.
+new_env() {
+  E="$T/$1"
+  mkdir "$E"
+  git init -q --bare -b main "$E/origin.git"
+  git clone -q "$E/origin.git" "$E/repo" 2>/dev/null
+  mkdir "$E/repo/scripts"
+  cp "$SRC/close.sh" "$SRC/lib.sh" "$SRC/retro-lib.sh" "$SRC/worktree.sh" "$E/repo/scripts/"
+  echo x >"$E/repo/README"
+  git -C "$E/repo" add -A
+  git -C "$E/repo" commit -q -m init
+  git -C "$E/repo" push -q
+  RETROS="$E/repo/.worktrees/retros"
+  echo open >"$GH_STATE_FILE"
+  close t-1
 }
 
-echo open >"$GH_STATE_FILE"
-close t-1
-RETROS="$T/repo/.worktrees/retros"
+close() {
+  (cd "$E/repo" && scripts/close.sh "$1" --reason finished --went-wrong "w $1" --slowed nothing --change nothing >/dev/null 2>&1)
+}
+
+# squash_merge: put the branch file on main in one new commit. The PR is then merged.
+squash_merge() {
+  local head
+  head="$(git -C "$RETROS" rev-parse HEAD)"
+  git clone -q "$E/origin.git" "$E/squash" 2>/dev/null
+  git -C "$E/squash" checkout -q "$head" -- docs/retros/mtt-e.md
+  git -C "$E/squash" commit -q -m "docs: squash of step checks (#1)"
+  git -C "$E/squash" push -q
+  echo "merged $head" >"$GH_STATE_FILE"
+}
+
+# extra_commit: a step check that lands after the merge.
+extra_commit() {
+  echo "## extra-entry" >>"$RETROS/docs/retros/mtt-e.md"
+  git -C "$RETROS" commit -q -am "docs: later step check"
+}
+
+expect_on_main() { # <label> <commits-over-main> <text>...
+  local label="$1" n="$2" diff
+  shift 2
+  git -C "$E/repo" fetch -q origin
+  eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" "$n" "$label: commits over origin/main"
+  diff="$(git -C "$RETROS" diff origin/main HEAD)"
+  for text in "$@"; do
+    grep -q -- "$text" <<<"$diff" || { echo "FAIL: $label: missing $text" >&2; fails=$((fails + 1)); }
+  done
+  eq "$(git -C "$RETROS" merge-base HEAD origin/main)" "$(git -C "$RETROS" rev-parse origin/main)" "$label: based on origin/main"
+  grep -q '^+.*t-1' <<<"$diff" && { echo "FAIL: $label: merged entry stacked again" >&2; fails=$((fails + 1)); }
+  return 0
+}
+
+new_env reset
 eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" 1 "first entry commit"
-
-# Simulate a squash merge of the first entry into main. The PR is now merged.
-git clone -q "$T/origin.git" "$T/squash" 2>/dev/null
-git -C "$T/squash" checkout -q origin/docs/retros-mtt-e -- docs/retros/mtt-e.md
-git -C "$T/squash" commit -q -m "docs: squash of step checks (#1)"
-git -C "$T/squash" push -q
-echo merged >"$GH_STATE_FILE"
-
+squash_merge
 close t-2
-git -C "$T/repo" fetch -q origin
-eq "$(git -C "$RETROS" rev-parse HEAD~1)" "$(git -C "$RETROS" rev-parse origin/main)" "branch sits on origin/main"
-eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" 1 "one new commit"
-eq "$(git -C "$RETROS" diff origin/main HEAD | grep -c '^+## ' || true)" 1 "one new entry"
-git -C "$RETROS" diff origin/main HEAD | grep -q 't-2' || { echo "FAIL: new entry missing" >&2; fails=$((fails + 1)); }
-eq "$(git -C "$T/origin.git" rev-parse docs/retros-mtt-e)" "$(git -C "$RETROS" rev-parse HEAD)" "remote branch replaced"
+expect_on_main "squash merge" 1 "t-2"
+eq "$(git -C "$E/origin.git" rev-parse docs/retros-mtt-e)" "$(git -C "$RETROS" rev-parse HEAD)" "remote branch replaced"
 
-# Worktree gone, stale local branch left: the script recreates the branch.
-git -C "$T/repo" worktree remove "$RETROS"
-git -C "$T/squash" fetch -q
-git -C "$T/squash" merge -q --ff-only origin/docs/retros-mtt-e
-git -C "$T/squash" push -q
-close t-3
-git -C "$T/repo" fetch -q origin
-eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" 1 "recreated branch has one commit"
+new_env unpushed
+squash_merge
+extra_commit
+close t-2
+expect_on_main "unpushed later commit" 2 "extra-entry" "t-2"
+
+new_env pushed
+squash_merge
+extra_commit
+git -C "$RETROS" push -q
+close t-2
+expect_on_main "pushed later commit" 2 "extra-entry" "t-2"
+eq "$(git -C "$E/origin.git" rev-parse docs/retros-mtt-e)" "$(git -C "$RETROS" rev-parse HEAD)" "remote has later commit"
+
+new_env remote_only
+squash_merge
+git -C "$E/repo" worktree remove "$RETROS"
+git -C "$E/repo" branch -D docs/retros-mtt-e >/dev/null
+close t-2
+expect_on_main "remote branch only" 1 "t-2"
+
+new_env local_only
+squash_merge
+git -C "$E/repo" worktree remove "$RETROS"
+close t-2
+expect_on_main "worktree gone" 1 "t-2"
+
+new_env dry
+squash_merge
+extra_commit
+out="$(cd "$E/repo" && scripts/close.sh t-2 --reason finished --went-wrong "w" --slowed nothing --change nothing --dry-run 2>&1)"
+grep -q 'push -u --force-with-lease' <<<"$out" || { echo "FAIL: dry run hides the force push" >&2; fails=$((fails + 1)); }
+eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" 2 "dry run changes nothing"
 
 if [ "$fails" -gt 0 ]; then echo "$fails failure(s)" >&2; exit 1; fi
 echo "ok: close.test.sh"
