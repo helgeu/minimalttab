@@ -57,12 +57,21 @@ that take the run lock.
 
 ## Output
 
-Post one PR comment with `gh pr comment <n> --body-file <file>`, and add a
-short summary to the issue with `bd update <id> --notes "..."`. Use this format:
+Post the verdict only through `scripts/review-post.sh`. Do not use
+`gh pr comment` for a verdict. Write the body (everything below the header) to a
+file in `$TMPDIR`, then run:
+
+```bash
+scripts/review-post.sh <pr> <APPROVE|CHANGES_REQUESTED> --name <id> --body-file <file>
+```
+
+The script reads the PR head from GitHub, writes the exact first line
+`## Review: <id> @ <sha7> — APPROVE` (or `— CHANGES REQUESTED`), refuses a body
+with a `[ ]`, posts the comment, and prints its URL. Do not put the header in
+the body file. Add a short summary to the issue with
+`bd update <id> --notes "..."`. Body format:
 
 ```
-## Review: <id> @ <sha7> — APPROVE | CHANGES REQUESTED
-
 ### Acceptance
 - [x] criterion — evidence
 - [ ] criterion — what is missing
@@ -74,10 +83,12 @@ short summary to the issue with `bd update <id> --notes "..."`. Use this format:
 scripts/check.sh: pass/fail (summary)
 ```
 
+A body with `[ ]` makes the script refuse. Answer `CHANGES_REQUESTED`, and
+describe the missing item without a checkbox.
+
 APPROVE only when there are no BLOCKER or MAJOR findings and every acceptance
 item is `[x]`. Answer CHANGES REQUESTED, or "BLOCKED: needs e2e", when any item
-is partial, pending, or not checkable. `<sha7>` is the first 7 characters of the PR head commit that you
-reviewed. Put the header alone on the first line of the comment.
+is partial, pending, or not checkable. `<sha7>` is the first 7 characters of the PR head commit; the script fills it in.
 `scripts/merge.sh` accepts only an exact `APPROVE` whose `<sha7>` matches the
 head. Each new push, and each `update-branch`, needs a fresh review. Merging
 follows the `AGENTS.md` "Merge gate".
