@@ -56,3 +56,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Review header format did not match merge.sh, so the first merge attempt was refused
 - Slowed us: Waited for merge.sh to land on main (PR #18) before any merge
 - Change: Post review verdicts through scripts/review-post.sh (mtt-zp3.82)
+
+## 2026-12-29 mtt-zp3.49: Test step: fail when 0 tests run and show test output
+- Went wrong: PR went DIRTY after other merges and needed a conflict fix and a new review
+- Slowed us: Merge blocked until merge.sh landed; then a conflict round
+- Change: Pre-push conflict check against origin/main (mtt-zp3.88)
