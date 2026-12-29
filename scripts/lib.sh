@@ -32,7 +32,8 @@ extra_build_args() {
 PRODUCTS="$ROOT/build/Build/Products/Debug"
 export FIXTURE_APP="$PRODUCTS/mttFixture.app"
 export FIXTURE_BUNDLE_ID="io.github.helgeu.mttFixture"
-export E2E_TOOL="$PRODUCTS/mtte2e"
+export E2E_APP="$PRODUCTS/mtte2e.app"
+export E2E_TOOL="$E2E_APP/Contents/MacOS/mtte2e"
 
 # ---- Run lock and instance record -------------------------------------------
 # One lock for everything that starts or stops MinimAltTab, drives the fixture
@@ -173,6 +174,52 @@ start_instance() {
   [ -n "$pid" ] || { echo "MinimAltTab (our binary) did not start" >&2; return 1; }
   echo "$pid" >"$INSTANCE_FILE"
   echo "started MinimAltTab pid $pid"
+}
+
+# ---- Apps with their own permission ------------------------------------------
+# macOS gives the System & App Protection Override permission to the "responsible"
+# app. A process that a terminal starts counts as the terminal, so the terminal
+# would need the permission. LaunchServices (`open`) starts an app as its own
+# responsible app. So mtte2e.app and MinimAltTab.app hold the permission, and
+# the terminal holds none. `open` does not pass the exit code of the app, so the
+# app writes it to the file of `--result-file`.
+# Usage: run_as_app <app> <args...>
+# Prints the app output on stdout and stderr and returns its exit code.
+# MTT_E2E_DIRECT=1 runs the binary in the calling process (CI runner, where the
+# shell holds the permission).
+run_as_app() {
+  local app="$1" dir code
+  shift
+  local binary
+  binary="$app/Contents/MacOS/$(basename "$app" .app)"
+  if [ "${MTT_E2E_DIRECT:-}" = "1" ]; then
+    "$binary" "$@" </dev/null
+    return
+  fi
+  dir="$(mktemp -d "${TMPDIR:?TMPDIR must be set}/mtt-app.XXXXXX")"
+  : >"$dir/out"
+  : >"$dir/err"
+  open -n -g -j -W -a "$app" --stdout "$dir/out" --stderr "$dir/err" --args "$@" --result-file "$dir/code" 2>"$dir/open-err" || true
+  grep -v '^Unable to block on application' "$dir/open-err" >&2 || true
+  cat "$dir/out"
+  grep -v '^Unable to block on application' "$dir/err" >&2 || true
+  if [ -s "$dir/code" ]; then
+    code="$(cat "$dir/code")"
+  else
+    echo "$(basename "$app") left no result file (it did not run to the end)" >&2
+    code=125
+  fi
+  rm -rf "$dir"
+  return "$code"
+}
+
+run_e2e() {
+  run_as_app "$E2E_APP" "$@"
+}
+
+# MinimAltTab.app in dump mode (Debug build).
+run_dump() {
+  run_as_app "$APP" --dump-windows "$@"
 }
 
 # ---- Review header ----------------------------------------------------------

@@ -26,14 +26,25 @@ func emit(_ object: [String: Any]) {
   print(text)
 }
 
+/// `--result-file <path>` (anywhere) receives the exit code. `open -W` does not pass
+/// the exit code of an app through, so the scripts read it from this file.
+nonisolated(unsafe) var resultFile: String?
+
+func finish(_ code: Int32) -> Never {
+  if let path = resultFile {
+    try? "\(code)\n".write(toFile: path, atomically: true, encoding: .utf8)
+  }
+  exit(code)
+}
+
 func fail(_ message: String) -> Never {
   FileHandle.standardError.write(Data("mtte2e: \(message)\n".utf8))
-  exit(1)
+  finish(1)
 }
 
 func requireTrusted() throws {
   guard AXIsProcessTrusted() else {
-    throw Failure(message: "not trusted: grant Accessibility to the terminal app")
+    throw Failure(message: "not trusted: allow mtte2e.app in System & App Protection Override")
   }
 }
 
@@ -129,7 +140,7 @@ func installSignalHandlers(_ poster: KeyPoster) -> [DispatchSourceSignal] {
     let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
     source.setEventHandler {
       poster.releaseAll()
-      exit(128 + number)
+      finish(128 + number)
     }
     source.resume()
     return source
@@ -148,7 +159,7 @@ func run(_ args: [String]) throws {
   case "trusted":
     let trusted = AXIsProcessTrusted()
     emit(["trusted": trusted])
-    if !trusted { exit(1) }
+    if !trusted { finish(1) }
   case "fixture":
     guard let action = rest.first else { throw Failure(message: "usage: fixture <action> [title]") }
     var info = ["action": action]
@@ -279,8 +290,14 @@ if let index = arguments.firstIndex(of: "--field"), index + 1 < arguments.count 
   arguments.removeSubrange(index...(index + 1))
 }
 
+if let index = arguments.firstIndex(of: "--result-file"), index + 1 < arguments.count {
+  resultFile = arguments[index + 1]
+  arguments.removeSubrange(index...(index + 1))
+}
+
 do {
   try run(arguments)
+  finish(0)
 } catch let failure as Failure {
   fail(failure.message)
 } catch {

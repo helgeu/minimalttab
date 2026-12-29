@@ -3,7 +3,14 @@ import Foundation
 
 #if DEBUG
   if CommandLine.arguments.contains("--dump-windows") {
-    exit(MainActor.assumeIsolated { WindowDumpRunner.run() })
+    let code = MainActor.assumeIsolated { WindowDumpRunner.run() }
+    if let index = CommandLine.arguments.firstIndex(of: "--result-file"),
+      index + 1 < CommandLine.arguments.count
+    {
+      try? "\(code)\n".write(
+        toFile: CommandLine.arguments[index + 1], atomically: true, encoding: .utf8)
+    }
+    exit(code)
   }
 #endif
 

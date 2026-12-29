@@ -10,7 +10,8 @@
       let settleSeconds = settle(in: arguments) ?? 2.0
       guard AXIsProcessTrusted() else {
         FileHandle.standardError.write(
-          Data("dump failed: no Device Control and Data Access permission for this process\n".utf8))
+          Data("dump failed: no System & App Protection Override permission for MinimAltTab\n".utf8)
+        )
         return 1
       }
       let store = WindowCacheStore()

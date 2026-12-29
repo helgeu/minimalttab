@@ -16,17 +16,27 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
 
 1. A GUI session. Someone must be logged in. The scenarios bring the fixture
    window to the front for a few seconds.
-2. **Ghostty needs Device Control and Data Access.** This is the macOS 27.0 to
-   27.2 name of the Accessibility privacy pane. Open System Settings, Privacy &
-   Security, Device Control and Data Access, and switch Ghostty on. Scripts that
-   run in Ghostty use the permission of Ghostty (the "responsible process").
-3. Check the permission:
+2. **`mtte2e.app` and `MinimAltTab.app` hold the permission, not the terminal.**
+   On macOS 27.3 the pane is System Settings, Privacy & Security, **System &
+   App Protection Override** (it was Device Control and Data Access on 27.0 to
+   27.2). Click +, pick the app, choose **Override System Protections** (not
+   Choose Apps: it blocks key events and window reads), confirm, enter the
+   password. Do this once for `build/Build/Products/Debug/mtte2e.app` and once
+   for `MinimAltTab.app`. The terminal (Ghostty) needs no grant. Source:
+   https://support.apple.com/en-us/149699
+3. Why: macOS gives the permission to the "responsible" app. A process that a
+   terminal starts counts as the terminal, so every process in that terminal
+   would inherit the grant. The scripts start both apps through LaunchServices
+   (`open -n -g -j -W -a <app> --stdout/--stderr <file> --args ...`, see
+   `run_as_app` in `scripts/lib.sh`), so each app is its own responsible app.
+   The app writes its exit code to the file of `--result-file`; the script
+   returns it. `MTT_E2E_DIRECT=1` runs the binary in the calling process (CI).
+4. Check the permission:
    ```bash
-   build/Build/Products/Debug/mtte2e trusted    # {"trusted":true}, exit 0
+   source scripts/lib.sh; run_e2e trusted    # {"trusted":true}, exit 0
    ```
-   If it prints `false`, `scripts/e2e.sh` stops with exit code 3 and a message.
-4. The `hotkey` scenario also needs the permission for MinimAltTab itself. It is
-   the same permission that the owner gave to the Debug build.
+   If it prints `false`, `scripts/e2e.sh` stops with exit code 3. It names the
+   app and prints the Settings path.
 5. Tools: Xcode, `xcodegen`, `shellcheck`, `gitleaks` (see the README).
 
 ## Commands
@@ -134,13 +144,13 @@ Scenarios filter by `processID`, so lines of other instances never count.
 
 | Symptom | Cause and fix |
 |---|---|
-| `e2e BLOCKED` exit 3 | Ghostty has no Device Control and Data Access. Grant it, restart Ghostty. |
+| `e2e BLOCKED` exit 3 | The named app (`mtte2e.app` or `MinimAltTab.app`) has no System & App Protection Override. Add it once (see Prerequisites). Do not grant the terminal. |
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |
 | `no 'event tap created' log` | MinimAltTab has no permission, or the log is late. Check the app menu. |
 | Option+Tab test inserts a tab | The hotkey does not swallow the key. This is a hotkey bug. Report the output. |
-| Stuck Option key | Run `build/Build/Products/Debug/mtte2e modifiers`. The helper releases keys itself; a crash is a helper bug. |
+| Stuck Option key | Run `source scripts/lib.sh; run_e2e modifiers`. The helper releases keys itself; a crash is a helper bug. |
 | Fixture left over | `scripts/fixture.sh quit` stops the fixture of this worktree by PID. |
 
 ## CI
