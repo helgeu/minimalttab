@@ -43,6 +43,8 @@ jobs:
         run: scripts/check.sh --lint
         env:
           TMPDIR: ${{ runner.temp }}
+      - name: Check commit role trailers
+        run: scripts/check-roles.sh origin/main..HEAD
 
   check:
     name: check

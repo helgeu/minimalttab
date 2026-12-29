@@ -31,12 +31,26 @@ issue_requires_retro() {
   jq -e '.[0] | ((.labels // []) | index("process")) != null and (.title | startswith("Incident:"))' <<<"$1" >/dev/null
 }
 
+# Usage: retro_path_ok <path>. True for a relative path under docs/retros/ without "..".
+retro_path_ok() {
+  case "$1" in
+    *..* | /*) return 1 ;;
+    docs/retros/?*) return 0 ;;
+  esac
+  return 1
+}
+
+# Usage: retro_links_id <file> <id>. True when the file exists and names the issue id.
+retro_links_id() {
+  [ -f "$1" ] && grep -qF -- "$2" "$1"
+}
+
 # Usage: retro_file_header <epic-id>
 retro_file_header() {
   printf '# Step checks: %s\n\nOne entry per closed issue. Written by %s. Format: %s.\n' "$1" "scripts/close.sh" "docs/ai/RETRO.md"
 }
 
-# Usage: step_check_entry <date> <id> <title> <went-wrong> <slowed> <change> [retro]
+# Usage: format_step_check <date> <id> <title> <went-wrong> <slowed> <change> [retro]
 format_step_check() {
   local date="$1" id="$2" title="$3" wrong="$4" slowed="$5" change="$6" retro="${7:-}"
   printf '\n## %s %s: %s\n' "$date" "$id" "$title"

@@ -20,7 +20,7 @@ run_bd_hook() {
   fi
 }
 
-readonly AGENT_ROLES='implementer|reviewer|merger|retro|planner|orchestrator'
+readonly AGENT_ROLES='implementer|reviewer|merger|retro|planner|orchestrator|owner'
 
 # Usage: has_role_trailer <message-file>. True when a line "Agent-Role: <role>" exists.
 has_role_trailer() {

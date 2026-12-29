@@ -38,18 +38,48 @@ eq "$(retro_file_header mtt-x | head -1)" "# Step checks: mtt-x"
 
 msg="$(mktemp)"
 trap 'rm -f "$msg"' EXIT
-for role in implementer reviewer merger retro planner orchestrator; do
+for role in implementer reviewer merger retro planner orchestrator owner; do
   printf 'fix: a\n\nWhy.\n\nAgent-Role: %s\n' "$role" >"$msg"
   ok has_role_trailer "$msg"
 done
 printf 'fix: a\n\nWhy.\n' >"$msg"
 no has_role_trailer "$msg"
-printf 'fix: a\n\nAgent-Role: owner\n' >"$msg"
+printf 'fix: a\n\nAgent-Role: janitor\n' >"$msg"
 no has_role_trailer "$msg"
 printf 'fix: a\n\nAgent-Role: implementer\n# Agent-Role: x\n' >"$msg"
 ok has_role_trailer "$msg"
 printf 'fix: a\n\n# Agent-Role: implementer\n' >"$msg"
 no has_role_trailer "$msg"
+
+ok retro_path_ok docs/retros/a.md
+no retro_path_ok docs/retros/
+no retro_path_ok /docs/retros/a.md
+no retro_path_ok docs/retros/../../x.md
+no retro_path_ok README.md
+printf 'x mtt-x.2 y\n' >"$msg"
+ok retro_links_id "$msg" mtt-x.2
+no retro_links_id "$msg" mtt-x.9
+no retro_links_id "$msg.missing" mtt-x.2
+
+# close.sh refusals, with a fake bd that prints a fixture
+fake="$(mktemp -d)"
+trap 'rm -rf "$fake"; rm -f "$msg"' EXIT
+printf '#!/bin/sh\ncat "%s/issue.json"\n' "$fake" >"$fake/bd"
+chmod +x "$fake/bd"
+printf '%s' "$incident" >"$fake/issue.json"
+close() { PATH="$fake:$PATH" "$HERE/../close.sh" mtt-x.2 --reason r --went-wrong a --slowed nothing --change nothing --dry-run "$@" 2>&1; }
+out="$(close || true)"
+[[ "$out" == *"incident issue"* ]] || { echo "FAIL: no --retro was accepted: $out" >&2; fails=$((fails + 1)); }
+out="$(close --retro https://example.com/x || true)"
+[[ "$out" == *"must be a path under docs/retros/"* ]] || { echo "FAIL: URL accepted: $out" >&2; fails=$((fails + 1)); }
+out="$(close --retro docs/retros/no-such-file-for-test.md || true)"
+[[ "$out" == *"does not exist"* ]] || { echo "FAIL: missing file accepted: $out" >&2; fails=$((fails + 1)); }
+out="$(close --retro docs/retros/2026-12-28.md || true)"
+[[ "$out" == *"does not exist"* ]] || { echo "FAIL: file without the id accepted: $out" >&2; fails=$((fails + 1)); }
+printf '%s' "$plain" >"$fake/issue.json"
+out="$(PATH="$fake:$PATH" "$HERE/../close.sh" mtt-x.1 --reason r --went-wrong a --slowed nothing --change nothing --dry-run 2>&1)"
+[[ "$out" == *"commit"*"Agent-Role: orchestrator"* && "$out" == *"gh pr create --draft"*"docs: step checks for mtt-x"* ]] ||
+  { echo "FAIL: dry run lacks git/gh commands: $out" >&2; fails=$((fails + 1)); }
 
 if [ "$fails" -gt 0 ]; then echo "$fails test(s) failed" >&2; exit 1; fi
 echo "retro-lib tests: ok"

@@ -63,6 +63,10 @@ The orchestrator coordinates. It briefs agents, relays results, asks the owner,
 and keeps beads current. Agents do all investigation, code, docs, scripts,
 merges, and CI watching.
 
+Every commit carries a footer `Agent-Role: <role>`. Roles: `implementer`,
+`reviewer`, `merger`, `retro`, `planner`, `orchestrator`, `owner`. The
+`commit-msg` hook and a CI check enforce it.
+
 - Sonnet: implementation and merges.
 - Opus: planning, reviews, and retros. An Opus planning agent plans.
 - Beads items for the owner have titles that start with "Your decision:" or
