@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Create or remove a worktree under .worktrees/<name>. One worktree per branch.
 # Usage: worktree.sh create <name> [branch]   (branch default: <name>)
+#        A branch needs a type prefix: <type>/<rest>, as in fix/x. The folder name
+#        replaces "/" with "-" (fix/x -> .worktrees/fix-x); the branch keeps the "/".
 #        worktree.sh create <name> --detach <sha>   (no local branch; for reviewers)
 #        worktree.sh remove <name>
 # Never uses -f. Branches from origin/main. Copies Local.xcconfig.
@@ -10,6 +12,8 @@ MAIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 MAIN="$(cd "$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 
 die() { echo "worktree: $*" >&2; exit 1; }
+
+readonly TYPES='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
 
 valid_name() {
   case "$1" in
@@ -37,14 +41,17 @@ create_detached() {
 }
 
 create() {
-  local name="${1:-}" branch dir
+  local arg="${1:-}" name branch dir
+  name="${arg//\//-}"
   valid_name "$name"
   if [ "${2:-}" = "--detach" ]; then
     [ "$#" -eq 3 ] || die "usage: create <name> --detach <sha>"
     create_detached "$name" "$3"
     return
   fi
-  branch="${2:-$name}"
+  branch="${2:-$arg}"
+  [[ "$branch" =~ ^(${TYPES})/.+ ]] ||
+    die "branch '$branch' has no type prefix. Use <type>/<name> with type one of: ${TYPES//|/ } (or --detach <sha> for a review worktree)"
   git -C "$MAIN" check-ref-format --branch "$branch" >/dev/null || die "invalid branch '$branch'"
   dir="$MAIN/.worktrees/$name"
   [ ! -e "$dir" ] || die "$dir exists"
