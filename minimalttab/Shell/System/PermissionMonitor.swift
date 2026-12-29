@@ -3,6 +3,13 @@ import ApplicationServices
 import Foundation
 import os
 
+extension PermissionPane {
+  static var current: PermissionPane {
+    let v = ProcessInfo.processInfo.operatingSystemVersion
+    return PermissionPane(version: MacOSVersion(major: v.majorVersion, minor: v.minorVersion))
+  }
+}
+
 @MainActor
 final class PermissionMonitor {
   private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "permission")
@@ -33,10 +40,19 @@ final class PermissionMonitor {
   }
 
   func openSettings() {
-    let opened = Self.settingsURLs.lazy
+    let pane = PermissionPane.current
+    // On 27.3 and later no known URL opens the list. Open Privacy & Security and explain.
+    let urls = pane.needsManualSteps ? Array(Self.settingsURLs.suffix(1)) : Self.settingsURLs
+    let opened = urls.lazy
       .compactMap(URL.init(string:))
       .contains { NSWorkspace.shared.open($0) }
     if !opened { Self.log.error("could not open settings") }
+    if pane.needsManualSteps {
+      let alert = NSAlert()
+      alert.messageText = Permission.manualStepsTitle(pane: pane)
+      alert.informativeText = Permission.manualStepsText(pane: pane)
+      alert.runModal()
+    }
   }
 
   private func refresh() {
