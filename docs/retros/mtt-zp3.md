@@ -81,3 +81,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First version failed in the main checkout (relative git-common-dir)
 - Slowed us: One review round
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.79: BRIEF.md safety block says plain git worktree add; the guard requires scripts/worktree.sh
+- Went wrong: Merged with a feat title, which bumps the app minor version
+- Slowed us: nothing
+- Change: PR-title check refuses feat on tooling-only PRs (mtt-zp3.99)
