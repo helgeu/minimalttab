@@ -96,3 +96,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: merge.sh did not fast-forward the main checkout after merging its own change
 - Slowed us: Waited for PR #33 to move the parser first
 - Change: Retry and always fast-forward in merge.sh (mtt-zp3.100)
+
+## 2026-12-29 mtt-zp3.87: Block leftover conflict markers in pre-commit and CI
+- Went wrong: First version tested the script but not the hook
+- Slowed us: One review round for the hook-level test
+- Change: nothing
