@@ -101,3 +101,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First version tested the script but not the hook
 - Slowed us: One review round for the hook-level test
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.93: worktree.sh create turns slashes into dashes in branch names
+- Went wrong: Implementer first edited the main checkout by mistake
+- Slowed us: nothing
+- Change: Guard refuses edits in the main checkout (mtt-zp3.101)
