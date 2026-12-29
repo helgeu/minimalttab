@@ -156,7 +156,7 @@ fi
 EOF
         ;;
     esac
-    chmod +x "$bin/$name"
+    if [ "$name" != "expect" ]; then chmod +x "$bin/$name"; fi
   done
 }
 
