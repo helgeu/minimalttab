@@ -421,7 +421,8 @@ scenario_telemetry() {
   echo "e2e telemetry: PASS"
 }
 
-# A window that opens later and is never focused must be in the cache and the panel.
+# Windows that open while the app is busy (role reads fail with -25204) and are never
+# focused must still be in the cache and the panel.
 scenario_panel() {
   start_instance_ready
   local app_pid pid lines count
@@ -429,8 +430,13 @@ scenario_panel() {
   fx start "Alpha,Beta"
   pid="$(fixture_pid)"
   sleep 5
+  fx busy on
   fx open Gamma
+  fx open Delta
+  fx open Epsilon
   sleep 2
+  fx busy off
+  sleep 8
   fx minimize Beta
   sleep 2
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
@@ -444,7 +450,7 @@ scenario_panel() {
   echo "$lines"
   count="$(echo "$lines" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
     | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p")"
-  soft_eq "${count:-none}" "3" "cached fixture windows (Alpha, Beta minimized, Gamma never focused)"
+  soft_eq "${count:-none}" "5" "cached fixture windows (Alpha, Beta minimized, 3 opened while busy, never focused)"
   [ "$FAILURES" = 0 ] || die "panel: $FAILURES assertion(s) failed"
   echo "e2e panel: PASS"
 }

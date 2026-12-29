@@ -2,6 +2,19 @@ import AppKit
 
 let commandName = Notification.Name("io.github.helgeu.mttFixture.command")
 
+/// While true, every AX role read of a fixture window blocks longer than the AX messaging
+/// timeout of MinimAltTab (0.25 s). The reader then gets kAXErrorCannotComplete (-25204),
+/// while the window list read still works (mtt-zp3.77). Set by the `busy` command.
+nonisolated(unsafe) var slowRole = false
+
+/// A window with a role read that can be slow, like a busy app.
+final class FixtureWindow: NSWindow {
+  override func accessibilityRole() -> NSAccessibility.Role? {
+    if slowRole { Thread.sleep(forTimeInterval: 0.4) }
+    return super.accessibilityRole()
+  }
+}
+
 /// A window that reports the AXDialog subrole while visible, like a real dialog.
 final class DialogWindow: NSWindow {
   override func accessibilitySubrole() -> NSAccessibility.Subrole? { .dialog }
@@ -37,7 +50,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func makeWindow(title: String, index: Int, key: Bool) -> NSWindow {
-    let window = NSWindow(
+    let window = FixtureWindow(
       contentRect: NSRect(x: 100 + index * 40, y: 300 - index * 40, width: 360, height: 200),
       styleMask: [.titled, .closable, .miniaturizable],
       backing: .buffered, defer: false)
@@ -93,6 +106,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
       if let title, target == nil {
         windows.append(makeWindow(title: title, index: windows.count, key: false))
       }
+    case "busy": slowRole = title == "on"
     case "hide": NSApp.hide(nil)
     case "unhide": NSApp.unhide(nil)
     case "report-text":
