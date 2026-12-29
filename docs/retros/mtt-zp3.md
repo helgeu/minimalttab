@@ -61,3 +61,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: PR went DIRTY after other merges and needed a conflict fix and a new review
 - Slowed us: Merge blocked until merge.sh landed; then a conflict round
 - Change: Pre-push conflict check against origin/main (mtt-zp3.88)
+
+## 2026-12-29 mtt-zp3.44: Merge through a script that fetches fresh state and syncs the main checkout
+- Went wrong: Guards required merge.sh before it existed on main, and a merge from main left a conflict marker in GOTCHAS.md
+- Slowed us: Owner had to merge PR #18 by hand; one extra review round for the marker
+- Change: Conflict-marker check in pre-commit and check.sh (mtt-zp3.87)
