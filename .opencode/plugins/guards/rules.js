@@ -7,11 +7,15 @@ export const MSG = {
   worktree: "Use scripts/worktree.sh <name>.",
   merge: "Use scripts/merge.sh <PR>.",
   push: "Push your own branch. Main changes only through a merged PR.",
+  load: "Run load only through scripts/load.sh <workers> <seconds>, after the owner says OK.",
+  background:
+    "Do not start background jobs with &. Use the script that does the job (scripts/run.sh, scripts/e2e.sh, or scripts/load.sh for load).",
   verify: "Fix the cause of the hook failure. Run scripts/check.sh.",
 }
 
 const SEARCH_TOOLS = new Set(["find", "rg", "grep", "fd", "du"])
-const WRAPPERS = new Set(["sudo", "env", "xargs", "command", "exec", "nohup", "time"])
+const LOAD_TOOLS = new Set(["yes", "stress", "stress-ng"])
+const WRAPPERS = new Set(["do", "then", "else", "elif", "sudo", "env", "xargs", "command", "exec", "nohup", "time"])
 const WRITE_TOOLS = new Set(["edit", "write", "patch"])
 const MERGE_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls\/\d+\/merge\/?$/
 const TMP_RE = /^(\/private)?\/tmp(\/|$)/
@@ -48,7 +52,12 @@ export function tokenize(command) {
     else if (c === ";" || c === "\n" || c === "|" || c === "&") {
       if (c === "&" && command[i - 1] === ">") continue
       if (c === "|" && command[i - 1] === ">") continue
+      const single = c === "&" && command[i + 1] !== "&" && command[i - 1] !== "&" && command[i + 1] !== ">"
       while (command[i + 1] === c && c !== ";" && c !== "\n") i++
+      if (single) {
+        push()
+        if (segments.at(-1).length) segments.at(-1).background = true
+      }
       split()
     } else if (c === ">") {
       push()
@@ -178,6 +187,9 @@ export function checkShell(command, roots = []) {
     const args = argv(segment)
     if (!args.length) continue
     const name = typeof args[0] === "string" ? base(args[0]) : ""
+    if (segment.background) return MSG.background
+    if (LOAD_TOOLS.has(name)) return MSG.load
+    if ((name === "while" || name === "until") && ["true", ":", "false"].includes(args[1])) return MSG.load
     if (name === "pkill" || name === "killall") return MSG.kill
     if (name === "git") {
       const r = checkGit(args)

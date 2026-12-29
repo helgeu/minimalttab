@@ -6,6 +6,7 @@ A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT. Clean-
 
 | File | Use |
 |---|---|
+| `.agents/skills/resume/SKILL.md` | Start of every session: run `scripts/resume.sh`. It prints owner rules, RESUME notes, PR state, and the balance. |
 | `docs/PLAN.md` | Spec, decisions, step order. The resume point. |
 | `docs/ARCHITECTURE.md` | Modules, functional core / imperative shell, code style |
 | `docs/GOTCHAS.md` | Known traps. Add to it when you learn one. |

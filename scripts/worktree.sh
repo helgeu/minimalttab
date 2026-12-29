@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # Create or remove a worktree under .worktrees/<name>. One worktree per branch.
 # Usage: worktree.sh create <name> [branch]   (branch default: <name>)
+#        worktree.sh create <name> --detach <sha>   (no local branch; for reviewers)
 #        worktree.sh remove <name>
 # Never uses -f. Branches from origin/main. Copies Local.xcconfig.
 set -euo pipefail
 MAIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # From inside a worktree, use the main checkout.
-MAIN="$(cd "$(git -C "$MAIN" rev-parse --git-common-dir)/.." && pwd)"
+MAIN="$(cd "$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 
 die() { echo "worktree: $*" >&2; exit 1; }
 
@@ -22,9 +23,27 @@ checked_out() {
   grep -Fxq "branch refs/heads/$1" <<<"$list"
 }
 
+create_detached() {
+  local name="$1" sha="${2:-}" dir
+  [ -n "$sha" ] || die "--detach needs a commit sha"
+  dir="$MAIN/.worktrees/$name"
+  [ ! -e "$dir" ] || die "$dir exists"
+  git -C "$MAIN" fetch origin
+  git -C "$MAIN" cat-file -e "$sha^{commit}" 2>/dev/null || die "commit '$sha' not found"
+  mkdir -p "$MAIN/.worktrees"
+  git -C "$MAIN" worktree add --detach "$dir" "$sha"
+  if [ -f "$MAIN/Local.xcconfig" ]; then cp "$MAIN/Local.xcconfig" "$dir/Local.xcconfig"; fi
+  echo "created $dir detached at $sha (no branch)"
+}
+
 create() {
   local name="${1:-}" branch dir
   valid_name "$name"
+  if [ "${2:-}" = "--detach" ]; then
+    [ "$#" -eq 3 ] || die "usage: create <name> --detach <sha>"
+    create_detached "$name" "$3"
+    return
+  fi
   branch="${2:-$name}"
   git -C "$MAIN" check-ref-format --branch "$branch" >/dev/null || die "invalid branch '$branch'"
   dir="$MAIN/.worktrees/$name"
@@ -45,12 +64,19 @@ remove() {
   valid_name "$name"
   dir="$MAIN/.worktrees/$name"
   [ -d "$dir" ] || die "$dir does not exist"
+  local detached=0
+  if [ -z "$(git -C "$dir" symbolic-ref -q HEAD || true)" ]; then detached=1; fi
   git -C "$MAIN" worktree remove "$dir"
-  echo "removed $dir (the branch stays; delete it with git branch -d)"
+  git -C "$MAIN" worktree prune
+  if [ "$detached" -eq 1 ]; then
+    echo "removed $dir (detached; no branch to delete)"
+  else
+    echo "removed $dir (the branch stays; delete it with git branch -d)"
+  fi
 }
 
 case "${1:-}" in
   create) shift; create "$@" ;;
   remove) shift; remove "$@" ;;
-  *) echo "usage: worktree.sh create <name> [branch] | remove <name>" >&2; exit 2 ;;
+  *) echo "usage: worktree.sh create <name> [branch|--detach <sha>] | remove <name>" >&2; exit 2 ;;
 esac

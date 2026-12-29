@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Tests for worktree.sh in a temp git repo. Changes nothing outside $TMPDIR.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+
+pass=0
+failed=0
+ok() { echo "ok   $1"; pass=$((pass + 1)); }
+bad() { echo "FAIL $1"; failed=$((failed + 1)); }
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+git init -q -b main "$tmp/seed"
+git -C "$tmp/seed" -c commit.gpgsign=false commit -q --allow-empty -m init
+git clone -q "$tmp/seed" "$tmp/root"
+mkdir "$tmp/root/scripts"
+cp scripts/worktree.sh "$tmp/root/scripts/"
+sha="$(git -C "$tmp/root" rev-parse HEAD)"
+wt() { "$tmp/root/scripts/worktree.sh" "$@"; }
+
+wt create rev --detach "$sha" >/dev/null
+if [ -d "$tmp/root/.worktrees/rev" ]; then ok "detached worktree created"; else bad "detached worktree created"; fi
+if [ "$(git -C "$tmp/root/.worktrees/rev" rev-parse HEAD)" = "$sha" ]; then ok "HEAD at sha"; else bad "HEAD at sha"; fi
+if git -C "$tmp/root/.worktrees/rev" symbolic-ref -q HEAD >/dev/null; then bad "HEAD detached"; else ok "HEAD detached"; fi
+if [ -z "$(git -C "$tmp/root" branch --list rev)" ]; then ok "no local branch"; else bad "no local branch"; fi
+if wt create rev --detach "$sha" >/dev/null 2>&1; then bad "existing folder rejected"; else ok "existing folder rejected"; fi
+if wt create bad --detach deadbeef >/dev/null 2>&1; then bad "bad sha rejected"; else ok "bad sha rejected"; fi
+if wt create bad --detach >/dev/null 2>&1; then bad "missing sha rejected"; else ok "missing sha rejected"; fi
+wt remove rev >/dev/null
+if [ ! -e "$tmp/root/.worktrees/rev" ] && ! git -C "$tmp/root" worktree list --porcelain | grep -Fq rev; then ok "remove cleans up"; else bad "remove cleans up"; fi
+if [ "$(git -C "$tmp/root" branch --list | wc -l | tr -d ' ')" = 1 ]; then ok "no leftover branch"; else bad "no leftover branch"; fi
+
+echo "$pass passed, $failed failed"
+[ "$failed" -eq 0 ]
