@@ -152,5 +152,29 @@ rc=0
 (PATH="$tmp/bin:$PATH" FAKE_OID=null report_merge 7 "") >/dev/null 2>&1 || rc=$?
 if [ "$rc" = 1 ]; then echo "ok   report_merge refuses a null oid"; pass=$((pass + 1)); else echo "FAIL report_merge null (rc=$rc)"; failed=$((failed + 1)); fi
 
+# retries: state UNKNOWN then CLEAN; oid empty then set
+export MTT_RETRY_SLEEP=0
+cat >"$tmp/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+n="$(cat "$FAKE_COUNT" 2>/dev/null || echo 0)"
+echo $((n + 1)) >"$FAKE_COUNT"
+if [ "$n" -lt "$FAKE_AFTER" ]; then cat "$FAKE_FIRST"; else cat "$FAKE_THEN"; fi
+FAKE
+chmod +x "$tmp/bin/gh"
+sed 's/"mergeStateStatus":"CLEAN"/"mergeStateStatus":"UNKNOWN"/' "$tmp/pr-draft.json" | sed 's/"isDraft":true,//' >"$tmp/pr-unknown.json"
+sed 's/"isDraft":true,//' "$tmp/pr-draft.json" >"$tmp/pr-clean.json"
+echo strict >"$tmp/mode"
+echo 0 >"$tmp/count"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_COUNT="$tmp/count" FAKE_AFTER=2 FAKE_FIRST="$tmp/pr-unknown.json" FAKE_THEN="$tmp/pr-clean.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || true
+if grep -q "dry run: would merge" <<<"$out" && [ "$(cat "$tmp/count")" = 3 ]; then echo "ok   dry run re-reads UNKNOWN then CLEAN"; pass=$((pass + 1)); else echo "FAIL dry run UNKNOWN (reads=$(cat "$tmp/count")): $out"; failed=$((failed + 1)); fi
+echo >"$tmp/oid-empty"
+echo deadbeef >"$tmp/oid-set"
+echo 0 >"$tmp/count"
+out="$(PATH="$tmp/bin:$PATH" FAKE_COUNT="$tmp/count" FAKE_AFTER=2 FAKE_FIRST="$tmp/oid-empty" FAKE_THEN="$tmp/oid-set" report_merge 7 "" 2>&1)"
+if [ "$out" = "merge commit: deadbeef" ] && [ "$(cat "$tmp/count")" = 3 ]; then echo "ok   report_merge retries an empty oid"; pass=$((pass + 1)); else echo "FAIL report_merge retry: $out"; failed=$((failed + 1)); fi
+printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/bin/bd"
+out="$(PATH="$tmp/bin:$PATH" FAKE_COUNT="$tmp/count" FAKE_AFTER=0 FAKE_FIRST="$tmp/oid-set" FAKE_THEN="$tmp/oid-set" report_merge 7 mtt-9 2>&1)" && rc=0 || rc=$?
+if [ "$rc" = 0 ] && grep -q "warning: bd note failed" <<<"$out"; then echo "ok   report_merge warns when the bd note fails"; pass=$((pass + 1)); else echo "FAIL report_merge bd warn (rc=$rc): $out"; failed=$((failed + 1)); fi
+
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]
