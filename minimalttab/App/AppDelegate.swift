@@ -16,7 +16,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private lazy var switcher = SwitcherController(
     panel: SwitcherPanel(),
     focuser: WindowFocuser { [windowCache] in windowCache.worker(for: $0) },
-    windows: { [windowCache] in windowCache.cache.orderedWindows })
+    windows: { [windowCache] in windowCache.cache.orderedWindows },
+    screen: { [weak self] in self?.panelScreen() })
+  private let displaySetting = PanelDisplaySetting(defaults: .standard)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     hotkey.onEffect = { [switcher] in switcher.run($0) }
@@ -24,6 +26,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     item.button?.image = NSImage(
       systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
     statusItem = item
+    NotificationCenter.default.addObserver(
+      forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+    ) { [weak self] _ in
+      MainActor.assumeIsolated { self?.rebuildMenu(self?.permission ?? .notAllowed) }
+    }
     let monitor = PermissionMonitor { [weak self] state in
       self?.rebuildMenu(state)
       self?.updateHotkey(state)
@@ -49,6 +56,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     rebuildMenu(permission)
   }
 
+  @objc func chooseDisplay(_ sender: NSMenuItem) {
+    let choice = DisplayChoice(stored: sender.representedObject as? String)
+    let name = DisplayProvider.connected.first { .display($0.id) == choice }?.name
+    displaySetting.set(choice, name: name ?? displaySetting.lastName)
+    rebuildMenu(permission)
+  }
+
+  private func panelScreen() -> NSScreen? {
+    let displays = DisplayProvider.connected
+    let target = PanelDisplay.target(
+      choice: displaySetting.choice, connected: displays.map(\.id),
+      main: DisplayProvider.mainID,
+      focused: DisplayProvider.displayID(at: windowCache.focusedWindowCenter),
+      mouse: DisplayProvider.mouseID)
+    return target.flatMap(DisplayProvider.screen(for:))
+  }
+
   func menuWillOpen(_ menu: NSMenu) {
     applyLoginStatus(loginItem.status, to: menu)
     #if DEBUG
@@ -64,9 +88,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     permission = state
     statusItem?.menu = makeStatusMenu(
       version: AppInfo.versionString(from: Bundle.main.infoDictionary),
-      permission: state, loginStatus: loginItem.status, target: self,
+      permission: state, loginStatus: loginItem.status,
+      displayEntries: PanelDisplay.menuEntries(
+        choice: displaySetting.choice, lastName: displaySetting.lastName,
+        displays: DisplayProvider.connected),
+      target: self,
       openSettings: #selector(openPermissionSettings),
-      toggleLogin: #selector(toggleLaunchAtLogin))
+      toggleLogin: #selector(toggleLaunchAtLogin),
+      chooseDisplay: #selector(chooseDisplay(_:)))
     statusItem?.menu?.delegate = self
     #if DEBUG
       if let menu = statusItem?.menu { debugWindows.attach(to: menu) }

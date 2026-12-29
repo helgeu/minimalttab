@@ -7,19 +7,24 @@ final class SwitcherController {
   private let panel: SwitcherPanel
   private let focuser: WindowFocusing
   private let windows: () -> [WindowInfo]
+  private let screen: () -> NSScreen?
   private var snapshot: [WindowInfo] = []
 
-  init(panel: SwitcherPanel, focuser: WindowFocusing, windows: @escaping () -> [WindowInfo]) {
+  init(
+    panel: SwitcherPanel, focuser: WindowFocusing, windows: @escaping () -> [WindowInfo],
+    screen: @escaping () -> NSScreen?
+  ) {
     self.panel = panel
     self.focuser = focuser
     self.windows = windows
+    self.screen = screen
   }
 
   func run(_ effect: SwitcherEffect) {
     switch effect {
     case .show(let step):
       snapshot = windows()
-      panel.show(SwitcherList.model(windows: snapshot, step: step))
+      panel.show(SwitcherList.model(windows: snapshot, step: step), on: screen())
     case .select(let step):
       panel.update(SwitcherList.model(windows: snapshot, step: step))
     case .commit(let step):
