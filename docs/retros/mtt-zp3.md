@@ -221,3 +221,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The first review found 4 MAJOR issues: stapler validate on the nested app always fails, notarytool has no --password @env: form, the trap missed the /private/var mount, and the PR title type failed the pr-title check.
 - Slowed us: The issue mixed script work with a real run that needs owner assets, so it was split into mtt-zp3.141 during review, and the acceptance and description fields needed a later edit.
 - Change: At planning time, put a real run that needs owner assets in its own issue, apart from the script work.
+
+## 2026-12-29 mtt-zp3.136: scripts/setup-signing.sh: Developer ID certificate, .p12 and GitHub secrets with two browser clicks
+- Went wrong: Four review rounds requested changes: security import -f openssl rejected the OpenSSL 3+ PKCS#8 key after the cert was issued; a --cer timeout dead end could burn a cert; the app-specific password was in notarytool argv; a test needed /usr/bin/expect, which the Linux lint job did not have.
+- Slowed us: The PR was CONFLICTING with main, so CI did not run and the APPROVE at 292fc8f could not be posted (mtt-zp3.145).
+- Change: Before an implementer writes a flow around Apple or OpenSSL tools, measure the tool behaviour in a throwaway keychain, as the reviewer did.
