@@ -34,6 +34,7 @@ switches to the selected window.
 | Bundle ID | `io.github.helgeu.minimalttab` |
 | Repo | `github.com/helgeu/minimalttab` (public) |
 | Retrospectives | Binding. Incident retro, step check, epic retro by a fresh agent; action items as `process` issues that the owner approves. See `docs/ai/RETRO.md`. |
+| Merge modes | 2026-12-29: merging runs in fast mode now. It switches to strict mode from the first stable release (`mtt-zp3.9`). See "Merge modes". |
 
 ### Option table
 
@@ -88,6 +89,24 @@ Start parallel agents only after `mtt-zp3.15` (the process rules) is merged.
 - Retrospectives: after each incident, at each closed issue, and at each
   closed epic. A fresh agent follows `docs/ai/RETRO.md`. The owner approves
   the resulting `process` issues.
+
+## Merge modes
+
+| Mode | Required checks | Branch state | Other |
+|---|---|---|---|
+| fast (now) | `lint`, `pr-title` | A branch need not be up to date. | The Mac `check` runs on PRs as optional, and on `main` after each merge. Run `scripts/check.sh` locally before every push. |
+| strict (from the first stable release, `mtt-zp3.9`) | `check`, `lint`, `pr-title` | A branch must be up to date. | A fresh review follows each branch update. |
+
+Switch mode with `scripts/merge-mode.sh strict` (or `fast`). The script is
+planned in `mtt-zp3.58`. Until it exists, set the branch protection by hand.
+Strict mode:
+
+```bash
+gh api -X PATCH repos/helgeu/minimalttab/branches/main/protection/required_status_checks \
+  --input - <<< '{"strict":true,"contexts":["check","lint","pr-title"]}'
+```
+
+Fast mode: use `"strict":false` and `"contexts":["lint","pr-title"]`.
 
 ## Bootstrap note
 
