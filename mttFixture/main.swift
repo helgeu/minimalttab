@@ -36,19 +36,23 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     (NSApp.keyWindow?.firstResponder as? NSTextView)?.string ?? ""
   }
 
+  private func makeWindow(title: String, index: Int, key: Bool) -> NSWindow {
+    let window = NSWindow(
+      contentRect: NSRect(x: 100 + index * 40, y: 300 - index * 40, width: 360, height: 200),
+      styleMask: [.titled, .closable, .miniaturizable],
+      backing: .buffered, defer: false)
+    window.title = title
+    window.isReleasedWhenClosed = false
+    let scroll = makeTextView()
+    window.contentView = scroll
+    window.makeFirstResponder(scroll.documentView)
+    if key { window.makeKeyAndOrderFront(nil) } else { window.orderBack(nil) }
+    return window
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     windows = titles.enumerated().map { index, title in
-      let window = NSWindow(
-        contentRect: NSRect(x: 100 + index * 40, y: 300 - index * 40, width: 360, height: 200),
-        styleMask: [.titled, .closable, .miniaturizable],
-        backing: .buffered, defer: false)
-      window.title = title
-      window.isReleasedWhenClosed = false
-      let scroll = makeTextView()
-      window.contentView = scroll
-      window.makeFirstResponder(scroll.documentView)
-      window.makeKeyAndOrderFront(nil)
-      return window
+      makeWindow(title: title, index: index, key: true)
     }
     NSApp.activate()
     if let pidFile {
@@ -85,6 +89,10 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     case "unminimize": target?.deminiaturize(nil)
     case "close": target?.close()
     case "dialog": openDialog()
+    case "open":
+      if let title, target == nil {
+        windows.append(makeWindow(title: title, index: windows.count, key: false))
+      }
     case "hide": NSApp.hide(nil)
     case "unhide": NSApp.unhide(nil)
     case "report-text":

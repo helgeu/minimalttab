@@ -36,6 +36,7 @@ scripts/e2e.sh smoke      # fixture, activate, keys, modifiers, minimize, dump s
 scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
 scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
+scripts/e2e.sh panel      # running app lists windows that were never focused
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
@@ -73,6 +74,7 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
 | `hotkey` | Starts MinimAltTab and waits for the log `event tap created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
 | `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
+| `panel` | Starts MinimAltTab, then the fixture with Alpha and Beta. After 20 s it opens Gamma, minimizes Beta, and fronts Alpha. Option+Tab logs `panel row` lines; all three fixture titles must be there. |
 | `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`), and `evt=ax.read`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
