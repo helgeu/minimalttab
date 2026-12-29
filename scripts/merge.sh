@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Merge a PR through the merge gate (AGENTS.md "Merge gate").
-# Usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run]
+# Usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run] [--bd <id>]
 # Reads fresh PR state from GitHub, refuses unless the gate holds, arms squash
 # auto-merge, then fast-forwards the main checkout and removes the PR worktree.
+# After the merge it prints the merge commit oid from gh; --bd <id> adds it to a bd note.
 # Env: MTT_MERGE_TIMEOUT (seconds to wait for MERGED, default 1800).
 set -euo pipefail
 
@@ -18,7 +19,7 @@ die() { echo "merge: $*" >&2; exit 1; }
 # ("REFUSE: <reason>"), then "ACTION: update-branch" when BEHIND, or "OK" when
 # nothing refuses. Exit 0 when OK, 1 when refused.
 # State shape:
-#   { state, mergeStateStatus, body, headRefOid,
+#   { state, isDraft, mergeStateStatus, body, headRefOid,
 #     comments: [{body, createdAt}],
 #     checks: [{name, status, conclusion}] }
 # The review binds to the head commit through the sha7 in its header. Nobody
@@ -39,6 +40,7 @@ decide() {
     | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
     | [
         (if $s.state != "OPEN" then "REFUSE: PR is \($s.state), not OPEN" else empty end),
+        (if $s.isDraft == true then "REFUSE: PR is a draft" else empty end),
         (if $r == null then "REFUSE: no review comment found (needs a \"## Review: <id> @ <sha7> — APPROVE\" first line)"
          elif ($r | verdict_ok | not) then "REFUSE: the latest review header is not an exact APPROVE: \($r | first_line)"
          elif ($r | sha7) != ($s.headRefOid[0:7]) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
@@ -81,12 +83,23 @@ read_mode() {
 
 fetch_state() {
   local pr="$1" raw
-  raw="$(gh pr view "$pr" --json state,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
+  raw="$(gh pr view "$pr" --json state,isDraft,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
   jq '{
-    state, mergeStateStatus, body, headRefName, headRefOid,
+    state, isDraft, mergeStateStatus, body, headRefName, headRefOid,
     comments: [.comments[] | {body, createdAt}],
     checks: [(.statusCheckRollup // [])[] | {name: (.name // .context), status: (.status // "COMPLETED"), conclusion: (.conclusion // .state)}]
   }' <<<"$raw"
+}
+
+# Print the merge commit oid from gh. With a bd id, add it to a bd note.
+report_merge() {
+  local pr="$1" bd_id="$2" sha
+  sha="$(gh pr view "$pr" --json mergeCommit --jq .mergeCommit.oid)" || die "gh pr view failed"
+  [ -n "$sha" ] && [ "$sha" != "null" ] || die "gh has no merge commit for PR #$pr"
+  echo "merge commit: $sha"
+  if [ -n "$bd_id" ]; then
+    bd update "$bd_id" --append-notes "PR #$pr merged as $sha" || die "bd note failed"
+  fi
 }
 
 main_checkout_ff() {
@@ -109,17 +122,18 @@ remove_pr_worktree() {
 }
 
 run() {
-  local pr="" subject="" body_file="" dry=0
+  local pr="" subject="" body_file="" dry=0 bd_id=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --subject) subject="${2:?--subject needs a value}"; shift 2 ;;
       --body-file) body_file="${2:?--body-file needs a value}"; shift 2 ;;
       --dry-run) dry=1; shift ;;
+      --bd) bd_id="${2:?--bd needs a value}"; shift 2 ;;
       -*) die "unknown option $1" ;;
       *) [ -z "$pr" ] || die "one PR number only"; pr="$1"; shift ;;
     esac
   done
-  [[ "$pr" =~ ^[0-9]+$ ]] || die "usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run]"
+  [[ "$pr" =~ ^[0-9]+$ ]] || die "usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run] [--bd <id>]"
   [ -n "$subject" ] || die "--subject is required"
   [ -f "$body_file" ] || die "--body-file must be an existing file"
 
@@ -163,6 +177,7 @@ run() {
     waited=$((waited + 10))
   done
   echo "PR #$pr merged"
+  report_merge "$pr" "$bd_id"
   main_checkout_ff
   remove_pr_worktree "$branch"
 }
