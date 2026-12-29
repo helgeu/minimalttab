@@ -1,12 +1,10 @@
 import ApplicationServices
 import Foundation
-import os
 
 /// Reads the windows of one app. All AX calls run on this worker's own serial
 /// queue, so a hung app blocks only its own queue. The main thread never calls AX.
 /// The mutable state is used only on `queue`, except `retained` (main thread only).
 final class AppWorker: @unchecked Sendable {
-  private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "windows")
   private static let timeout: Float = 0.25
   private static let debounce: DispatchTimeInterval = .milliseconds(100)
 
@@ -25,6 +23,7 @@ final class AppWorker: @unchecked Sendable {
   private let observer: AXObserver?
   private let deliver: @Sendable (Int32, [WindowInfo]) -> Void
   private let deliverFocus: @Sendable (Int32, UInt64?, CGPoint?) -> Void
+  private let report: AppWorkerReport
   private var retained: Unmanaged<AppWorker>?
 
   private var known: [(element: AXUIElement, id: UInt64)] = []
@@ -35,11 +34,13 @@ final class AppWorker: @unchecked Sendable {
 
   init(
     pid: Int32, deliver: @escaping @Sendable (Int32, [WindowInfo]) -> Void,
-    deliverFocus: @escaping @Sendable (Int32, UInt64?, CGPoint?) -> Void
+    deliverFocus: @escaping @Sendable (Int32, UInt64?, CGPoint?) -> Void,
+    report: @escaping AppWorkerReport = { _ in }
   ) {
     self.pid = pid
     self.deliver = deliver
     self.deliverFocus = deliverFocus
+    self.report = report
     app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, Self.timeout)
     queue = DispatchQueue(label: "io.github.helgeu.minimalttab.ax.\(pid)")
@@ -133,34 +134,24 @@ final class AppWorker: @unchecked Sendable {
   ) {
     queue.async { [self] in
       defer { done() }
-      guard let window = known.first(where: { $0.id == id })?.element else {
-        Self.log.notice("pid \(self.pid): focus target is gone")
-        return
-      }
+      guard let window = known.first(where: { $0.id == id })?.element else { return }
       for step in steps { run(step, on: window) }
     }
   }
 
   private func run(_ step: FocusStep, on window: AXUIElement) {
-    let result: AXError
     switch step {
     case .unhideApp:
       return
     case .unminimize:
-      result = AXUIElementSetAttributeValue(
-        window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+      AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
       waitUntilNotMinimized(window)
     case .raise:
-      result = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+      AXUIElementPerformAction(window, kAXRaiseAction as CFString)
     case .makeMain:
-      result = AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
+      AXUIElementSetAttributeValue(window, kAXMainAttribute as CFString, kCFBooleanTrue)
     case .activateApp:
-      result = AXUIElementSetAttributeValue(
-        app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
-    }
-    if result != .success {
-      Self.log.notice(
-        "pid \(self.pid): focus step \(String(describing: step)) failed, code \(result.rawValue)")
+      AXUIElementSetAttributeValue(app, kAXFrontmostAttribute as CFString, kCFBooleanTrue)
     }
   }
 
@@ -172,13 +163,14 @@ final class AppWorker: @unchecked Sendable {
 
   private func refresh() {
     guard !stopped else { return }
+    report(.readBegan)
     var value: CFTypeRef?
     let result = AXUIElementCopyAttributeValue(app, kAXWindowsAttribute as CFString, &value)
     guard result == .success, let elements = value as? [AXUIElement] else {
       retryLater(result)
       return
     }
-    if failures > 0 { Self.log.notice("pid \(self.pid): AX responsive again") }
+    if failures > 0 { report(.responsive) }
     failures = 0
     let entries = elements.map { element -> (element: AXUIElement, id: UInt64) in
       if let match = known.first(where: { CFEqual($0.element, element) }) { return match }
@@ -188,16 +180,19 @@ final class AppWorker: @unchecked Sendable {
       return (element, UInt64(pid) << 32 | counter)
     }
     known = entries
-    deliver(pid, entries.map { info(for: $0.element, id: $0.id) })
+    let infos = entries.map { info(for: $0.element, id: $0.id) }
+    report(.readSucceeded(windows: infos.count))
+    deliver(pid, infos)
   }
 
   // The old windows stay while the app fails. The app may only be slow.
   private func retryLater(_ result: AXError) {
     guard !stopped else { return }
     failures += 1
+    report(.readFailed(code: result.rawValue, attempt: failures))
     let delay = RefreshBackoff.delayMilliseconds(afterFailures: failures)
     if failures == RefreshBackoff.unresponsiveThreshold {
-      Self.log.notice("pid \(self.pid): AX unresponsive, code \(result.rawValue)")
+      report(.unresponsive(code: result.rawValue))
     }
     queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [self] in refresh() }
   }
@@ -208,7 +203,7 @@ final class AppWorker: @unchecked Sendable {
     for name in names {
       let result = AXObserverAddNotification(observer, element, name as CFString, refcon)
       if result != .success, result != .notificationAlreadyRegistered {
-        Self.log.debug("pid \(self.pid): subscribe \(name) failed, code \(result.rawValue)")
+        report(.subscribeFailed(notification: name, code: result.rawValue))
       }
     }
   }
