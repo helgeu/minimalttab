@@ -91,3 +91,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: README conflict after PR #34 sorted the rows
 - Slowed us: One conflict round
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.83: merge.sh: refuse draft PRs in dry run; take merge sha from gh
+- Went wrong: merge.sh did not fast-forward the main checkout after merging its own change
+- Slowed us: Waited for PR #33 to move the parser first
+- Change: Retry and always fast-forward in merge.sh (mtt-zp3.100)
