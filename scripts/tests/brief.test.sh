@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Test scripts/brief.sh with bd and gh stubbed. Run: scripts/tests/brief.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/../.." && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/brief-test.XXXXXX")"
