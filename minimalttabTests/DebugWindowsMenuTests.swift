@@ -23,5 +23,34 @@
       XCTAssertEqual(old.items.count, 0)
       XCTAssertEqual(new.items.count, 1)
     }
+
+    func testAttachKeepsMenuDelegate() {
+      let owner = MenuDelegateStub()
+      let menu = NSMenu()
+      menu.delegate = owner
+      DebugWindowsMenu { [] }.attach(to: menu)
+      XCTAssertTrue(menu.delegate === owner)
+    }
+
+    func testReloadUpdatesWindowCount() {
+      let count = Counter()
+      let debug = DebugWindowsMenu {
+        (0..<count.value).map {
+          WindowInfo(
+            id: UInt64($0), windowID: nil, pid: 1, bundleID: nil, appName: "A", title: "t",
+            isMinimized: false, isAppHidden: false, role: nil, subrole: nil)
+        }
+      }
+      let menu = NSMenu()
+      debug.attach(to: menu)
+      XCTAssertEqual(menu.items.first?.title, "Debug: Windows (0)")
+      count.value = 2
+      debug.reload()
+      XCTAssertEqual(menu.items.first?.title, "Debug: Windows (2)")
+    }
   }
+
+  private final class Counter { var value = 0 }
+
+  private final class MenuDelegateStub: NSObject, NSMenuDelegate {}
 #endif

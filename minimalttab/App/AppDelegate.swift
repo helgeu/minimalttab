@@ -46,6 +46,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   func menuWillOpen(_ menu: NSMenu) {
     applyLoginStatus(loginItem.status, to: menu)
+    #if DEBUG
+      debugWindows.reload()
+    #endif
   }
 
   private func updateHotkey(_ state: PermissionState) {
