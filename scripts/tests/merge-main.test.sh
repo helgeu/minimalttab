@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests for the clean-merge rule in merge.sh and for merge-main.sh.
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 ROOT="$PWD"
 # shellcheck source=scripts/merge.sh
