@@ -58,7 +58,11 @@ scratch files"), not what to avoid.
   acceptance item checked `[x]`, a reviewer APPROVE for the current head, and
   no unchecked items. Pin the merge to that head commit. Required checks
   depend on the merge mode; see `docs/PLAN.md` "Merge modes". Merges go through
-  `scripts/merge.sh`. This is the one home of the merge rule.
+  `scripts/merge.sh`. This is the one home of the merge rule. Owner-approved
+  2026-12-29: an APPROVE for an earlier head A also covers head H when every
+  commit from A to H is a merge of a commit on `origin/main` with no manual
+  edits (tree equals `git merge-tree --write-tree`); `scripts/merge-main.sh <pr>`
+  makes such a merge.
 
 ## Orchestrator role
 

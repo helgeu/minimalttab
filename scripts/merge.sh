@@ -19,8 +19,10 @@ die() { echo "merge: $*" >&2; exit 1; }
 # and a fresh review. See docs/PLAN.md "Merge modes". Output: one line per refusal
 # ("REFUSE: <reason>"), then "ACTION: update-branch" when BEHIND, or "OK" when
 # nothing refuses. Exit 0 when OK, 1 when refused.
+# A review for an earlier head is valid when state.cleanMerge is true (set by
+# clean_merge_chain; see AGENTS.md "Merge gate").
 # State shape:
-#   { state, isDraft, mergeStateStatus, body, headRefOid,
+#   { state, isDraft, mergeStateStatus, body, headRefOid, cleanMerge,
 #     comments: [{body, createdAt}],
 #     checks: [{name, status, conclusion}] }
 # The review binds to the head commit through the sha7 in its header. Nobody
@@ -41,7 +43,7 @@ decide() {
         (if $s.isDraft == true then "REFUSE: PR is a draft" else empty end),
         (if $r == null then "REFUSE: no review comment found (needs a \"## Review: <id> @ <sha7> — APPROVE\" first line)"
          elif ($r | verdict_ok | not) then "REFUSE: the latest review header is not an exact APPROVE: \($r | first_line)"
-         elif ($r | sha7) != ($s.headRefOid[0:7]) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
+         elif ($r | sha7) != ($s.headRefOid[0:7]) and ($s.cleanMerge != true) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
          else empty end),
         (if ($s | unchecked) then "REFUSE: the PR body has an unchecked [ ] item" else empty end),
         (if $r != null and ($r | unchecked) then "REFUSE: the latest review has an unchecked [ ] item" else empty end),
@@ -60,6 +62,48 @@ decide() {
   fi
   [ -z "$out" ] || echo "$out"
   echo "OK"
+}
+
+# Rule: the head H may sit on top of the approved head A when each commit from A
+# to H is a merge commit whose first parent is the previous commit, whose second
+# parent is reachable from origin/main, and whose tree equals the tree of
+# `git merge-tree --write-tree <first> <second>` (no manual edits; the repo
+# .gitattributes applies). Usage: clean_merge_chain <repo> <approved-sha7> <head-oid>
+# Prints the accepting rule on success. Prints the reason and returns 1 otherwise.
+clean_merge_chain() {
+  local repo="$1" a7="$2" cur="$3" ref="${MTT_MAIN_REF:-origin/main}" depth=0 p1 p2 extra tree want
+  [ -n "$a7" ] || { echo "no approved head"; return 1; }
+  while :; do
+    case "$cur" in "$a7"*) break ;; esac
+    depth=$((depth + 1))
+    [ "$depth" -le 10 ] || { echo "more than 10 merge commits on top of the approved head"; return 1; }
+    read -r _ p1 p2 extra <<<"$(git -C "$repo" rev-list --parents -n 1 "$cur" 2>/dev/null)" || true
+    [ -n "$p2" ] && [ -z "$extra" ] || { echo "commit ${cur:0:7} is not a two-parent merge commit"; return 1; }
+    git -C "$repo" merge-base --is-ancestor "$p2" "$ref" 2>/dev/null || { echo "second parent ${p2:0:7} of ${cur:0:7} is not on $ref"; return 1; }
+    want="$(git -C "$repo" merge-tree --write-tree "$p1" "$p2" 2>/dev/null)" || { echo "merge of ${p2:0:7} into ${p1:0:7} needs manual resolution"; return 1; }
+    want="${want%%$'\n'*}"
+    tree="$(git -C "$repo" rev-parse "$cur^{tree}")"
+    [ "$tree" = "$want" ] || { echo "merge commit ${cur:0:7} has manual edits (tree differs from the clean merge)"; return 1; }
+    cur="$p1"
+  done
+  [ "$depth" -gt 0 ] || { echo "head is the approved head"; return 1; }
+  echo "approved head $a7 + clean merge of main"
+}
+
+# Add cleanMerge to the state when the latest review is for an earlier head and
+# clean_merge_chain accepts the head. Usage: apply_clean_merge <pr>. Uses STATE_JSON.
+apply_clean_merge() {
+  local pr="$1" a7 head reason
+  a7="$(jq -r -L "$(dirname "${BASH_SOURCE[0]}")" 'include "review"; [.comments[] | select(is_review)] | sort_by(.createdAt) | last | if . != null and verdict_ok then sha7 else "" end' <<<"$STATE_JSON")"
+  head="$(jq -r '.headRefOid' <<<"$STATE_JSON")"
+  { [ -n "$a7" ] && [ "${head:0:7}" != "$a7" ]; } || return 0
+  git -C "$MAIN" fetch -q origin main "pull/$pr/head" 2>/dev/null || { echo "merge: cannot fetch PR head; no clean-merge rule" >&2; return 0; }
+  if reason="$(clean_merge_chain "$MAIN" "$a7" "$head")"; then
+    echo "merge: $reason"
+    STATE_JSON="$(jq '.cleanMerge = true' <<<"$STATE_JSON")"
+  else
+    echo "merge: clean-merge rule not met: $reason"
+  fi
 }
 
 # The mode comes from .github/merge-mode on origin/main.
@@ -165,6 +209,7 @@ run() {
   mode="$(read_mode)"
   echo "merge mode: $mode"
   fetch_state_settled "$pr"
+  apply_clean_merge "$pr"
   local result rc=0
   result="$(decide "$mode" <<<"$STATE_JSON")" || rc=$?
   echo "$result"
