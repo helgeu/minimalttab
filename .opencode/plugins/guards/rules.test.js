@@ -195,7 +195,7 @@ test("load and background messages name scripts/load.sh", () => {
 })
 
 const main = "/Users/me/git/minimalttab"
-const guard = { main, tmp: "/private/var/folders/ab/cd/T", cwd: main }
+const guard = { home: "/Users/me", main, tmp: "/private/var/folders/ab/cd/T", cwd: main }
 const wtGuard = { ...guard, cwd: main + "/.worktrees/feat-x" }
 
 const mainBlocked = [
@@ -211,6 +211,16 @@ const mainBlocked = [
   "sh -c 'echo hi > docs/x.md'",
   "cd docs && echo hi > x.md",
   "cat <<EOF > docs/x.md\nhi\nEOF",
+  "cd $TMPDIR/x && cd /Users/me/git/minimalttab && echo a > f",
+  "cd $HOME && echo a > /Users/me/git/minimalttab/f",
+  "cd $HOME/git/minimalttab && echo x > scripts/a.sh",
+  "cd ${HOME}/git/minimalttab && echo x > scripts/a.sh",
+  "cd ~/git/minimalttab && rm AGENTS.md",
+  "cd $(git rev-parse --show-toplevel) && echo x > AGENTS.md",
+  "cd - && echo x > AGENTS.md",
+  "cd && cd git/minimalttab && echo x > AGENTS.md",
+  "cd `pwd` && echo a > f",
+  "cd $OTHER && echo a > f",
 ]
 
 const mainAllowed = [
@@ -232,15 +242,37 @@ const mainAllowed = [
   "scripts/close.sh mtt-zp3.1",
   "git -C /Users/me/git/minimalttab pull --ff-only",
   "ls docs",
+  'cd "$TMPDIR/x" && git init && echo a > f',
+  "cd ${TMPDIR}/x && git init -q && echo a > f && git add f",
+  "mkdir -p $TMPDIR/x && cd $TMPDIR/x && echo a > f",
+  "cd $TMPDIR && echo a > f",
+  "cd ~ && echo a > f",
+  'cd "$HOME/x" && echo a > f',
+  "cd && echo a > f",
+  "cd $(mktemp -d) && echo a > $TMPDIR/f",
+  "cd /private/var/folders/ab/cd/T/x && echo a > f",
+  "cd /var/folders/ab/cd/T/x && echo a > f",
+  'cat > "$TMPDIR/f.sh" <<EOF\necho a\nEOF\nbash "$TMPDIR/f.sh"',
+  'cat > "${TMPDIR}/f.sh" <<\'EOF\'\necho a\nEOF',
+  "cd /Users/me/git/minimalttab && git status 2>&1 | head",
+  "cd /Users/me/git/minimalttab && git log > $TMPDIR/l",
+  "cd /Users/me/git/minimalttab && sed -n 1p README.md > $TMPDIR/o",
+  'sh -c \'cd "$TMPDIR/x" && echo a > f\'',
 ]
 
 for (const command of mainBlocked) {
-  test(`main checkout blocks: ${command}`, () => assert.equal(checkShell(command, roots, guard), MSG.mainEdit(main)))
+  test(`main checkout blocks: ${command}`, () =>
+    assert.ok([MSG.mainEdit(main), MSG.unknownCwd].includes(checkShell(command, roots, guard))))
 }
 
 for (const command of mainAllowed) {
   test(`main checkout allows: ${command}`, () => assert.equal(checkShell(command, roots, guard), null))
 }
+
+test("an unresolvable cd refuses relative writes", () => {
+  assert.equal(checkShell("cd $(mktemp -d) && git init && echo a > f", roots, guard), MSG.unknownCwd)
+  assert.equal(checkShell("cd $(mktemp -d) && git init", roots, guard), null)
+})
 
 test("main checkout rules are off without a guard", () => {
   assert.equal(checkShell("echo hi > docs/x.md", roots), null)
@@ -264,4 +296,10 @@ test("write tools allow worktrees, $TMPDIR and reads", () => {
   assert.equal(check("write", { filePath: main + "/.worktrees/feat-x/a.md" }, roots, guard), null)
   assert.equal(check("edit", { filePath: "/private/var/folders/ab/cd/T/x" }, roots, guard), null)
   assert.equal(check("read", { filePath: main + "/docs/x.md" }, roots, guard), null)
+})
+
+test("a /var/folders TMPDIR is allowed like /private/var/folders", () => {
+  const varGuard = { ...guard, tmp: "/var/folders/ab/cd/T" }
+  for (const c of ['cd "$TMPDIR/x" && echo a > f', "echo a > /private/var/folders/ab/cd/T/x", "cd /private/var/folders/ab/cd/T/x && echo a > f"])
+    assert.equal(checkShell(c, roots, varGuard), null)
 })
