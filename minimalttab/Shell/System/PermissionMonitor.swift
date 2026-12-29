@@ -45,18 +45,29 @@ final class PermissionMonitor {
   func openSettings() {
     let pane = PermissionPane.current
     // On 27.3 and later no known URL opens the list. Open Privacy & Security and explain.
-    let urls = pane.needsManualSteps ? [Self.privacyAndSecurityURL] : Self.settingsURLs
-    let opened = urls.lazy
+    if pane.needsManualSteps {
+      openPrivacyAndSecurityThenExplain(pane: pane)
+      return
+    }
+    let opened = Self.settingsURLs.lazy
       .compactMap(URL.init(string:))
       .contains { NSWorkspace.shared.open($0) }
     if !opened { Self.log.error("could not open settings") }
-    if pane.needsManualSteps {
-      // Open Settings first so the steps stay on screen; activate so the alert is in front of it.
-      NSApp.activate()
-      let alert = NSAlert()
-      alert.messageText = Permission.manualStepsTitle(pane: pane)
-      alert.informativeText = Permission.manualStepsText(pane: pane)
-      alert.runModal()
+  }
+
+  // The alert waits for the completion handler, so a System Settings that starts cold
+  // cannot cover it. Settings opens first so the steps stay on screen next to it.
+  private func openPrivacyAndSecurityThenExplain(pane: PermissionPane) {
+    guard let url = URL(string: Self.privacyAndSecurityURL) else { return }
+    NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
+      if let error { Self.log.error("could not open settings: \(error.localizedDescription)") }
+      DispatchQueue.main.async {
+        NSApp.activate()
+        let alert = NSAlert()
+        alert.messageText = Permission.manualStepsTitle(pane: pane)
+        alert.informativeText = Permission.manualStepsText(pane: pane)
+        alert.runModal()
+      }
     }
   }
 
