@@ -141,3 +141,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First attempt with .105 in one agent failed with a provider error
 - Slowed us: Relaunch
 - Change: One issue per agent brief
+
+## 2026-12-29 mtt-zp3.108: merge.sh: fast-forward only a clean main checkout on main; print the real behind-count
+- Went wrong: nothing
+- Slowed us: nothing
+- Change: Print behind-count on skip (mtt-zp3.111)
