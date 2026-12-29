@@ -201,3 +201,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The main-checkout guard did not expand ~ and $HOME, so a cd to the main checkout through them passed; the PR #69 review found it, not a test.
 - Slowed us: nothing
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.76: Your action: try the display setting with your displays
+- Went wrong: nothing
+- Slowed us: nothing
+- Change: Ask the owner for a result per numbered step: the reply 'the display works as expected' does not say whether step (2), unplug and plug in the chosen display, ran.
