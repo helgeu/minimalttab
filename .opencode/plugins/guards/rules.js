@@ -9,13 +9,15 @@ export const MSG = {
   push: "Push your own branch. Main changes only through a merged PR.",
   load: "Run load only through scripts/load.sh <workers> <seconds>, after the owner says OK.",
   background:
-    "Do not start background jobs with &. Use the script that does the job (scripts/run.sh, scripts/e2e.sh, or scripts/load.sh for load).",
+    "Run each command in the foreground. Use the script that does the job (scripts/run.sh, scripts/e2e.sh, or scripts/load.sh for load).",
   verify: "Fix the cause of the hook failure. Run scripts/check.sh.",
 }
 
 const SEARCH_TOOLS = new Set(["find", "rg", "grep", "fd", "du"])
 const LOAD_TOOLS = new Set(["yes", "stress", "stress-ng"])
-const WRAPPERS = new Set(["do", "then", "else", "elif", "sudo", "env", "xargs", "command", "exec", "nohup", "time"])
+const WRAPPERS = new Set(["do", "then", "else", "elif", "sudo", "env", "xargs", "command", "exec", "nohup", "time", "timeout", "nice", "watch", "{", "!"])
+const WRAPPER_VALUE_FLAGS = new Set(["-n", "-s", "-k", "--adjustment", "--interval", "--signal", "--kill-after"])
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
 const WRITE_TOOLS = new Set(["edit", "write", "patch"])
 const MERGE_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls\/\d+\/merge\/?$/
 const TMP_RE = /^(\/private)?\/tmp(\/|$)/
@@ -34,6 +36,41 @@ export function tokenize(command) {
     push()
     if (segments.at(-1).length) segments.push([])
   }
+  const heredocs = []
+  const skipBodies = (from) => {
+    let i = from
+    for (const delim of heredocs) {
+      while (i < command.length) {
+        let end = command.indexOf("\n", i)
+        if (end < 0) end = command.length
+        const line = command.slice(i, end)
+        i = Math.min(end + 1, command.length)
+        if (line.trim() === delim.name || (!delim.dash && line === delim.name)) break
+      }
+    }
+    heredocs.length = 0
+    return i
+  }
+  const readHeredoc = (from) => {
+    let j = from
+    const dash = command[j] === "-"
+    if (dash) j++
+    while (command[j] === " " || command[j] === "\t") j++
+    let name = ""
+    let q = ""
+    while (j < command.length) {
+      const ch = command[j]
+      if (q) {
+        if (ch === q) q = ""
+        else name += ch
+      } else if (ch === "'" || ch === '"') q = ch
+      else if (/[\s;|&<>()]/.test(ch)) break
+      else name += ch
+      j++
+    }
+    if (name) heredocs.push({ name, dash })
+    return j - 1
+  }
   for (let i = 0; i < command.length; i++) {
     const c = command[i]
     if (quote) {
@@ -48,8 +85,15 @@ export function tokenize(command) {
     } else if (c === "\\" && i + 1 < command.length) {
       word += command[++i]
       has = true
+    } else if (c === "<" && command[i + 1] === "<" && command[i + 2] !== "<" && command[i - 1] !== "<") {
+      push()
+      i = readHeredoc(i + 2)
     } else if (c === " " || c === "\t") push()
-    else if (c === ";" || c === "\n" || c === "|" || c === "&") {
+    else if (c === "(" || c === ")" || c === "`") split()
+    else if (c === "\n" && heredocs.length) {
+      split()
+      i = skipBodies(i + 1) - 1
+    } else if (c === ";" || c === "\n" || c === "|" || c === "&") {
       if (c === "&" && command[i - 1] === ">") continue
       if (c === "|" && command[i - 1] === ">") continue
       const single = c === "&" && command[i + 1] !== "&" && command[i - 1] !== "&" && command[i + 1] !== ">"
@@ -82,8 +126,14 @@ function argv(segment) {
   let i = 0
   while (i < words.length && typeof words[i] === "string") {
     const w = words[i]
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || WRAPPERS.has(w)) i++
-    else break
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) i++
+    else if (WRAPPERS.has(w)) {
+      i++
+      if (["timeout", "nice", "watch"].includes(w)) {
+        while (typeof words[i] === "string" && words[i].startsWith("-")) i += WRAPPER_VALUE_FLAGS.has(words[i]) ? 2 : 1
+        if (w === "timeout") i++
+      }
+    } else break
   }
   return words.slice(i)
 }
@@ -182,6 +232,18 @@ function checkTmpWrite(args) {
   return null
 }
 
+const ENDLESS = ["true", ":", "false", "1"]
+
+function isEndlessCondition(args) {
+  if (ENDLESS.includes(args[1])) return true
+  return (args[1] === "[" || args[1] === "[[") && ENDLESS.includes(args[2]) && ["]", "]]"].includes(args[3])
+}
+
+function shellScript(args) {
+  const i = args.findIndex((a) => typeof a === "string" && /^-[A-Za-z]*c[A-Za-z]*$/.test(a))
+  return i > 0 && typeof args[i + 1] === "string" ? args[i + 1] : ""
+}
+
 export function checkShell(command, roots = []) {
   for (const segment of tokenize(command)) {
     const args = argv(segment)
@@ -189,7 +251,12 @@ export function checkShell(command, roots = []) {
     const name = typeof args[0] === "string" ? base(args[0]) : ""
     if (segment.background) return MSG.background
     if (LOAD_TOOLS.has(name)) return MSG.load
-    if ((name === "while" || name === "until") && ["true", ":", "false"].includes(args[1])) return MSG.load
+    if ((name === "while" || name === "until") && isEndlessCondition(args)) return MSG.load
+    if (SHELLS.has(name) || name === "eval") {
+      const script = name === "eval" ? args.slice(1).filter((a) => typeof a === "string").join(" ") : shellScript(args)
+      const r = script ? checkShell(script, roots) : null
+      if (r) return r
+    }
     if (name === "pkill" || name === "killall") return MSG.kill
     if (name === "git") {
       const r = checkGit(args)
