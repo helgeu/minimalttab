@@ -74,8 +74,8 @@ enum Permission {
     System Settings opens at Privacy & Security.
     1. Click \(pane.name).
     2. Click the + button and choose MinimAltTab.
-    3. Click Bypass System Protections. MinimAltTab must see the windows of every app and raise the one you pick. Choose Apps limits it to a few apps, so the switcher would miss windows.
-    4. Enter your password and click Modify Settings.
+    3. Click Override System Protections. MinimAltTab must see the windows of every app and raise the one you pick. Choose Apps limits it to a few apps, so the switcher would miss windows.
+    4. Click OK next to each warning, click Allow System & App Protection Override, then enter your password.
     Do not use the Accessibility list. It is only for apps that Apple lists as assistive tools.
     """
   }

@@ -33,7 +33,8 @@ asks you to allow this once. The name of the setting depends on the macOS versio
 
 On macOS 27.3 and later, the menu item opens Privacy & Security and shows the steps:
 click System & App Protection Override, click +, choose MinimAltTab, and click
-Bypass System Protections. Choose Apps does not fit a window switcher, because the
+Override System Protections, then confirm each warning and click Allow System
+& App Protection Override. Choose Apps does not fit a window switcher, because the
 switcher must see the windows of every app.
 
 Apple's warning says that an app with this permission can fully control your Mac and

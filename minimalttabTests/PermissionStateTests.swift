@@ -60,7 +60,9 @@ final class PermissionStateTests: XCTestCase {
     XCTAssertTrue(pane(28, 0).needsManualSteps)
     let text = Permission.manualStepsText(pane: pane(27, 3))
     XCTAssertTrue(text.contains("+ button"))
-    XCTAssertTrue(text.contains("Bypass System Protections"))
+    XCTAssertTrue(text.contains("Override System Protections"))
+    XCTAssertTrue(text.contains("Allow System & App Protection Override"))
+    XCTAssertFalse(text.contains("Bypass"))
   }
 
   func testPollsOnlyWhenNotAllowed() {

@@ -193,7 +193,9 @@ Setup: run `scripts/reset-permissions.sh`.
    `Open <pane> Settings…`.
 4. Click `Open <pane> Settings…`. System Settings opens at Privacy & Security.
    On 27.3 and later an alert also lists the steps (click `<pane>`, +, choose
-   MinimAltTab, Bypass System Protections). Tell us if it opens the wrong page.
+   MinimAltTab, Override System Protections, OK on each warning, Allow System & App Protection
+   Override). Check that the alert is in front of System Settings and that the
+   button names match the sheet. Tell us if it opens the wrong page.
 5. Allow MinimAltTab in `<pane>`.
 6. Wait a few seconds. Open the menu again. It shows `<pane>: Allowed`. The
    open-settings item is gone. You did not restart the app.

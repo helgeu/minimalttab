@@ -14,11 +14,14 @@ extension PermissionPane {
 final class PermissionMonitor {
   private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "permission")
 
+  private static let privacyAndSecurityURL =
+    "x-apple.systempreferences:com.apple.preference.security"
+
   // Tried in order. The first URL is the one that works on macOS 27.2.1.
   private static let settingsURLs = [
     "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
     "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_Accessibility",
-    "x-apple.systempreferences:com.apple.preference.security",
+    privacyAndSecurityURL,
   ]
 
   private(set) var state: PermissionState
@@ -42,12 +45,14 @@ final class PermissionMonitor {
   func openSettings() {
     let pane = PermissionPane.current
     // On 27.3 and later no known URL opens the list. Open Privacy & Security and explain.
-    let urls = pane.needsManualSteps ? Array(Self.settingsURLs.suffix(1)) : Self.settingsURLs
+    let urls = pane.needsManualSteps ? [Self.privacyAndSecurityURL] : Self.settingsURLs
     let opened = urls.lazy
       .compactMap(URL.init(string:))
       .contains { NSWorkspace.shared.open($0) }
     if !opened { Self.log.error("could not open settings") }
     if pane.needsManualSteps {
+      // Open Settings first so the steps stay on screen; activate so the alert is in front of it.
+      NSApp.activate()
       let alert = NSAlert()
       alert.messageText = Permission.manualStepsTitle(pane: pane)
       alert.informativeText = Permission.manualStepsText(pane: pane)
