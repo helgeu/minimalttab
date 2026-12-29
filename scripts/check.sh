@@ -38,5 +38,7 @@ if [[ "$mode" != "--swift" ]]; then
   gitleaks detect --no-banner --redact
   step "shellcheck"
   lint_shell
+  step "script tests"
+  scripts/tests/retro-lib.test.sh
 fi
 echo "OK: all checks passed"

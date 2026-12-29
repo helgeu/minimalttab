@@ -39,7 +39,9 @@ scratch files"), not what to avoid.
   the scripts; they take the run lock (`docs/TESTING.md`).
 - **Paths.** Work in the repo, in `.worktrees/<name>` (one worktree per branch),
   and in `$TMPDIR`. Put scratch builds in the worktree `build/` folder.
-  Every path outside these folders causes an owner prompt.
+  Every path outside these folders causes an owner prompt. `$TMPDIR` is
+  private to each agent; hand results over through PR comments, bd notes, or
+  files in the worktree.
 - **E2E by default.** Verify behaviour with `scripts/e2e.sh`.
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
 - **Briefs.** The orchestrator copies the safety block of `docs/ai/BRIEF.md`

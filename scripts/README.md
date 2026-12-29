@@ -15,9 +15,13 @@
 | `stop.sh` | Stop the MinimAltTab that this worktree started (by recorded PID). There is no stop-by-name. |
 | `check-guards.sh` | Fail when a script stops a process outside `terminate_pid` in `lib.sh`, or uses `pkill`/`killall`. `check.sh` runs it. |
 | `worktree.sh` | `create <name> [branch]` makes `.worktrees/<name>` from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
+| `close.sh` | Close a beads issue and record the step check. `close.sh <id> --reason <r> --went-wrong <t> --slowed <t> --change <t> [--retro <path-or-url>] [--dry-run]`. Write "nothing" for an empty answer. It appends three lines to `docs/retros/<epic-id>.md` (the parent id; header created on first use) and skips the entry when all three are "nothing". An issue with label `process` and a title that starts "Incident:" needs `--retro`. Then it runs `bd close`. The script only edits the file in your worktree and prints a reminder: commit it in your next docs PR, so it reaches `main` through the normal review flow. No extra PR per close. |
+| `retro-lib.sh` | Pure helpers for `close.sh`. Tests: `scripts/tests/retro-lib.test.sh` (`check.sh` runs it). |
 | `fixture.sh` | Takes the run lock (the GUI lock). Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
 | `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`). Needs a GUI session and Device Control and Data Access for the terminal. Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
 | `reset-permissions.sh` | Reset the Device Control and Data Access permission for the app. |
+
+The `commit-msg` hook rejects a commit on a branch other than `main` (and not on a detached HEAD) without a trailer line `Agent-Role: implementer|reviewer|merger|retro|planner|orchestrator`. `git commit --trailer "Agent-Role: implementer"` adds it. Generated Merge, fixup and revert messages are exempt.
 
 The `pre-push` hook runs `vale-commit origin/main..HEAD` and blocks on alerts. It skips with a message when `vale-commit` is not installed.
 

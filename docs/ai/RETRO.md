@@ -18,7 +18,7 @@ The owner can start a retro at any time by saying "retro".
 | Trigger | Depth | File |
 |---|---|---|
 | **Incident**: something broke, a rule was broken, the owner was disturbed or blocked, a false test result, a false statement | Short entry: what happened, impact, root cause, change | Append to the day file `docs/retros/YYYY-MM-DD.md`. Use `YYYY-MM-DD-<slug>.md` only for an extra file on a busy day |
-| **Step check**: a beads issue closes | Three lines: what went wrong, what slowed us, what to change. Write a line for each answer that has content | Append to `docs/retros/<epic-id>.md` |
+| **Step check**: a beads issue closes | Three lines: what went wrong, what slowed us, what to change. Write a line for each answer that has content | Run `scripts/close.sh`; it appends to `docs/retros/<epic-id>.md` |
 | **Epic retro**: an epic closes | Full retro across all entries: patterns, and a check that earlier action items worked | `docs/retros/YYYY-MM-DD.md` (or `YYYY-MM-DD-<epic-id>.md`) |
 
 ## Meta-retro

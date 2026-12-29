@@ -19,3 +19,10 @@ run_bd_hook() {
     bd hooks run "$@"
   fi
 }
+
+readonly AGENT_ROLES='implementer|reviewer|merger|retro|planner|orchestrator'
+
+# Usage: has_role_trailer <message-file>. True when a line "Agent-Role: <role>" exists.
+has_role_trailer() {
+  grep -Eq "^Agent-Role: (${AGENT_ROLES})\$" "$1"
+}
