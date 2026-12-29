@@ -211,6 +211,8 @@ const mainBlocked = [
   "sh -c 'echo hi > docs/x.md'",
   "cd docs && echo hi > x.md",
   "cat <<EOF > docs/x.md\nhi\nEOF",
+  "cd $TMPDIR/x && cd /Users/me/git/minimalttab && echo a > f",
+  "cd $HOME && echo a > /Users/me/git/minimalttab/f",
 ]
 
 const mainAllowed = [
@@ -232,6 +234,23 @@ const mainAllowed = [
   "scripts/close.sh mtt-zp3.1",
   "git -C /Users/me/git/minimalttab pull --ff-only",
   "ls docs",
+  'cd "$TMPDIR/x" && git init && echo a > f',
+  "cd ${TMPDIR}/x && git init -q && echo a > f && git add f",
+  "mkdir -p $TMPDIR/x && cd $TMPDIR/x && echo a > f",
+  "cd $TMPDIR && echo a > f",
+  "cd /private/var/folders/ab/cd/T/x && echo a > f",
+  "cd /var/folders/ab/cd/T/x && echo a > f",
+  "cd ~ && echo a > f",
+  'cd "$HOME/x" && echo a > f',
+  "cd $(mktemp -d) && git init && echo a > f",
+  "cd - && echo a > f",
+  "cd && echo a > f",
+  'cat > "$TMPDIR/f.sh" <<EOF\necho a\nEOF\nbash "$TMPDIR/f.sh"',
+  'cat > "${TMPDIR}/f.sh" <<\'EOF\'\necho a\nEOF',
+  "cd /Users/me/git/minimalttab && git status 2>&1 | head",
+  "cd /Users/me/git/minimalttab && git log > $TMPDIR/l",
+  "cd /Users/me/git/minimalttab && sed -n 1p README.md > $TMPDIR/o",
+  'sh -c \'cd "$TMPDIR/x" && echo a > f\'',
 ]
 
 for (const command of mainBlocked) {
@@ -264,4 +283,10 @@ test("write tools allow worktrees, $TMPDIR and reads", () => {
   assert.equal(check("write", { filePath: main + "/.worktrees/feat-x/a.md" }, roots, guard), null)
   assert.equal(check("edit", { filePath: "/private/var/folders/ab/cd/T/x" }, roots, guard), null)
   assert.equal(check("read", { filePath: main + "/docs/x.md" }, roots, guard), null)
+})
+
+test("a /var/folders TMPDIR is allowed like /private/var/folders", () => {
+  const varGuard = { ...guard, tmp: "/var/folders/ab/cd/T" }
+  for (const c of ['cd "$TMPDIR/x" && echo a > f', "echo a > /private/var/folders/ab/cd/T/x", "cd /private/var/folders/ab/cd/T/x && echo a > f"])
+    assert.equal(checkShell(c, roots, varGuard), null)
 })

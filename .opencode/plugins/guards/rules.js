@@ -301,7 +301,8 @@ export function mainEditTarget(path, guard) {
   const tmpVar = /^\$\{?TMPDIR\}?(\/|$)/.test(path)
   if (tmpVar) return null
   if (path.startsWith("$") || path.startsWith("~")) return null
-  const full = resolve(guard.cwd, path)
+  if (!guard.cwd && !path.startsWith("/")) return null
+  const full = resolve(guard.cwd ?? "/", path)
   if (!underDir(full, guard.main)) return null
   if (underDir(full, resolve(guard.main, ".worktrees"))) return null
   if (guard.tmp && underDir(full, guard.tmp)) return null
@@ -328,6 +329,14 @@ function checkMainWrite(args, guard) {
   return hit ? MSG.mainEdit(guard.main) : null
 }
 
+// The directory after `cd <arg>`, or null when the shell would decide it (variable, ~, -, substitution).
+function cdTarget(dir, arg, tmp) {
+  if (typeof arg !== "string" || arg === "-" || arg.startsWith("-")) return null
+  const expanded = tmp ? arg.replace(/^\$\{?TMPDIR\}?(?=\/|$)/, tmp) : arg
+  if (/[$~`]/.test(expanded) || !dir) return /^\//.test(expanded) && !/[$~`]/.test(expanded) ? resolve(expanded) : null
+  return resolve(dir, expanded)
+}
+
 const ENDLESS = ["true", ":", "false", "1"]
 
 function isEndlessCondition(args) {
@@ -347,7 +356,7 @@ export function checkShell(command, roots = [], guard = null) {
     if (!args.length) continue
     const name = typeof args[0] === "string" ? base(args[0]) : ""
     const scoped = guard && { ...guard, cwd: dir }
-    if (scoped && name === "cd" && typeof args[1] === "string") dir = resolve(dir, args[1])
+    if (scoped && name === "cd") dir = cdTarget(dir, args[1], guard.tmp)
     if (segment.background) return MSG.background
     if (LOAD_TOOLS.has(name)) return MSG.load
     if ((name === "while" || name === "until") && isEndlessCondition(args)) return MSG.load
