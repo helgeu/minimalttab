@@ -40,6 +40,7 @@ export function tokenize(command) {
     if (segments.at(-1).length) segments.push([])
   }
   const heredocs = []
+  let arith = 0
   const skipBodies = (from) => {
     let i = from
     for (const delim of heredocs) {
@@ -59,6 +60,7 @@ export function tokenize(command) {
     const dash = command[j] === "-"
     if (dash) j++
     while (command[j] === " " || command[j] === "\t") j++
+    if (!/[A-Za-z_'"]/.test(command[j] ?? "")) return from - 1
     let name = ""
     let q = ""
     while (j < command.length) {
@@ -82,7 +84,22 @@ export function tokenize(command) {
       else word += c
       continue
     }
-    if (c === "'" || c === '"') {
+    if (arith) {
+      if (c === "(") arith++
+      else if (c === ")") arith--
+      if (c === " " || c === "\t") push()
+      else {
+        word += c
+        has = true
+      }
+      continue
+    }
+    if (c === "$" && command.startsWith("$((", i)) {
+      arith = 2
+      word += "$(("
+      has = true
+      i += 2
+    } else if (c === "'" || c === '"') {
       quote = c
       has = true
     } else if (c === "\\" && i + 1 < command.length) {
