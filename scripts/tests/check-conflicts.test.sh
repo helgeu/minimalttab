@@ -55,5 +55,10 @@ out="$(GIT_DIR="$tmp/nonexistent" "$SCRIPT" clean 2>&1)" || rc=$?
 [ "$rc" = 128 ] || fail "broken repo: expected exit 128, got $rc"
 case "$out" in *"2.38"*) fail "broken repo: printed the git 2.38 message: $out" ;; esac
 
+rc=0
+out="$(BASE_REF=origin/no-such NO_FETCH=1 "$SCRIPT" clean 2>&1)" || rc=$?
+[ "$rc" = 0 ] || fail "missing base: expected exit 0, got $rc"
+case "$out" in *"origin/no-such not found"*) ;; *) fail "missing base: output lacks the note: $out" ;; esac
+
 [ "$fails" = 0 ] || exit 1
 echo "check-conflicts tests passed"
