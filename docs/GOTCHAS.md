@@ -47,8 +47,9 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **`DEBUG` is not set by default.** `project.yml` sets
   `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug only.
 - **The window cache lists windows of all Spaces.** `kAXWindowsAttribute` returns
-  windows from other Spaces for many apps. v1 of the cache (mtt-zp3.4) keeps all
-  of them. Exact current-Space filtering needs window ids. It moves to mtt-zp3.5.
+  windows from other Spaces for many apps. The cache keeps all of them. Start-up
+  seeding (mtt-zp3.5) puts the on-screen windows of the current Space first. Windows
+  of other Spaces follow. Exact current-Space filtering is not done.
 - **Minimized windows and windows of hidden apps report subrole `AXDialog`.**
   Seen on macOS 27.2.1 (AX still lists these windows). A filter for
   `AXStandardWindow` alone drops them. The filter accepts `AXDialog` when the
@@ -57,8 +58,12 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **A hung app leaves the cache responsive.** Each app has its own serial queue and
   AX messaging timeout (0.25 s). A failed read keeps the old windows of that app.
   The main thread applies results and leaves AX calls to the workers.
-- **Window ids are per session until mtt-zp3.5.** The worker assigns
-  `pid << 32 | counter` and matches AX elements with `CFEqual`.
+- **Cache ids are per session.** The worker assigns `pid << 32 | counter` and
+  matches AX elements with `CFEqual`. The real window number is `windowID`
+  (from `_AXUIElementGetWindow`, looked up with `dlsym`; nil when missing).
+- **Start-up order seeds once.** After every app has delivered its first window
+  list (or after 3 s), the order of `CGWindowListCopyWindowInfo` (on-screen, layer 0)
+  ranks the visible windows. Minimized, hidden, and other-Space windows follow.
 - **A new `AXObserver` can fail early after app launch.** A failed read retries
   with back-off (0.5 s, 1 s, 2 s, ... max 10 s) until it works. The old windows
   stay meanwhile. The log says when an app is unresponsive.

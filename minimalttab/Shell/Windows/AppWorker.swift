@@ -215,7 +215,7 @@ final class AppWorker: @unchecked Sendable {
 
   private func info(for element: AXUIElement, id: UInt64) -> WindowInfo {
     WindowInfo(
-      id: id, windowID: nil, pid: pid, bundleID: nil, appName: "",
+      id: id, windowID: WindowNumber.of(element), pid: pid, bundleID: nil, appName: "",
       title: string(element, kAXTitleAttribute) ?? "",
       isMinimized: bool(element, kAXMinimizedAttribute) ?? false,
       isAppHidden: false,

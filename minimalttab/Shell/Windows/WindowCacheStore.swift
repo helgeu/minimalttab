@@ -13,6 +13,9 @@ final class WindowCacheStore {
   private var workers: [Int32: AppWorker] = [:]
   private var tokens: [NSObjectProtocol] = []
   private var started = false
+  private var awaitingFirstRead: Set<Int32> = []
+  private var seeded = false
+  private static let seedDeadline: TimeInterval = 3
 
   /// Safe to call many times. Call it only when the permission is allowed.
   func start() {
@@ -34,6 +37,10 @@ final class WindowCacheStore {
     ]
     NSWorkspace.shared.runningApplications.forEach(register)
     Self.log.notice("window cache started")
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.seedDeadline) { [weak self] in
+      MainActor.assumeIsolated { self?.seed() }
+    }
+    seedWhenReady()
   }
 
   private func observe(
@@ -56,6 +63,7 @@ final class WindowCacheStore {
     let pid = app.processIdentifier
     guard app.activationPolicy == .regular, pid != getpid(), workers[pid] == nil else { return }
     let name = app.localizedName ?? app.bundleIdentifier ?? "Unknown"
+    if !seeded { awaitingFirstRead.insert(pid) }
     dispatch(
       .appLaunched(
         AppRecord(pid: pid, bundleID: app.bundleIdentifier, appName: name, isHidden: app.isHidden)))
@@ -86,9 +94,32 @@ final class WindowCacheStore {
     dispatch(.appTerminated(pid: pid))
   }
 
+  /// Seeds the MRU order once, when every app that ran at start has delivered its
+  /// first window list. A hung app does not block: `seed` also runs after a deadline.
+  private func seedWhenReady() {
+    if !seeded, awaitingFirstRead.isEmpty { seed() }
+  }
+
+  private func seed() {
+    guard !seeded else { return }
+    seeded = true
+    awaitingFirstRead = []
+    let order = WindowStackOrder.onScreenFrontToBack()
+    Self.log.notice(
+      "start-up order: \(order.count) on-screen windows, window numbers \(WindowNumber.isAvailable ? "available" : "missing", privacy: .public)"
+    )
+    dispatch(.seeded(frontToBack: order))
+  }
+
   private func dispatch(_ change: WindowChange) {
+    switch change {
+    case .windowsReplaced(let pid, _), .appTerminated(let pid):
+      awaitingFirstRead.remove(pid)
+    default: break
+    }
     let before = cache
     cache = apply(cache, change)
+    defer { seedWhenReady() }
     guard cache != before else { return }
     switch change {
     case .windowsReplaced(let pid, _):
