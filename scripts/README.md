@@ -30,7 +30,7 @@
 | `test-merge-mode.sh` | Tests for `merge-mode.sh` with a fake `gh`. `check.sh` runs it. |
 | `test-merge.sh` | Fixture tests for the decision logic of `merge.sh`. `check.sh` runs it. |
 | `test.sh` | Generate and run the unit tests. |
-| `worktree.sh` | `create <name> [branch]` makes `.worktrees/<name>` from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
+| `worktree.sh` | `create <type>/<name> [branch]` makes `.worktrees/<type>-<name>` (branch keeps the `/`; a branch without a type prefix is refused, except with `--detach <sha>`) from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
 
 The `commit-msg` hook rejects a commit on a branch other than `main` (and not on a detached HEAD) without a trailer line `Agent-Role: implementer|reviewer|merger|retro|planner|orchestrator|owner`. `git commit --trailer "Agent-Role: implementer"` adds it. Generated Merge, fixup and revert messages are exempt.
 
