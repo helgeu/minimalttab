@@ -216,3 +216,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The review found that verify-release.sh prints 'ok: no get-task-allow' when codesign --entitlements fails, and that the 'unsigned app fails' test passes on Linux CI only because codesign is missing.
 - Slowed us: nothing
 - Change: A script test that expects a failure checks the failure message, not only a non-zero exit.
+
+## 2026-12-29 mtt-zp3.131: scripts/release.sh: archive, Developer ID export, signed dmg, notarize, staple
+- Went wrong: The first review found 4 MAJOR issues: stapler validate on the nested app always fails, notarytool has no --password @env: form, the trap missed the /private/var mount, and the PR title type failed the pr-title check.
+- Slowed us: The issue mixed script work with a real run that needs owner assets, so it was split into mtt-zp3.141 during review, and the acceptance and description fields needed a later edit.
+- Change: At planning time, put a real run that needs owner assets in its own issue, apart from the script work.
