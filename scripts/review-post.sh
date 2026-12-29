@@ -40,7 +40,8 @@ if head -n 1 "$body_file" | grep -q '^## Review:'; then
   die "the body must not contain the header line; the script writes it"
 fi
 
-oid="$(gh pr view "$pr" --json headRefOid --jq .headRefOid)" || die "gh pr view failed"
+view="$(gh pr view "$pr" --json headRefOid,statusCheckRollup 2>&1)" || die "gh pr view failed: $view"
+oid="$(jq -r .headRefOid <<<"$view")"
 if [ "$verdict" = "APPROVE" ] && [ "$skip_check" -eq 0 ]; then
   result="$(cat "$(git rev-parse --absolute-git-dir)/check-result" 2>/dev/null || true)"
   [ "$result" = "CHECK: PASS ${oid:0:7}" ] ||
@@ -49,15 +50,15 @@ fi
 if [ "$verdict" = "APPROVE" ]; then
   mode="$(git show origin/main:.github/merge-mode 2>/dev/null | tr -d '[:space:]' || true)"
   case "$mode" in
-    fast) required='["lint","pr-title"]' ;;
-    strict) required='["check","lint","pr-title"]' ;;
+    fast | strict) ;;
     *) die "cannot read .github/merge-mode on origin/main (got '${mode:-none}'); run git fetch origin" ;;
   esac
-  checks="$(gh pr checks "$pr" --json name,bucket 2>/dev/null || true)"
-  [ -n "$checks" ] || checks="[]"
-  notgreen="$(jq -r --argjson req "$required" '. as $c | [$req[] as $n | select(([$c[] | select(.name == $n and .bucket == "pass")] | length) == 0) | $n] | join(", ")' <<<"$checks")"
-  [ -z "$notgreen" ] ||
-    die "APPROVE needs the required CI checks green for the current head ($mode mode); not green: $notgreen. Wait for CI or fix the failure, then run again"
+  problems="$(jq -r -L "$(dirname "${BASH_SOURCE[0]}")" --arg mode "$mode" 'include "required-checks"; normalize_checks | check_problems($mode)' <<<"$view")" ||
+    die "could not read CI checks"
+  [ -z "$problems" ] ||
+    die "APPROVE needs the required CI checks green for head ${oid:0:7} ($mode mode):
+$problems
+Wait for CI or fix the failure, then run again"
 fi
 header="$(review_header "$name" "${oid:0:7}" "$verdict")" || exit 1
 
