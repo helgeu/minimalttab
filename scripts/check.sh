@@ -43,6 +43,7 @@ if [[ "$mode" != "--swift" ]]; then
   lint_shell
   step "script tests"
   scripts/tests/retro-lib.test.sh
+  scripts/tests/resume.test.sh
   if [ "${CI:-}" = "true" ]; then
     scripts/tests/load.test.sh
   else
