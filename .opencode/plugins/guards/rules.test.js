@@ -55,6 +55,27 @@ const blocked = [
   ["sleep 100 &", MSG.background],
   ["scripts/load.sh 2 5 &", MSG.background],
   ["sleep 5 & echo done", MSG.background],
+  ["sh -c 'yes > /dev/null'", MSG.load],
+  ['bash -c "yes | head -1"', MSG.load],
+  ["bash -lc 'pkill foo'", MSG.kill],
+  ["sh -c 'sleep 1 &'", MSG.background],
+  ["eval yes", MSG.load],
+  ["echo $(yes)", MSG.load],
+  ["echo `yes`", MSG.load],
+  ["(yes)", MSG.load],
+  ["(yes > /dev/null)", MSG.load],
+  ["{ yes; }", MSG.load],
+  ["timeout 5 yes", MSG.load],
+  ["timeout -s KILL 5 yes", MSG.load],
+  ["nice yes", MSG.load],
+  ["nice -n 10 yes", MSG.load],
+  ["watch yes", MSG.load],
+  ["watch -n 1 yes", MSG.load],
+  ["while [ 1 ]; do x; done", MSG.load],
+  ["while [ true ]; do x; done", MSG.load],
+  ["while [[ 1 ]]; do x; done", MSG.load],
+  ["cat <<EOF\nhello\nEOF\nyes", MSG.load],
+  ["cat <<'EOF' > out.txt\nyes\nEOF\npkill foo", MSG.kill],
 ]
 
 const allowed = [
@@ -113,6 +134,19 @@ const allowed = [
   "git status && git log -n 5",
   "git -C repo log -n 3",
   "git fetch origin",
+  "echo --yes 2>&1",
+  "bd create x -d 'a & b yes'",
+  'git commit -m "feat: yes & no `code`"',
+  "sh -c 'echo yes'",
+  'bash -c "echo hi && ls"',
+  "timeout 5 sleep 1",
+  "nice -n 5 make",
+  "while [ -f x ]; do sleep 1; done",
+  "cat <<EOF\nyes\n& pkill foo\nwhile true\nEOF",
+  "cat <<'EOF' | gh pr create --body-file -\nfix & yes\nrun $(yes)\nEOF",
+  "cat <<-EOF\n\tyes\n\tEOF\nls",
+  'gh pr create --title x --body "$(cat <<\'EOF\'\nbody & yes\nEOF\n)"',
+  "git log -n 1 <<< yes",
 ]
 
 for (const [command, message] of blocked) {
@@ -151,4 +185,5 @@ test("session start text", () => {
 test("load and background messages name scripts/load.sh", () => {
   assert.match(MSG.load, /scripts\/load\.sh/)
   assert.match(MSG.background, /scripts\/load\.sh/)
+  assert.doesNotMatch(MSG.background, /\bnot\b/i)
 })
