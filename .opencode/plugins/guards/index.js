@@ -29,8 +29,27 @@ export default {
     const roots = [canonical(cwd), canonical(ctx.location.project?.canonical ?? cwd)]
     if (process.env.TMPDIR) roots.push(canonical(process.env.TMPDIR))
 
-    await ctx.tool.hook("execute.before", (event) => {
-      const message = check(event.tool, event.input, roots)
+    const main = canonical(ctx.location.project?.canonical ?? cwd)
+    const tmp = process.env.TMPDIR ? canonical(process.env.TMPDIR) : ""
+    const isSubagent = new Map()
+    // Implementer and reviewer agents run as subagent sessions. The owner and orchestrator run top-level.
+    const subagent = async (event) => {
+      const sessionID = event.sessionID ?? event.session?.id ?? event.context?.sessionID
+      if (!sessionID) return false
+      if (!isSubagent.has(sessionID)) {
+        try {
+          const session = await ctx.session.get({ sessionID })
+          isSubagent.set(sessionID, Boolean(session?.parentID))
+        } catch {
+          return false
+        }
+      }
+      return isSubagent.get(sessionID)
+    }
+
+    await ctx.tool.hook("execute.before", async (event) => {
+      const guard = (await subagent(event)) ? { main, tmp, cwd } : null
+      const message = check(event.tool, event.input, roots, guard)
       if (message) throw new Error(message)
     })
 
