@@ -77,6 +77,9 @@ const blocked = [
   ["cat <<EOF\nhello\nEOF\nyes", MSG.load],
   ["cat <<'EOF' > out.txt\nyes\nEOF\npkill foo", MSG.kill],
   ["echo $((1<<2))\nyes", MSG.load],
+  ["echo $(( $(yes) ))", MSG.load],
+  ["echo $(( `yes` ))", MSG.load],
+  ["echo $((echo hi) ; yes)", MSG.load],
 ]
 
 const allowed = [
