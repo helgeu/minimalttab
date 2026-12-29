@@ -44,5 +44,16 @@ out="$("$SCRIPT" clean 2>&1)" || rc=$?
 [ "$rc" = 0 ] || fail "clean branch: expected exit 0, got $rc"
 [ -z "$out" ] || fail "clean branch: expected no output, got: $out"
 
+rc=0
+out="$("$SCRIPT" no-such-ref 2>&1)" || rc=$?
+[ "$rc" = 2 ] || fail "missing ref: expected exit 2, got $rc"
+case "$out" in *"not found"*) ;; *) fail "missing ref: output lacks 'not found': $out" ;; esac
+case "$out" in *"conflicts with"*) fail "missing ref: reported as conflict: $out" ;; esac
+
+rc=0
+out="$(GIT_DIR="$tmp/nonexistent" "$SCRIPT" clean 2>&1)" || rc=$?
+[ "$rc" = 128 ] || fail "broken repo: expected exit 128, got $rc"
+case "$out" in *"2.38"*) fail "broken repo: printed the git 2.38 message: $out" ;; esac
+
 [ "$fails" = 0 ] || exit 1
 echo "check-conflicts tests passed"
