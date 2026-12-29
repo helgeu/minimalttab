@@ -5,6 +5,19 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 cd "$ROOT"
 
+current_step="startup"
+step() { current_step="$*"; echo "==> $*"; }
+
+finish() {
+  local code=$?
+  local sha line
+  sha="$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)"
+  if [ "$code" -eq 0 ]; then line="CHECK: PASS $sha"; else line="CHECK: FAIL $current_step $sha"; fi
+  echo "$line" >"$(git rev-parse --absolute-git-dir)/check-result" || true
+  echo "$line"
+}
+trap finish EXIT
+
 shell_files() {
   git ls-files 'scripts/*.sh' '.githooks/*'
 }
@@ -50,4 +63,3 @@ if [[ "$mode" != "--swift" ]]; then
   step "guard plugin tests"
   node --test .opencode/plugins/guards/rules.test.js
 fi
-echo "OK: all checks passed"
