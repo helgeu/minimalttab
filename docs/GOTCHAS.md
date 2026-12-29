@@ -62,9 +62,29 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **A new `AXObserver` can fail early after app launch.** A failed read retries
   with back-off (0.5 s, 1 s, 2 s, ... max 10 s) until it works. The old windows
   stay meanwhile. The log says when an app is unresponsive.
+- **Login item pane name.** `SMAppService.mainApp` shows in System Settings →
+  General → Login Items & Extensions (macOS 15 to 27). Status `requiresApproval`
+  means the owner turned the item off there; `register()` does not turn it on
+  again. Use `SMAppService.openSystemSettingsLoginItems()` to open the pane.
+  The background list heading differs by version (App Background Activity on
+  26, Background App Activity on 27.2); the code names only the pane.
+  The code opens the pane with `SMAppService.openSystemSettingsLoginItems()`
+  (Apple API, no URL string). Sources:
+  https://support.apple.com/guide/mac-help/change-login-items-extensions-settings-mtusr003/27/mac/27
+  and https://developer.apple.com/documentation/servicemanagement/smappservice/opensystemsettingsloginitems()
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
+- **The panel must not activate the app.** The panel is a `.nonactivatingPanel`
+  with `orderFrontRegardless`. It never becomes key, so the front app keeps focus
+  and the `mtte2e` key guard stays valid.
+- **Focus needs more than `NSRunningApplication.activate()`.** MinimAltTab is not the
+  front app, so a plain `activate()` can be refused. The focus plan also sets the
+  app's `AXFrontmost`, raises the window, and sets it main. Un-minimize is
+  asynchronous: the worker waits until `AXMinimized` is false before the raise.
 
 ## Test harness
+
+- **`NSWorkspace.frontmostApplication` can be stale in a CLI tool.** `mtte2e keys`
+  reads the front PID from AX (`kAXFocusedApplicationAttribute`) before each key event.
 
 - **The terminal is the responsible process for TCC.** `mtte2e` run from
   Ghostty uses the Accessibility permission of Ghostty, not of `mtte2e`.
@@ -137,3 +157,4 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **Worktree sessions may read the main checkout.** `opencode.jsonc` allows
   `~/git/github/minimalttab/*` as an external directory for this reason.
 - **Every gate step must fail when its tool fails.** Use `set -euo pipefail`, never `|| true`, and never pipe a tool through a filter that hides its exit code. `scripts/test.sh` also reads the `.xcresult` and fails when a test fails or when 0 tests ran.
+- **Scripts run on macOS (BSD) and on the Linux CI runner (GNU).** Use only portable tools: edit a file through a temp file and `mv -f`, or through bash string replacement. Use the same `stat` and `date` flags on both systems (BSD `sed -i ''`, `stat -f`, `date -j` fail on GNU).

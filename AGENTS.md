@@ -56,8 +56,8 @@ scratch files"), not what to avoid.
   instruction, or GitHub auto-merge merges it. Merge only PRs with every
   acceptance item checked `[x]`, a reviewer APPROVE for the current head, and
   no unchecked items. Pin the merge to that head commit. Required checks
-  depend on the merge mode; see `docs/PLAN.md` "Merge modes". This is the one
-  home of the merge rule.
+  depend on the merge mode; see `docs/PLAN.md` "Merge modes". Merges go through
+  `scripts/merge.sh`. This is the one home of the merge rule.
 
 ## Orchestrator role
 
