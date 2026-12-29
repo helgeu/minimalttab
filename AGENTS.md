@@ -39,7 +39,9 @@ scratch files"), not what to avoid.
   the scripts; they take the run lock (`docs/TESTING.md`).
 - **Paths.** Work in the repo, in `.worktrees/<name>` (one worktree per branch),
   and in `$TMPDIR`. Put scratch builds in the worktree `build/` folder.
-  Every path outside these folders causes an owner prompt.
+  Every path outside these folders causes an owner prompt. `$TMPDIR` is
+  private to each agent; hand results over through PR comments, bd notes, or
+  files in the worktree.
 - **E2E by default.** Verify behaviour with `scripts/e2e.sh`.
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
 - **Briefs.** The orchestrator copies the safety block of `docs/ai/BRIEF.md`
@@ -60,6 +62,10 @@ scratch files"), not what to avoid.
 The orchestrator coordinates. It briefs agents, relays results, asks the owner,
 and keeps beads current. Agents do all investigation, code, docs, scripts,
 merges, and CI watching.
+
+Every commit carries a footer `Agent-Role: <role>`. Roles: `implementer`,
+`reviewer`, `merger`, `retro`, `planner`, `orchestrator`, `owner`. The
+`commit-msg` hook and a CI check enforce it.
 
 - Sonnet: implementation and merges.
 - Opus: planning, reviews, and retros. An Opus planning agent plans.

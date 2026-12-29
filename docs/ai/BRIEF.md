@@ -28,6 +28,11 @@ parts below. Copy the safety block verbatim.
 - Create a worktree with plain `git worktree add`. If the branch or folder
   exists, stop and report.
 - Claims about past actions: quote the source first.
+- `$TMPDIR` is private to each agent; hand results over through PR comments,
+  bd notes, or files in the worktree.
+- End every commit message with the footer line `Agent-Role: <role>` (your
+  role: implementer, reviewer, merger, retro, planner, orchestrator, or owner). The
+  `commit-msg` hook checks it. Add it with `git commit --trailer "Agent-Role: <role>"`.
 - Report anything that went wrong.
 ```
 

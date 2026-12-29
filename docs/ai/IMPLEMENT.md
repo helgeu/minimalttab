@@ -38,7 +38,9 @@ reviews your work.
    what a robot cannot judge. Stop processes by the PID you recorded. The
    scripts take the run lock.
 3. Commit with Conventional Commits. The subject says what changes; the body
-   says why. Footer: `Refs: mtt-zp3.N`.
+   says why. Footers: `Refs: mtt-zp3.N` and `Agent-Role: implementer`
+   (`git commit --trailer "Agent-Role: implementer"`). The `commit-msg` hook
+   rejects a commit without the role trailer.
 4. Run `vale-commit origin/main..HEAD` if it is installed. Fix all findings.
 5. Let every hook run. If a hook fails, fix the cause.
 
@@ -51,7 +53,8 @@ reviews your work.
 3. Report back: the PR URL, the check results, and any criterion you could not
    check (with the reason).
 4. Release your claim: `bd update <id> -s open -a -`.
-5. Leave the issue open. The orchestrator closes it after review and merge.
+5. Leave the issue open. The orchestrator closes it after review and merge,
+   with `scripts/close.sh` (it records the step check).
 6. Report anything that went wrong to the orchestrator so it can start an
    incident retro.
 

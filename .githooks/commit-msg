@@ -29,7 +29,16 @@ check_vale() {
     die "vale-commit found problems in the message."
 }
 
+check_role() {
+  local branch
+  branch="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+  case "$branch" in "" | main) return 0 ;; esac
+  has_role_trailer "$MSG_FILE" ||
+    die "add a trailer 'Agent-Role: ${AGENT_ROLES}' (footer line) to the commit message."
+}
+
 if ! is_generated; then
   check_subject
+  check_role
   check_vale
 fi
