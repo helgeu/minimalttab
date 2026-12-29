@@ -22,7 +22,7 @@ make_bin() {
   shift
   mkdir -p "$bin"
   local t
-  for t in bash env cat grep tr head find mktemp rm sleep dirname basename ls mkdir sed; do
+  for t in bash env cat grep tr head find mktemp rm sleep dirname basename ls mkdir sed awk cp touch; do
     ln -sf "$(command -v "$t")" "$bin/$t"
   done
   local name
@@ -45,20 +45,28 @@ for a in "$@"; do
   [ "$prev" = "-in" ] && inp="$a"
   prev="$a"
 done
+body() { grep -v -- '-----' "$1" | tr -d '\n'; }
 case "$sub" in
   version) echo "OpenSSL 3.2.0 23 Nov 2023" ;;
-  genrsa) echo "PRIVATE-KEY-A" >"$out" ;;
+  genrsa) printf -- '-----BEGIN PRIVATE KEY-----\nPRIVATE-KEY-A\n-----END PRIVATE KEY-----\n' >"$out" ;;
   req) echo "CSR" >"$out" ;;
   x509)
+    if grep -q GARBAGE "$inp" 2>/dev/null; then exit 1; fi
     case " $* " in
-      *" -pubkey "*) cat "$inp" ;;
+      *" -pubkey "*) body "$inp"; echo ;;
+      *" -fingerprint "*) echo "sha1 Fingerprint=${STUB_FP:-AA:BB:CC:DD:EE:FF:00:11:22:33:44:55:66:77:88:99:AA:BB:CC:DD}" ;;
       *" -subject "*) echo "subject=UID=TEAM123456,CN=Developer ID Application: Test Person (TEAM123456),OU=TEAM123456,O=Test Person,C=NO" ;;
       *) cat "$inp" >"$out" ;;
     esac
     ;;
-  pkey) echo "PUB-A" ;;
+  pkey) p="$(body "$inp")"; echo "PUB-${p#PRIVATE-KEY-}" ;;
   rand) echo "STUBPASSWORD/abc+defghij=KLMN" ;;
-  pkcs12) echo "P12" >"$out" ;;
+  pkcs12)
+    case " $* " in
+      *" -export "*) echo "P12" >"$out" ;;
+      *) printf -- '-----BEGIN CERTIFICATE-----\nPUB-A\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nPRIVATE-KEY-A\n-----END PRIVATE KEY-----\n' >"$out" ;;
+    esac
+    ;;
   base64) echo "B64DATA" ;;
 esac
 EOF
@@ -66,9 +74,31 @@ EOF
       security) cat >"$bin/security" <<'EOF'
 #!/usr/bin/env bash
 echo "security $*" >>"$STUB_LOG/argv.log"
-if [ "$1" = "find-identity" ]; then
-  echo '  1) ABCDEF "Developer ID Application: Test Person (TEAM123456)"'
-fi
+hash="${STUB_HASH:-AABBCCDDEEFF00112233445566778899AABBCCDD}"
+case "$1" in
+  import)
+    case " $* " in
+      *" -t cert "*) touch "$STUB_LOG/cert.imported" ;;
+      *" -f openssl "*)
+        if grep -q 'BEGIN PRIVATE KEY' "$2"; then echo "SecKeychainItemImport: Unknown format in import." >&2; exit 1; fi
+        ;;
+    esac
+    ;;
+  export)
+    prev=""
+    for a in "$@"; do
+      [ "$prev" = "-o" ] && echo "P12EXPORT" >"$a"
+      prev="$a"
+    done
+    ;;
+  find-identity)
+    [ -z "${STUB_NOID:-}" ] || exit 0
+    if [ -f "$STUB_LOG/cert.imported" ] || [ -n "${STUB_PREEXISTING:-}" ]; then
+      if [ -n "${STUB_INVALID:-}" ] && [[ " $* " == *" -v "* ]]; then exit 0; fi
+      echo "  1) $hash \"Developer ID Application: Test Person (TEAM123456)\""
+    fi
+    ;;
+esac
 EOF
         ;;
       gh) cat >"$bin/gh" <<'EOF'
@@ -84,12 +114,18 @@ EOF
       xcrun) cat >"$bin/xcrun" <<'EOF'
 #!/usr/bin/env bash
 echo "xcrun $*" >>"$STUB_LOG/argv.log"
+if [ -n "${STUB_XCRUN_FAIL:-}" ] && [[ " $* " == *" $STUB_XCRUN_FAIL "* ]]; then exit 1; fi
 exit 0
 EOF
         ;;
       open) cat >"$bin/open" <<'EOF'
 #!/usr/bin/env bash
 echo "open $*" >>"$STUB_LOG/argv.log"
+echo "$PPID" >"$STUB_LOG/script.pid"
+if [ -n "${STUB_DROP_CER:-}" ] && [[ "$1" == *developer.apple.com* ]]; then
+  if [ -n "${STUB_DROP_EXTRA:-}" ]; then printf '%s\n' "$STUB_DROP_EXTRA" >"$HOME/Downloads/aaa-other.cer"; fi
+  printf '%s\n' "${STUB_DROP_CONTENT:-PUB-A}" >"$HOME/Downloads/$STUB_DROP_CER"
+fi
 EOF
         ;;
     esac
@@ -101,17 +137,27 @@ ALL="uname openssl security gh xcrun open"
 # shellcheck disable=SC2086
 make_bin "$TMP/bin" $ALL
 
-# run <name> <stdin-text> <args...>: sets rc, out, and fresh $LOG / $WORK dirs.
+# prepare <name>: fresh $LOG, $WORK and $HOMEDIR.
+prepare() {
+  LOG="$TMP/$1/log"
+  WORK="$TMP/$1/tmp"
+  HOMEDIR="$TMP/$1/home"
+  mkdir -p "$LOG" "$WORK" "$HOMEDIR/Downloads"
+}
+
+script_env() {
+  env PATH="${RUN_PATH:-$TMP/bin}" TMPDIR="$WORK" HOME="$HOMEDIR" STUB_LOG="$LOG" \
+    MTT_SIGNING_KEYCHAIN="$HOMEDIR/login.keychain-db" \
+    MTT_SIGNING_WAIT_SECONDS="${W:-2}" MTT_SIGNING_POLL_SECONDS=0.2 "$@"
+}
+
+# run <name> <stdin-text> <args...>: sets rc, out; script is $RUN_SCRIPT (default the real one).
 run() {
   local name="$1" input="$2"
   shift 2
-  LOG="$TMP/$name/log"
-  WORK="$TMP/$name/tmp"
-  HOMEDIR="$TMP/$name/home"
-  mkdir -p "$LOG" "$WORK" "$HOMEDIR/Downloads"
+  prepare "$name"
   rc=0
-  printf '%b' "$input" | env PATH="${RUN_PATH:-$TMP/bin}" TMPDIR="$WORK" HOME="$HOMEDIR" STUB_LOG="$LOG" \
-    MTT_SIGNING_KEYCHAIN="$HOMEDIR/login.keychain-db" "$SCRIPT" "$@" >"$TMP/$name/out" 2>&1 || rc=$?
+  printf '%b' "$input" | script_env "${RUN_SCRIPT:-$SCRIPT}" "$@" >"$TMP/$name/out" 2>&1 || rc=$?
   out="$(cat "$TMP/$name/out")"
 }
 
@@ -127,6 +173,10 @@ expect_no_tmp() {
   left="$(find "$WORK" -mindepth 1 | head -n 1)"
   [ -z "$left" ] || fail "$1: temp dir left behind: $left"
 }
+expect_no_secrets() {
+  [ -z "$(find "$LOG" -name 'secret.*')" ] || fail "$1: a secret was set"
+}
+line_of() { grep -n -- "$1" "$LOG/argv.log" | head -n 1 | cut -d: -f1; }
 
 input="me@example.com\n\n$APP_PW\nn\n"
 
@@ -144,63 +194,187 @@ STUB_UNAME=Linux run pre-linux "" --dry-run
 expect_rc 1 "not macOS"
 expect_out "needs macOS" "not macOS"
 
-# ---- dry run changes nothing ----
-run dry "" --dry-run
-expect_rc 0 "dry run"
-expect_out "Nothing changed" "dry run"
-[ ! -e "$LOG/argv.log" ] || fail "dry run called a tool: $(cat "$LOG/argv.log")"
-expect_no_tmp "dry run"
+# ---- help and flags ----
+run help "" --help
+expect_rc 0 "help"
+expect_out "Usage: scripts/setup-signing.sh" "help"
+expect_out "--skip-cert" "help"
+run badflag "" --bogus
+expect_rc 1 "unknown flag"
+expect_out "unknown argument: --bogus" "unknown flag"
+run both "" --cer x --skip-cert
+expect_rc 1 "cer and skip-cert"
+expect_out "not both" "cer and skip-cert"
 
-# ---- full run: secrets through stdin only ----
-printf 'PUB-A\n' >"$TMP/good.cer"
-run ok "$input" --cer "$TMP/good.cer"
+# ---- dry run changes nothing ----
+for flags in "" "--skip-cert" "--cer /x.cer"; do
+  # shellcheck disable=SC2086
+  run dry "" --dry-run $flags
+  expect_rc 0 "dry run $flags"
+  expect_out "Nothing changed" "dry run $flags"
+  [ ! -e "$LOG/argv.log" ] || fail "dry run called a tool: $(cat "$LOG/argv.log")"
+  expect_no_tmp "dry run"
+done
+
+# ---- full run: key first, certificate secrets before notary, stdin only ----
+STUB_DROP_CER=whatever-name.cer STUB_DROP_EXTRA=PUB-B run ok "$input"
 expect_rc 0 "full run"
+expect_out "whatever-name.cer" "any .cer name, matched by public key"
 for n in MACOS_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID APPLE_ID NOTARY_APP_PASSWORD; do
   [ -f "$LOG/secret.$n" ] || fail "secret $n not set"
 done
 [ "$(cat "$LOG/secret.NOTARY_APP_PASSWORD")" = "$APP_PW" ] || fail "NOTARY_APP_PASSWORD value wrong"
 [ "$(cat "$LOG/secret.APPLE_TEAM_ID")" = "TEAM123456" ] || fail "APPLE_TEAM_ID value wrong"
 [ "$(cat "$LOG/secret.APPLE_ID")" = "me@example.com" ] || fail "APPLE_ID default wrong"
-[ "$(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")" = "STUBPASSWORDabcdefghijKLMN" ] || fail "p12 password not stripped/passed: $(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")"
+[ "$(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")" = "$STUB_P12_PW" ] || fail "p12 password wrong: $(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")"
 for secret in "$APP_PW" "$STUB_P12_PW" "B64DATA"; do
   if grep -qF "$secret" "$LOG/argv.log"; then fail "secret value in argv: $secret"; fi
   if grep -qF "$secret" "$TMP/ok/out"; then fail "secret value in output: $secret"; fi
 done
 grep -q 'gh secret set MACOS_CERT_P12_BASE64$' "$LOG/argv.log" || fail "gh argv shape"
 grep -q -- '-legacy' "$LOG/argv.log" || fail "OpenSSL 3 needs -legacy for pkcs12"
-grep -q 'security import .* -T /usr/bin/codesign' "$LOG/argv.log" || fail "key import without -T codesign"
-grep -q -- '-P ' "$LOG/argv.log" && fail "security import used -P"
+if grep -Eq 'security import.* -P ' "$LOG/argv.log"; then fail "security import used -P"; fi
+if grep -Eq 'security import.* -f openssl' "$LOG/argv.log"; then fail "key import used -f openssl"; fi
+grep -q 'security import .* -t priv .*-T /usr/bin/codesign' "$LOG/argv.log" || fail "key import without -T codesign"
+[ "$(line_of 'security import .* -t priv')" -lt "$(line_of 'open https://developer.apple.com')" ] || fail "key must be imported before the CSR upload"
+[ "$(line_of 'gh secret set APPLE_TEAM_ID')" -lt "$(line_of 'notarytool store-credentials')" ] || fail "certificate secrets must be set before the notary steps"
 grep -q 'notarytool history --keychain-profile minimalttab-notary' "$LOG/argv.log" || fail "notary profile not tested"
 expect_no_tmp "success"
-[ -f "$TMP/good.cer" ] || fail "answer n must keep the downloaded cer"
+[ -f "$HOMEDIR/Downloads/whatever-name.cer" ] || fail "answer n must keep the downloaded cer"
+
+# ---- the old key import (-f openssl) fails against a PKCS#8 key ----
+sed 's/-t priv -T/-t priv -f openssl -T/' "$SCRIPT" >"$TMP/old-setup-signing.sh"
+chmod +x "$TMP/old-setup-signing.sh"
+RUN_SCRIPT="$TMP/old-setup-signing.sh" STUB_DROP_CER=a.cer run old "$input"
+expect_rc 1 "old behaviour"
+expect_out "keychain import of the private key failed" "old behaviour"
 
 # ---- answer y deletes the downloaded cer ----
-printf 'PUB-A\n' >"$TMP/del.cer"
-run del "me@example.com\n\n$APP_PW\ny\n" --cer "$TMP/del.cer"
+STUB_DROP_CER=del.cer run del "me@example.com\n\n$APP_PW\ny\n"
 expect_rc 0 "delete cer"
-[ ! -e "$TMP/del.cer" ] || fail "answer y must delete the cer"
+[ ! -e "$HOMEDIR/Downloads/del.cer" ] || fail "answer y must delete the cer"
 
-# ---- skip flags ----
-run skip "me@example.com\nn\n" --cer "$TMP/good.cer" --skip-notary --skip-secrets
-expect_rc 0 "skip flags"
-grep -q 'xcrun notarytool' "$LOG/argv.log" && fail "--skip-notary ran notarytool"
-[ -z "$(find "$LOG" -name 'secret.*')" ] || fail "--skip-secrets set a secret"
-expect_no_tmp "skip flags"
+# ---- Downloads wait: an older file is ignored, timeout names a working command ----
+prepare old-file
+printf 'PUB-A\n' >"$HOMEDIR/Downloads/old.cer"
+touch -t 202001010000 "$HOMEDIR/Downloads/old.cer"
+rc=0
+printf 'me@example.com\n' | W=1 script_env "$SCRIPT" >"$TMP/old-file/out" 2>&1 || rc=$?
+out="$(cat "$TMP/old-file/out")"
+expect_rc 1 "older file ignored"
+expect_out "scripts/setup-signing.sh --cer <path-to-the-.cer>" "timeout message"
+expect_out "safe in the keychain" "timeout message"
+grep -q 'security import .* -t priv' "$LOG/argv.log" || fail "key must be in the keychain after a timeout"
+expect_no_secrets "timeout"
+expect_no_tmp "timeout"
 
-# ---- failure still removes the temp dir ----
-STUB_GH_FAIL=APPLE_ID run fail "$input" --cer "$TMP/good.cer"
-expect_rc 1 "gh failure"
-expect_out "gh secret set APPLE_ID failed" "gh failure"
-expect_no_tmp "failure"
+# ---- timeout, then the owner types the path ----
+printf 'PUB-A\n' >"$TMP/typed.cer"
+W=1 run typed "me@example.com\n$TMP/typed.cer\n\n$APP_PW\nn\n"
+expect_rc 0 "typed path"
+expect_out "typed.cer" "typed path"
 
 # ---- cert and key mismatch ----
 printf 'PUB-B\n' >"$TMP/bad.cer"
-run mismatch "$input" --cer "$TMP/bad.cer"
+W=1 run mismatch "me@example.com\n$TMP/bad.cer\n"
 expect_rc 1 "mismatch"
 expect_out "does not match the private key" "mismatch"
-grep -q '^security import' "$LOG/argv.log" && fail "mismatch still imported into the keychain"
-[ -z "$(find "$LOG" -name 'secret.*')" ] || fail "mismatch set a secret"
+expect_no_secrets "mismatch"
 expect_no_tmp "mismatch"
+
+# ---- unreadable .cer ----
+printf 'GARBAGE\n' >"$TMP/garbage.cer"
+run garbage "" --cer "$TMP/garbage.cer"
+expect_rc 1 "unreadable cer"
+expect_out "cannot read the certificate" "unreadable cer"
+expect_no_tmp "unreadable cer"
+
+# ---- --cer pairs a downloaded cer with the key in the keychain (resume) ----
+run resume "me@example.com\n$APP_PW\nn\n" --cer "$TMP/good.cer"
+expect_rc 1 "missing cer file"
+expect_out "no such file" "missing cer file"
+printf 'PUB-A\n' >"$TMP/good.cer"
+run resume "me@example.com\n$APP_PW\nn\n" --cer "$TMP/good.cer"
+expect_rc 0 "resume with --cer"
+if grep -q 'genrsa' "$LOG/argv.log"; then fail "--cer made a new key"; fi
+grep -q 'security export' "$LOG/argv.log" || fail "--cer must export the identity"
+[ "$(cat "$LOG/secret.APPLE_TEAM_ID")" = "TEAM123456" ] || fail "resume: team secret"
+if grep -Eq 'security import.* -P ' "$LOG/argv.log"; then fail "resume: security import used -P"; fi
+expect_no_tmp "resume"
+
+# ---- --skip-cert and the reuse offer ----
+STUB_PREEXISTING=1 run skipcert "me@example.com\n$APP_PW\n" --skip-cert
+expect_rc 0 "--skip-cert"
+if grep -q 'genrsa' "$LOG/argv.log"; then fail "--skip-cert made a new key"; fi
+[ "$(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")" = "$STUB_P12_PW" ] || fail "--skip-cert: p12 secret"
+STUB_PREEXISTING=1 run reuse "\nme@example.com\n$APP_PW\n"
+expect_rc 0 "reuse offer"
+expect_out "Reusing it wastes none" "reuse offer"
+if grep -q 'genrsa' "$LOG/argv.log"; then fail "reuse made a new key"; fi
+STUB_PREEXISTING=1 STUB_DROP_CER=new.cer run reuse-no "n\nme@example.com\n\n$APP_PW\nn\n"
+expect_rc 0 "decline reuse"
+grep -q 'genrsa' "$LOG/argv.log" || fail "declining reuse must make a new key"
+STUB_NOID=1 run skipcert-none "" --skip-cert
+expect_rc 1 "--skip-cert without identity"
+expect_out "no Developer ID Application identity" "--skip-cert without identity"
+
+# ---- identity checks ----
+STUB_NOID=1 STUB_DROP_CER=a.cer run noid "$input"
+expect_rc 1 "missing identity"
+expect_out "not found in the keychain" "missing identity"
+expect_no_secrets "missing identity"
+expect_no_tmp "missing identity"
+STUB_INVALID=1 STUB_DROP_CER=a.cer run invalid "$input"
+expect_rc 1 "invalid identity"
+expect_out "Developer ID - G2" "invalid identity"
+expect_out "https://www.apple.com/certificateauthority/" "invalid identity"
+STUB_HASH=FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF STUB_DROP_CER=a.cer run otherhash "$input"
+expect_rc 1 "other fingerprint"
+expect_out "not found in the keychain" "other fingerprint"
+expect_no_secrets "other fingerprint"
+
+# ---- failures after the certificate secrets keep the certificate usable ----
+STUB_XCRUN_FAIL=store-credentials STUB_DROP_CER=a.cer run notaryfail "$input"
+expect_rc 1 "notary failure"
+expect_out "run again with --skip-cert" "notary failure"
+[ -f "$LOG/secret.MACOS_CERT_P12_BASE64" ] && [ -f "$LOG/secret.APPLE_TEAM_ID" ] || fail "cert secrets must be set before the notary step"
+[ ! -f "$LOG/secret.APPLE_ID" ] || fail "APPLE_ID must wait for a working profile"
+expect_no_tmp "notary failure"
+STUB_GH_FAIL=APPLE_ID STUB_DROP_CER=a.cer run ghfail "$input"
+expect_rc 1 "gh failure"
+expect_out "gh secret set APPLE_ID failed" "gh failure"
+expect_no_tmp "gh failure"
+
+# ---- skip flags ----
+STUB_DROP_CER=a.cer run skip "me@example.com\nn\n" --skip-notary --skip-secrets
+expect_rc 0 "skip flags"
+if grep -q 'xcrun notarytool' "$LOG/argv.log"; then fail "--skip-notary ran notarytool"; fi
+expect_no_secrets "--skip-secrets"
+expect_no_tmp "skip flags"
+
+# ---- a signal removes the temp dir ----
+# check-guards.sh allows only terminate_pid (SIGTERM); INT and HUP share the same trap line.
+# shellcheck source=scripts/lib.sh
+source "$HERE/../lib.sh"
+sig=TERM
+{
+  prepare "sig-$sig"
+  printf 'me@example.com\n' >"$TMP/sig-$sig/in"
+  W=60 script_env "$SCRIPT" <"$TMP/sig-$sig/in" >"$TMP/sig-$sig/out" 2>&1 &
+  bg=$!
+  tries=0
+  until [ -f "$LOG/script.pid" ] || [ "$tries" -ge 50 ]; do
+    sleep 0.2
+    tries=$((tries + 1))
+  done
+  [ -f "$LOG/script.pid" ] || fail "signal $sig: script did not reach the wait"
+  sleep 0.5
+  terminate_pid "$(cat "$LOG/script.pid")"
+  rc=0
+  wait "$bg" || rc=$?
+  [ "$rc" -ne 0 ] || fail "signal $sig: script exited 0"
+  expect_no_tmp "signal $sig"
+}
 
 # ---- Team ID from a fixture subject ----
 subject='UID=ABCDE12345,CN=Developer ID Application: Test Person (ABCDE12345),OU=ABCDE12345,O=Test Person,C=NO'
@@ -215,10 +389,6 @@ if (
   source "$SCRIPT"
   team_id_from_subject "CN=No Team,O=X"
 ); then fail "subject without OU must fail"; fi
-
-# ---- unknown flag ----
-run badflag "" --bogus
-expect_rc 1 "unknown flag"
 
 if [ "$fails" -ne 0 ]; then exit 1; fi
 echo "setup-signing tests ok"
