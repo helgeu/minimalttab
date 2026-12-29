@@ -173,3 +173,18 @@ start_instance() {
   echo "$pid" >"$INSTANCE_FILE"
   echo "started MinimAltTab pid $pid"
 }
+
+# ---- Review header ----------------------------------------------------------
+# The exact first line of a review comment. scripts/merge.sh parses it.
+# Usage: review_header <name> <sha7> <APPROVE|CHANGES_REQUESTED>
+review_header() {
+  local name="${1:?name required}" sha7="${2:?sha7 required}" verdict="${3:?verdict required}"
+  [[ "$name" =~ ^[^[:space:]]+$ ]] || { echo "review name must not contain spaces: '$name'" >&2; return 1; }
+  [[ "$sha7" =~ ^[0-9a-f]{7}$ ]] || { echo "sha7 must be 7 lowercase hex characters: '$sha7'" >&2; return 1; }
+  case "$verdict" in
+    APPROVE) ;;
+    CHANGES_REQUESTED) verdict="CHANGES REQUESTED" ;;
+    *) echo "verdict must be APPROVE or CHANGES_REQUESTED: '$verdict'" >&2; return 1 ;;
+  esac
+  printf '## Review: %s @ %s — %s\n' "$name" "$sha7" "$verdict"
+}

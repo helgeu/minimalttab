@@ -2,8 +2,10 @@
 
 | Script | Use |
 |---|---|
+| `brief.sh` | `<role> <issue-id> [--pr <n>]` prints an agent brief: the task from `bd show`, the workflow file for the role (implementer, reviewer, retro, merger), the safety block copied byte for byte from `docs/ai/BRIEF.md`, and the report section. For a reviewer with `--pr` it adds the PR URL, the head sha7, and the exact review header. Tests: `scripts/tests/brief.test.sh`. |
 | `build-harness.sh` | Build the test fixture app `mttFixture` and the helper `mtte2e` (Debug). `check.sh` runs it. |
 | `build.sh` | Generate and build (Debug) into `build/`. |
+| `check-conflicts.sh` | `[ref]` (default `HEAD`) fetches `origin/main` and runs `git merge-tree --write-tree`. Exit 1 with the list of conflicting files. The `pre-push` hook runs it for branch pushes (not `main`, not tags). It skips when git is older than 2.38. Tests: `scripts/tests/check-conflicts.test.sh`. |
 | `check-guards.sh` | Fail when a script stops a process outside `terminate_pid` in `lib.sh`, or uses `pkill`/`killall`. `check.sh` runs it. |
 | `check-roles.sh` | Fail when a commit in a range (default `origin/main..HEAD`, merge commits and `[bot]` authors ignored) has no valid `Agent-Role:` trailer. CI runs it in the `lint` job. |
 | `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. |
@@ -21,6 +23,7 @@
 | `reset-permissions.sh` | Reset the Device Control and Data Access permission for the app. |
 | `resume.sh` | Read only. Print owner-rule, agent-rule (`hard-rule*`, `orchestrator-*`) and RESUME memories in full, open PRs (head sha7, review verdict, stale or matching, draft, mergeable), in-progress and owner-labelled items, worktrees with dirty state, and the process/feature balance (label `deterministic` tasks are listed apart and not counted) with a warning when more than 1 process task runs per 2 feature tasks. Tests inject JSON through `MTT_RESUME_MEMORIES`, `MTT_RESUME_PRS`, `MTT_RESUME_ISSUES`: `scripts/tests/resume.test.sh`. Review header parsing lives in `scripts/review.jq`, shared with `merge.sh`. |
 | `retro-lib.sh` | Pure helpers for `close.sh`. Tests: `scripts/tests/retro-lib.test.sh` (`check.sh` runs it). |
+| `review-post.sh` | `<pr> <APPROVE\|CHANGES_REQUESTED> --name <reviewer> --body-file <f>` posts a review verdict. It reads the PR head sha from GitHub, writes the first line `## Review: <name> @ <sha7> — <VERDICT>` (the header comes from `review_header` in `lib.sh`), refuses a body with `[ ]`, posts with `gh pr comment`, and prints the comment URL. Reviewers post verdicts only through it. Tests: `scripts/tests/review-post.test.sh`. |
 | `run.sh` | Take the run lock, build, and open the app. Stops only the instance this worktree started. Refuses next to a foreign instance. |
 | `stop.sh` | Stop the MinimAltTab that this worktree started (by recorded PID). There is no stop-by-name. |
 | `test-merge-mode.sh` | Tests for `merge-mode.sh` with a fake `gh`. `check.sh` runs it. |

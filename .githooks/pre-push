@@ -30,9 +30,23 @@ check_commit_messages() {
   vale-commit origin/main..HEAD || die "vale-commit reported alerts. Fix the commit messages, then push again."
 }
 
+check_conflicts() {
+  local local_ref local_sha
+  while read -r local_ref local_sha _ _; do
+    case "$local_ref" in
+      refs/heads/main) continue ;;
+      refs/heads/*) ;;
+      *) continue ;;
+    esac
+    [ "$local_sha" = "$ZERO" ] && continue
+    "$(dirname "$0")/../scripts/check-conflicts.sh" "$local_sha" || die "the branch conflicts with origin/main."
+  done
+}
+
 require_tool gitleaks "Install it with the nix setup."
 # Read the ref lines before vale-commit can use stdin.
 refs="$(cat)"
 check_commit_messages </dev/null
+check_conflicts <<<"$refs"
 scan_pushed_refs <<<"$refs"
 run_bd_hook pre-push "$@"

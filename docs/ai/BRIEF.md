@@ -42,3 +42,4 @@ parts below. Copy the safety block verbatim.
 - Run one GUI agent at a time. It owns the app instance, the screen, and the
   keyboard. Give parallel agents code and unit-test work.
 - Choose the model by the split in `AGENTS.md` "Orchestrator role".
+- Build every brief with `scripts/brief.sh <role> <id> [--pr <n>]`. It copies the safety block from this file.

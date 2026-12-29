@@ -25,8 +25,13 @@ check_subject() {
 
 check_vale() {
   has_tool vale-commit || return 0
-  grep -v '^#' "$MSG_FILE" | vale-commit - >&2 ||
-    die "vale-commit found problems in the message."
+  local out rc=0
+  out="$(grep -v '^#' "$MSG_FILE" | vale-commit - 2>&1)" || rc=$?
+  [ -z "$out" ] || printf '%s\n' "$out" >&2
+  [ "$rc" -eq 0 ] || die "vale-commit found problems in the message."
+  # vale-commit exits 0 for suggestion-level alerts; treat every alert as a failure.
+  [[ "$out" == *" checked, 0 with alerts,"* ]] ||
+    die "vale-commit reported alerts. Fix the message."
 }
 
 check_role() {
