@@ -17,10 +17,12 @@ Then wait for "yes".
 
 ## Load and stress tests
 
-A load or stress test uses CPU, memory, disk, or many processes. Announce it
-with the four points above. Wait for "yes". Run it only through
+A load or stress test uses CPU, memory, disk, or many processes. A load test
+through `scripts/load.sh` with at most 2 workers and 2 seconds needs no OK.
+For anything larger, announce it with the four points above and wait for
+"yes". Run every load test only through
 `scripts/load.sh`: it records PIDs, stops all workers with a trap, and has a
-hard time limit. A trap cannot catch SIGKILL; each worker also stops by itself at its time limit (60 s at most). The load test of `load.sh` runs only in CI (`CI=true`), never in the local gate. After the test, check that no worker runs.
+hard time limit. A trap cannot catch SIGKILL; each worker also stops by itself at its time limit (60 s at most). The load test of `load.sh` (2 workers, 2 seconds) runs in the local gate and is skipped in CI (`CI=true`). After the test, check that no worker runs.
 
 ## Preflight checks
 

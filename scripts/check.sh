@@ -45,8 +45,8 @@ if [[ "$mode" != "--swift" ]]; then
   step "script tests"
   for t in scripts/tests/*.test.sh scripts/tests/test-*.sh; do
     [ -e "$t" ] || continue
-    if [ "$t" = "scripts/tests/load.test.sh" ] && [ "${CI:-}" != "true" ]; then
-      echo "load.test.sh skipped (CI only)"
+    if [ "$t" = "scripts/tests/load.test.sh" ] && [ "${CI:-}" = "true" ]; then
+      echo "load.test.sh skipped (local only)"
       continue
     fi
     "$t"
