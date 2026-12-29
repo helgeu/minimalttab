@@ -62,6 +62,16 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **A new `AXObserver` can fail early after app launch.** A failed read retries
   with back-off (0.5 s, 1 s, 2 s, ... max 10 s) until it works. The old windows
   stay meanwhile. The log says when an app is unresponsive.
+- **Login item pane name.** `SMAppService.mainApp` shows in System Settings →
+  General → Login Items & Extensions (macOS 15 to 27). Status `requiresApproval`
+  means the owner turned the item off there; `register()` does not turn it on
+  again. Use `SMAppService.openSystemSettingsLoginItems()` to open the pane.
+  The background list heading differs by version (App Background Activity on
+  26, Background App Activity on 27.2); the code names only the pane.
+  The code opens the pane with `SMAppService.openSystemSettingsLoginItems()`
+  (Apple API, no URL string). Sources:
+  https://support.apple.com/guide/mac-help/change-login-items-extensions-settings-mtusr003/27/mac/27
+  and https://developer.apple.com/documentation/servicemanagement/smappservice/opensystemsettingsloginitems()
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
 - **The panel must not activate the app.** The panel is a `.nonactivatingPanel`
   with `orderFrontRegardless`. It never becomes key, so the front app keeps focus
