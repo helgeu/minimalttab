@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixture tests for the decision logic in merge.sh, and a dry run with a fake gh.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 # shellcheck source=scripts/merge.sh
 source scripts/merge.sh
 

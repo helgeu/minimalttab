@@ -36,14 +36,10 @@ if [[ "$mode" != "--swift" ]]; then
   scripts/check-guards.sh
   step "gitleaks"
   gitleaks detect --no-banner --redact
-  step "merge script tests"
-  scripts/test-merge.sh
-  scripts/test-merge-mode.sh
-  scripts/test-worktree.sh
   step "shellcheck"
   lint_shell
   step "script tests"
-  for t in scripts/tests/*.test.sh scripts/tests/test-*.sh; do
+  for t in scripts/tests/*.test.sh; do
     [ -e "$t" ] || continue
     if [ "$t" = "scripts/tests/load.test.sh" ] && [ "${CI:-}" = "true" ]; then
       echo "load.test.sh skipped (local only)"

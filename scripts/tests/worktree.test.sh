@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for worktree.sh in a temp git repo. Changes nothing outside $TMPDIR.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 pass=0
 failed=0

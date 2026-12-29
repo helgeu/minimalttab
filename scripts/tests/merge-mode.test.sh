@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for merge-mode.sh with a fake gh. Changes nothing on GitHub.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 pass=0
 failed=0

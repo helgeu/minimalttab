@@ -40,8 +40,9 @@ export default {
         try {
           const session = await ctx.session.get({ sessionID })
           isSubagent.set(sessionID, Boolean(session?.parentID))
-        } catch {
-          return false
+        } catch (error) {
+          console.warn(`minimalttab.guards: session lookup failed, main checkout guard is off for ${sessionID}: ${error?.message ?? error}`)
+          isSubagent.set(sessionID, false)
         }
       }
       return isSubagent.get(sessionID)
