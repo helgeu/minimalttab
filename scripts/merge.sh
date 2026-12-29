@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Merge a PR through the merge gate (AGENTS.md "Merge gate").
+# Usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run]
+# Reads fresh PR state from GitHub, refuses unless the gate holds, arms squash
+# auto-merge, then fast-forwards the main checkout and removes the PR worktree.
+# Env: MTT_MERGE_TIMEOUT (seconds to wait for MERGED, default 1800).
+set -euo pipefail
+
+MAIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+MAIN="$(cd "$(git -C "$MAIN" rev-parse --git-common-dir)/.." && pwd)"
+
+die() { echo "merge: $*" >&2; exit 1; }
+
+# Pure decision. Usage: decide <fast|strict>. Input: PR state JSON on stdin.
+# fast: required checks lint + pr-title; BEHIND is fine and the review stays valid.
+# strict: required checks check + lint + pr-title; BEHIND asks for update-branch
+# and a fresh review. See docs/PLAN.md "Merge modes". Output: one line per refusal
+# ("REFUSE: <reason>"), then "ACTION: update-branch" when BEHIND, or "OK" when
+# nothing refuses. Exit 0 when OK, 1 when refused.
+# State shape:
+#   { state, mergeStateStatus, body, headRefOid,
+#     comments: [{body, createdAt}],
+#     checks: [{name, status, conclusion}] }
+# The review binds to the head commit through the sha7 in its header. Nobody
+# checks who wrote the comment: all agents share one gh account, so the sha7
+# is the guard, not the author.
+decide() {
+  local out mode="${1:?mode required}"
+  out="$(jq -r --arg mode "$mode" '
+    def first_line: (.body | split("\n") | .[0] | sub("\\r$"; ""));
+    def is_review: first_line | test("^## Review: ");
+    def sha7: (first_line | capture("^## Review: \\S+ @ (?<s>[0-9a-f]{7}) — (APPROVE|CHANGES REQUESTED)$") | .s) // "";
+    def verdict_ok: first_line | test("^## Review: \\S+ @ [0-9a-f]{7} — APPROVE$");
+    def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
+      | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
+    def required: if $mode == "strict" then ["check", "pr-title", "lint"] else ["pr-title", "lint"] end;
+    def passed($c): $c.status == "COMPLETED" and ($c.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL"));
+    . as $s
+    | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
+    | [
+        (if $s.state != "OPEN" then "REFUSE: PR is \($s.state), not OPEN" else empty end),
+        (if $r == null then "REFUSE: no review comment found (needs a \"## Review: <id> @ <sha7> — APPROVE\" first line)"
+         elif ($r | verdict_ok | not) then "REFUSE: the latest review header is not an exact APPROVE: \($r | first_line)"
+         elif ($r | sha7) != ($s.headRefOid[0:7]) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
+         else empty end),
+        (if ($s | unchecked) then "REFUSE: the PR body has an unchecked [ ] item" else empty end),
+        (if $r != null and ($r | unchecked) then "REFUSE: the latest review has an unchecked [ ] item" else empty end),
+        (if $s.mergeStateStatus == "DIRTY" then "REFUSE: the PR has merge conflicts" else empty end),
+        (required[] as $n
+         | ([$s.checks[] | select(.name == $n or (.name | startswith($n + " ")))] ) as $m
+         | if ($m | length) == 0 then "REFUSE: required check \($n) is missing"
+           elif ($m | all(passed(.)) | not) then "REFUSE: required check \($n) is not green"
+           else empty end),
+        (if ["CLEAN","BEHIND","HAS_HOOKS","UNSTABLE","BLOCKED"] | index($s.mergeStateStatus) | not then "REFUSE: unexpected merge state \($s.mergeStateStatus)" else empty end)
+      ] | .[]
+    , (if $mode == "strict" and $s.mergeStateStatus == "BEHIND" then "ACTION: update-branch" else empty end)')" || die "cannot parse PR state"
+  if grep -q '^REFUSE' <<<"$out"; then
+    echo "$out"
+    return 1
+  fi
+  [ -z "$out" ] || echo "$out"
+  echo "OK"
+}
+
+# The mode comes from .github/merge-mode on origin/main. Before that file
+# exists on main, the checkout that holds this script supplies it.
+read_mode() {
+  local mode="" file="${MTT_MODE_FILE:-}"
+  if [ -n "$file" ]; then
+    mode="$(cat "$file" 2>/dev/null || true)"
+  else
+    git -C "$MAIN" fetch -q origin main
+    mode="$(git -C "$MAIN" show origin/main:.github/merge-mode 2>/dev/null || cat "$(dirname "${BASH_SOURCE[0]}")/../.github/merge-mode" 2>/dev/null || true)"
+  fi
+  mode="${mode//[[:space:]]/}"
+  case "$mode" in
+    fast | strict) echo "$mode" ;;
+    *) die ".github/merge-mode must contain fast or strict (got '$mode')" ;;
+  esac
+}
+
+fetch_state() {
+  local pr="$1" raw
+  raw="$(gh pr view "$pr" --json state,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
+  jq '{
+    state, mergeStateStatus, body, headRefName, headRefOid,
+    comments: [.comments[] | {body, createdAt}],
+    checks: [(.statusCheckRollup // [])[] | {name: (.name // .context), status: (.status // "COMPLETED"), conclusion: (.conclusion // .state)}]
+  }' <<<"$raw"
+}
+
+main_checkout_ff() {
+  [ -z "$(git -C "$MAIN" status --porcelain)" ] || die "main checkout is dirty; not fast-forwarding"
+  git -C "$MAIN" fetch origin
+  git -C "$MAIN" switch main
+  git -C "$MAIN" merge --ff-only origin/main
+}
+
+remove_pr_worktree() {
+  local branch="$1" wt path name
+  wt="$(git -C "$MAIN" worktree list --porcelain)"
+  path="$(awk -v b="branch refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0==b{print p}' <<<"$wt")"
+  [ -n "$path" ] || { echo "no worktree for $branch"; return 0; }
+  case "$path" in
+    "$MAIN/.worktrees/"*) name="${path#"$MAIN"/.worktrees/}" ;;
+    *) echo "worktree $path is outside .worktrees; leaving it"; return 0 ;;
+  esac
+  "$MAIN/scripts/worktree.sh" remove "$name"
+}
+
+run() {
+  local pr="" subject="" body_file="" dry=0
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --subject) subject="${2:?--subject needs a value}"; shift 2 ;;
+      --body-file) body_file="${2:?--body-file needs a value}"; shift 2 ;;
+      --dry-run) dry=1; shift ;;
+      -*) die "unknown option $1" ;;
+      *) [ -z "$pr" ] || die "one PR number only"; pr="$1"; shift ;;
+    esac
+  done
+  [[ "$pr" =~ ^[0-9]+$ ]] || die "usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run]"
+  [ -n "$subject" ] || die "--subject is required"
+  [ -f "$body_file" ] || die "--body-file must be an existing file"
+
+  local mode
+  mode="$(read_mode)"
+  echo "merge mode: $mode"
+  STATE_JSON="$(fetch_state "$pr")"
+  local result rc=0
+  result="$(decide "$mode" <<<"$STATE_JSON")" || rc=$?
+  echo "$result"
+  [ "$rc" -eq 0 ] || exit 1
+  local branch
+  branch="$(jq -r '.headRefName' <<<"$STATE_JSON")"
+
+  if [ "$dry" = 1 ]; then
+    echo "dry run: would merge PR #$pr (branch $branch) with subject: $subject"
+    exit 0
+  fi
+
+  if grep -q "ACTION: update-branch" <<<"$result"; then
+    gh pr update-branch "$pr"
+    die "branch was behind main and is updated; strict mode: the head commit changed, so the review no longer binds. Get a fresh review of the new head, then run merge.sh again"
+  fi
+  local oid trailer="Agent-Role: merger" body_tmp
+  oid="$(jq -r '.headRefOid' <<<"$STATE_JSON")"
+  body_tmp="$(mktemp)"
+  cp "$body_file" "$body_tmp"
+  if ! grep -qxF "$trailer" "$body_tmp"; then
+    printf '\n%s\n' "$trailer" >>"$body_tmp"
+  fi
+  gh pr merge "$pr" --auto --squash --delete-branch --match-head-commit "$oid" --subject "$subject" --body-file "$body_tmp"
+  rm -f "$body_tmp"
+
+  local waited=0 limit="${MTT_MERGE_TIMEOUT:-1800}" state
+  while :; do
+    state="$(gh pr view "$pr" --json state --jq .state)"
+    [ "$state" = "MERGED" ] && break
+    [ "$state" = "CLOSED" ] && die "PR #$pr was closed without merge"
+    [ "$waited" -lt "$limit" ] || die "PR #$pr not merged after ${limit}s; auto-merge stays armed"
+    sleep 10
+    waited=$((waited + 10))
+  done
+  echo "PR #$pr merged"
+  main_checkout_ff
+  remove_pr_worktree "$branch"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  run "$@"
+fi
