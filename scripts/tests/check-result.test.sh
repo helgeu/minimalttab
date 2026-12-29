@@ -2,6 +2,8 @@
 # Tests that check.sh ends with one CHECK line and writes it to the git dir.
 # Run: scripts/tests/check-result.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/check-result-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT

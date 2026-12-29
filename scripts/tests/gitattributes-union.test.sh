@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Test that two branches which each add a row to scripts/README.md merge with no conflict. Run: scripts/tests/gitattributes-union.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ATTRS="$HERE/../../.gitattributes"
 

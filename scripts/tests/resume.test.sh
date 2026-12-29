@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests for scripts/resume.sh with injected JSON. Run: scripts/tests/resume.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 T="$(mktemp -d)"
 trap 'rm -rf "$T"' EXIT
