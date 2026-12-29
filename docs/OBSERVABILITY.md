@@ -170,7 +170,7 @@ Copy diagnostics.
 | `app.terminated` | info | `pid`, `total` | Workspace terminate event |
 | `ax.read` | notice | `pid`, `app`, `windows`, `ms` | One AX window read finished |
 | `ax.read.failed` | notice | `pid`, `app`, `code`, `attempt` | AX read returned an error |
-| `ax.role.failed` | notice | `pid`, `app`, `window`, `code` | The role read of one window failed while the window list read worked. The worker keeps the last good role, or holds a new window back and reads again (mtt-zp3.77) |
+| `ax.role.failed` | notice | `pid`, `app`, `window`, `code`, `count` | The role read of one window failed while the window list read worked. The first failure of a window logs at once. Later ones log at most once per minute; `count` is the number of failures since the last line. The worker keeps the last good role, or holds a new window back and reads again (mtt-zp3.77) |
 | `ax.subscribe.failed` | notice | `pid`, `notification`, `code` | AXObserver subscribe failed |
 | `ax.unresponsive` | notice | `pid`, `code` | AX timeout for an app |
 | `ax.responsive` | notice | `pid` | App answers AX again |

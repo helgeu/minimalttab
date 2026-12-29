@@ -18,7 +18,8 @@ final class TelemetryTests: XCTestCase {
       .axRead(pid: Pid(7), app: name, windows: Count(3), ms: Milliseconds(41)),
       .axReadFailed(pid: Pid(7), app: name, code: AXCode(-25204), attempt: Attempt(2)),
       .axRoleReadFailed(
-        pid: Pid(7), app: name, window: WindowRef(30_064_771_073), code: AXCode(-25204)),
+        pid: Pid(7), app: name, window: WindowRef(30_064_771_073), code: AXCode(-25204),
+        count: Count(1)),
       .axSubscribeFailed(pid: Pid(7), notification: .windowCreated, code: AXCode(-25205)),
       .axUnresponsive(pid: Pid(7), code: AXCode(-25204)),
       .axResponsive(pid: Pid(7)),
@@ -144,7 +145,7 @@ final class TelemetryTests: XCTestCase {
     let report = AppWorkerObserver.observed(by: .recording(into: recorder), app: safari)
     report(.readBegan)
     report(.readFailed(code: -25204, attempt: 1))
-    report(.roleReadFailed(window: 5, code: -25204))
+    report(.roleReadFailed(window: 5, code: -25204, count: 3))
     report(.subscribeFailed(notification: "AXWindowCreated", code: -25205))
     report(.unresponsive(code: -25204))
     report(.responsive)
@@ -152,7 +153,7 @@ final class TelemetryTests: XCTestCase {
       recorder.messages,
       [
         "evt=ax.read.failed pid=7 app=Safari code=-25204 attempt=1",
-        "evt=ax.role.failed pid=7 app=Safari window=5 code=-25204",
+        "evt=ax.role.failed pid=7 app=Safari window=5 code=-25204 count=3",
         "evt=ax.subscribe.failed pid=7 notification=window_created code=-25205",
         "evt=ax.unresponsive pid=7 code=-25204",
         "evt=ax.responsive pid=7",

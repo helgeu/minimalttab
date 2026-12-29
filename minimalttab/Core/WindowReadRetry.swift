@@ -59,7 +59,8 @@ enum WindowReadRetry {
 }
 
 /// Counts retry rounds of one delayed refresh chain. `limit` nil: no limit, and the
-/// delay stays capped by `RefreshBackoff`.
+/// delay stays capped by `RefreshBackoff`. A round is used only by `consume()`, so a
+/// request that the worker refuses does not burn the budget.
 struct RetryRounds: Equatable, Sendable {
   let limit: Int?
   private(set) var rounds = 0
@@ -68,15 +69,80 @@ struct RetryRounds: Equatable, Sendable {
     self.limit = limit
   }
 
-  /// The number of the next round, or nil when the budget is used up.
-  mutating func next() -> Int? {
+  /// The number of the next round, or nil when the budget is used up. It changes nothing.
+  var upcoming: Int? {
     if let limit, rounds >= limit { return nil }
-    rounds += 1
-    return rounds
+    return rounds + 1
+  }
+
+  /// Uses the upcoming round. Call it only when the retry is really scheduled.
+  mutating func consume() {
+    if upcoming != nil { rounds += 1 }
   }
 
   /// Call after a success, and when new work needs a fresh budget.
   mutating func reset() {
     rounds = 0
+  }
+}
+
+/// The one pending delayed refresh of a worker. A new request replaces the pending one
+/// only when it is due earlier, so a 0.5 s retry never waits behind a 10 s retry.
+/// A timer that was replaced fires with an old generation and does nothing.
+struct RefreshSlot: Equatable, Sendable {
+  private(set) var dueMilliseconds: Int?
+  private(set) var generation = 0
+
+  /// The generation to start a timer for, or nil when a pending refresh is due as early.
+  mutating func request(nowMilliseconds now: Int, delayMilliseconds delay: Int) -> Int? {
+    let due = now + delay
+    if let dueMilliseconds, dueMilliseconds <= due { return nil }
+    dueMilliseconds = due
+    generation += 1
+    return generation
+  }
+
+  /// True when the timer of `generation` is the current one. Then the slot is free.
+  mutating func fire(generation fired: Int) -> Bool {
+    guard fired == generation, dueMilliseconds != nil else { return false }
+    dueMilliseconds = nil
+    return true
+  }
+}
+
+/// Limits `ax.role.failed` lines: the first failure of a window logs at once. Later
+/// failures of the same window log at most once per `interval` seconds, with the count
+/// since the last line. A window that reads well again, or that left the list, starts over.
+struct RoleLogLimiter: Equatable, Sendable {
+  static let interval = 60
+
+  private struct State: Equatable, Sendable {
+    var lastLogged: Int
+    var suppressed: Int
+  }
+  private var states: [UInt64: State] = [:]
+
+  /// Returns the failures to log now, each with its count since the last line.
+  mutating func lines(
+    for failures: [RoleFailure], nowSeconds now: Int
+  ) -> [(failure: RoleFailure, count: Int)] {
+    let failing = Set(failures.map(\.windowID))
+    states = states.filter { failing.contains($0.key) }
+    var lines: [(failure: RoleFailure, count: Int)] = []
+    for failure in failures {
+      guard var state = states[failure.windowID] else {
+        states[failure.windowID] = State(lastLogged: now, suppressed: 0)
+        lines.append((failure, 1))
+        continue
+      }
+      if now - state.lastLogged >= Self.interval {
+        lines.append((failure, state.suppressed + 1))
+        state = State(lastLogged: now, suppressed: 0)
+      } else {
+        state.suppressed += 1
+      }
+      states[failure.windowID] = state
+    }
+    return lines
   }
 }

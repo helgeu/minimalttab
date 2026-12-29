@@ -35,7 +35,8 @@ final class AppWorker: @unchecked Sendable {
   private var subscriptionRounds = RetryRounds(limit: SubscriptionRetry.maxRounds)
   private var roleRounds = RetryRounds(limit: nil)
   private var lastRoles: [UInt64: String] = [:]
-  private var retryScheduled = false
+  private var refreshSlot = RefreshSlot()
+  private var roleLog = RoleLogLimiter()
   private var stopped = false
 
   init(
@@ -191,28 +192,43 @@ final class AppWorker: @unchecked Sendable {
     let resolution = WindowReadRetry.resolve(
       reads: entries.map { info(for: $0.element, id: $0.id) }, lastKnown: lastRoles)
     lastRoles = resolution.roles
-    for failure in resolution.failures {
-      report(.roleReadFailed(window: failure.windowID, code: failure.code))
+    let seconds = Self.nowMilliseconds() / 1000
+    for line in roleLog.lines(for: resolution.failures, nowSeconds: seconds) {
+      let (failure, count) = (line.failure, line.count)
+      report(.roleReadFailed(window: failure.windowID, code: failure.code, count: count))
     }
     if failures > 0 { report(.responsive) }
     failures = 0
-    if resolution.needsRetry, let round = roleRounds.next() {
-      scheduleRefresh(afterMilliseconds: RefreshBackoff.delayMilliseconds(afterFailures: round))
-    } else if !resolution.needsRetry {
+    if resolution.needsRetry {
+      if let round = roleRounds.upcoming,
+        scheduleRefresh(afterMilliseconds: RefreshBackoff.delayMilliseconds(afterFailures: round))
+      {
+        roleRounds.consume()
+      }
+    } else {
       roleRounds.reset()
     }
     report(.readSucceeded(windows: resolution.windows.count))
     deliver(pid, resolution.windows)
   }
 
-  /// At most one delayed refresh is pending. The earliest request wins.
-  private func scheduleRefresh(afterMilliseconds delay: Int) {
-    guard !retryScheduled, !stopped else { return }
-    retryScheduled = true
+  private static func nowMilliseconds() -> Int {
+    Int(DispatchTime.now().uptimeNanoseconds / 1_000_000)
+  }
+
+  /// At most one delayed refresh is pending. A new request replaces it only when it is
+  /// due earlier. Returns true when a timer was started for this request.
+  @discardableResult
+  private func scheduleRefresh(afterMilliseconds delay: Int) -> Bool {
+    guard !stopped,
+      let generation = refreshSlot.request(
+        nowMilliseconds: Self.nowMilliseconds(), delayMilliseconds: delay)
+    else { return false }
     queue.asyncAfter(deadline: .now() + .milliseconds(delay)) { [self] in
-      retryScheduled = false
+      guard refreshSlot.fire(generation: generation) else { return }
       refresh()
     }
+    return true
   }
 
   // The old windows stay while the app fails. The app may only be slow.
@@ -253,8 +269,10 @@ final class AppWorker: @unchecked Sendable {
       subscriptionRounds.reset()
       return
     }
-    guard let round = subscriptionRounds.next() else { return }
-    scheduleRefresh(afterMilliseconds: RefreshBackoff.delayMilliseconds(afterFailures: round))
+    guard let round = subscriptionRounds.upcoming else { return }
+    if scheduleRefresh(afterMilliseconds: RefreshBackoff.delayMilliseconds(afterFailures: round)) {
+      subscriptionRounds.consume()
+    }
   }
 
   private func info(for element: AXUIElement, id: UInt64) -> WindowRoleRead {
