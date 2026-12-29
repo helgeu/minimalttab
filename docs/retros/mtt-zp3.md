@@ -206,3 +206,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: nothing
 - Change: Ask the owner for a result per numbered step: the reply 'the display works as expected' does not say whether step (2), unplug and plug in the chosen display, ran.
+
+## 2026-12-29 mtt-zp3.118: Review: run the gate on the PR merged with current main before APPROVE
+- Went wrong: Three review rounds: the required-check list was copied from merge.sh and could drift; then review-post.sh read gh stderr with 2>&1, and the gh 2.108 'hint:' block on stderr broke jq, so every verdict would exit 5.
+- Slowed us: The re-review waited for the owner log out check.
+- Change: Script tests that stub gh add stderr noise, so a script that mixes gh stderr into its parsed output fails a test.
