@@ -2,6 +2,7 @@
 
 | Script | Use |
 |---|---|
+| `brief.sh` | `<role> <issue-id> [--pr <n>]` prints an agent brief: the task from `bd show`, the workflow file for the role (implementer, reviewer, retro, merger), the safety block copied byte for byte from `docs/ai/BRIEF.md`, and the report section. For a reviewer with `--pr` it adds the PR URL, the head sha7, and the exact review header. Tests: `scripts/tests/brief.test.sh`. |
 | `build-harness.sh` | Build the test fixture app `mttFixture` and the helper `mtte2e` (Debug). `check.sh` runs it. |
 | `build.sh` | Generate and build (Debug) into `build/`. |
 | `check-conflicts.sh` | `[ref]` (default `HEAD`) fetches `origin/main` and runs `git merge-tree --write-tree`. Exit 1 with the list of conflicting files. The `pre-push` hook runs it for branch pushes (not `main`, not tags). It skips when git is older than 2.38. Tests: `scripts/tests/check-conflicts.test.sh`. |
