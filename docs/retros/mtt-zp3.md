@@ -191,3 +191,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Two review rounds requested changes: the meta-test passed with the source line removed and missed 'git -C x init'; then CI lint failed on the merge ref because merge-main.test.sh from main ran git init without lib-test.sh.
 - Slowed us: The re-review waited for the owner log out check; after the merge, merge.sh could not fast-forward the main checkout (cannot lock ref refs/remotes/origin/main), and the merger fixed it by hand.
 - Change: Reviewers run the gate on the PR merged with current main before APPROVE; mtt-zp3.118 tracks this.
+
+## 2026-12-29 mtt-zp3.117: Guard: false positive for inline commands that write to temp repos under TMPDIR
+- Went wrong: The first review found four bypasses (cd $HOME/..., cd ~/..., cd $(...), cd -, bare cd, then a relative write to the main checkout). The approving review found a subshell cd leak that was already on main; mtt-zp3.122 tracks it.
+- Slowed us: The re-review waited for the owner log out check; the PR title also needed a rename before the merge.
+- Change: nothing
