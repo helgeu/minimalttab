@@ -157,4 +157,3 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **Worktree sessions may read the main checkout.** `opencode.jsonc` allows
   `~/git/github/minimalttab/*` as an external directory for this reason.
 - **Scripts run on macOS (BSD) and on the Linux CI runner (GNU).** Use only portable tools: edit a file through a temp file and `mv -f`, or through bash string replacement. Use the same `stat` and `date` flags on both systems (BSD `sed -i ''`, `stat -f`, `date -j` fail on GNU).
-||||||| 40e16f8

@@ -54,9 +54,9 @@ scratch files"), not what to avoid.
   command) first. If the claim was wrong, start with "I was wrong".
 - **Merge gate.** A Sonnet merge agent merges a PR on the orchestrator's
   instruction, or GitHub auto-merge merges it. Merge only PRs with every
-  acceptance item checked `[x]` and a reviewer APPROVE for the current head.
-  Pin the merge to that head commit. Required checks depend on the merge
-  mode; see `docs/PLAN.md` "Merge modes". Merges go through
+  acceptance item checked `[x]`, a reviewer APPROVE for the current head, and
+  no unchecked items. Pin the merge to that head commit. Required checks
+  depend on the merge mode; see `docs/PLAN.md` "Merge modes". Merges go through
   `scripts/merge.sh`. This is the one home of the merge rule.
 
 ## Orchestrator role
