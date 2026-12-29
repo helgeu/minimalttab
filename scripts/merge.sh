@@ -1,9 +1,11 @@
 #!/usr/bin/env bash
 # Merge a PR through the merge gate (AGENTS.md "Merge gate").
-# Usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run]
+# Usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run] [--bd <id>]
 # Reads fresh PR state from GitHub, refuses unless the gate holds, arms squash
 # auto-merge, then fast-forwards the main checkout and removes the PR worktree.
+# After the merge it prints the merge commit oid from gh; --bd <id> adds it to a bd note.
 # Env: MTT_MERGE_TIMEOUT (seconds to wait for MERGED, default 1800).
+#      MTT_RETRY_SLEEP (seconds between state reads, default 10; merge-commit reads use half).
 set -euo pipefail
 
 MAIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,7 +20,7 @@ die() { echo "merge: $*" >&2; exit 1; }
 # ("REFUSE: <reason>"), then "ACTION: update-branch" when BEHIND, or "OK" when
 # nothing refuses. Exit 0 when OK, 1 when refused.
 # State shape:
-#   { state, mergeStateStatus, body, headRefOid,
+#   { state, isDraft, mergeStateStatus, body, headRefOid,
 #     comments: [{body, createdAt}],
 #     checks: [{name, status, conclusion}] }
 # The review binds to the head commit through the sha7 in its header. Nobody
@@ -26,11 +28,8 @@ die() { echo "merge: $*" >&2; exit 1; }
 # is the guard, not the author.
 decide() {
   local out mode="${1:?mode required}"
-  out="$(jq -r --arg mode "$mode" '
-    def first_line: (.body | split("\n") | .[0] | sub("\\r$"; ""));
-    def is_review: first_line | test("^## Review: ");
-    def sha7: (first_line | capture("^## Review: \\S+ @ (?<s>[0-9a-f]{7}) — (APPROVE|CHANGES REQUESTED)$") | .s) // "";
-    def verdict_ok: first_line | test("^## Review: \\S+ @ [0-9a-f]{7} — APPROVE$");
+  out="$(jq -r -L "$(dirname "${BASH_SOURCE[0]}")" --arg mode "$mode" '
+    include "review";
     def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
     def required: if $mode == "strict" then ["check", "pr-title", "lint"] else ["pr-title", "lint"] end;
@@ -39,6 +38,7 @@ decide() {
     | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
     | [
         (if $s.state != "OPEN" then "REFUSE: PR is \($s.state), not OPEN" else empty end),
+        (if $s.isDraft == true then "REFUSE: PR is a draft" else empty end),
         (if $r == null then "REFUSE: no review comment found (needs a \"## Review: <id> @ <sha7> — APPROVE\" first line)"
          elif ($r | verdict_ok | not) then "REFUSE: the latest review header is not an exact APPROVE: \($r | first_line)"
          elif ($r | sha7) != ($s.headRefOid[0:7]) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
@@ -62,15 +62,14 @@ decide() {
   echo "OK"
 }
 
-# The mode comes from .github/merge-mode on origin/main. Before that file
-# exists on main, the checkout that holds this script supplies it.
+# The mode comes from .github/merge-mode on origin/main.
 read_mode() {
   local mode="" file="${MTT_MODE_FILE:-}"
   if [ -n "$file" ]; then
     mode="$(cat "$file" 2>/dev/null || true)"
   else
     git -C "$MAIN" fetch -q origin main
-    mode="$(git -C "$MAIN" show origin/main:.github/merge-mode 2>/dev/null || cat "$(dirname "${BASH_SOURCE[0]}")/../.github/merge-mode" 2>/dev/null || true)"
+    mode="$(git -C "$MAIN" show origin/main:.github/merge-mode 2>/dev/null || true)"
   fi
   mode="${mode//[[:space:]]/}"
   case "$mode" in
@@ -81,19 +80,57 @@ read_mode() {
 
 fetch_state() {
   local pr="$1" raw
-  raw="$(gh pr view "$pr" --json state,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
+  raw="$(gh pr view "$pr" --json title,state,isDraft,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
   jq '{
-    state, mergeStateStatus, body, headRefName, headRefOid,
+    title, state, isDraft, mergeStateStatus, body, headRefName, headRefOid,
     comments: [.comments[] | {body, createdAt}],
     checks: [(.statusCheckRollup // [])[] | {name: (.name // .context), status: (.status // "COMPLETED"), conclusion: (.conclusion // .state)}]
   }' <<<"$raw"
 }
 
+# Read fresh PR state. GitHub reports UNKNOWN for a short time after a push or
+# comment, so read again (3 reads in total, MTT_RETRY_SLEEP seconds apart).
+fetch_state_settled() {
+  local pr="$1" i st
+  for i in 1 2 3; do
+    STATE_JSON="$(fetch_state "$pr")"
+    st="$(jq -r '.mergeStateStatus' <<<"$STATE_JSON")"
+    [ "$st" = "UNKNOWN" ] || return 0
+    [ "$i" = 3 ] || { echo "merge state is UNKNOWN; reading again" >&2; sleep "${MTT_RETRY_SLEEP:-10}"; }
+  done
+}
+
+# Print the merge commit oid from gh (3 reads, half of MTT_RETRY_SLEEP apart).
+# With a bd id, add it to a bd note. A failed bd note only warns.
+report_merge() {
+  local pr="$1" bd_id="$2" sha="" i
+  for i in 1 2 3; do
+    sha="$(gh pr view "$pr" --json mergeCommit --jq .mergeCommit.oid)" || { echo "merge: gh pr view failed" >&2; return 1; }
+    { [ -n "$sha" ] && [ "$sha" != "null" ]; } && break
+    [ "$i" = 3 ] || sleep "$(( ${MTT_RETRY_SLEEP:-10} / 2 ))"
+  done
+  [ -n "$sha" ] && [ "$sha" != "null" ] || { echo "merge: gh has no merge commit for PR #$pr" >&2; return 1; }
+  echo "merge commit: $sha"
+  if [ -n "$bd_id" ]; then
+    bd update "$bd_id" --append-notes "PR #$pr merged as $sha" || echo "merge: warning: bd note failed" >&2
+  fi
+}
+
 main_checkout_ff() {
-  [ -z "$(git -C "$MAIN" status --porcelain)" ] || die "main checkout is dirty; not fast-forwarding"
+  local branch
+  branch="$(git -C "$MAIN" branch --show-current)"
+  if [ "$branch" != main ]; then
+    echo "merge: warning: main checkout is on '${branch:-detached HEAD}', not main; skipping fast-forward" >&2
+    return 0
+  fi
+  if [ -n "$(git -C "$MAIN" status --porcelain)" ]; then
+    echo "merge: warning: main checkout is dirty; skipping fast-forward" >&2
+    return 0
+  fi
   git -C "$MAIN" fetch origin
-  git -C "$MAIN" switch main
+  echo "main checkout is behind origin/main by $(git -C "$MAIN" rev-list --count main..origin/main) commits (before)"
   git -C "$MAIN" merge --ff-only origin/main
+  echo "main checkout is behind origin/main by $(git -C "$MAIN" rev-list --count main..origin/main) commits (after)"
 }
 
 remove_pr_worktree() {
@@ -109,30 +146,34 @@ remove_pr_worktree() {
 }
 
 run() {
-  local pr="" subject="" body_file="" dry=0
+  local pr="" subject="" body_file="" dry=0 bd_id=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --subject) subject="${2:?--subject needs a value}"; shift 2 ;;
       --body-file) body_file="${2:?--body-file needs a value}"; shift 2 ;;
       --dry-run) dry=1; shift ;;
+      --bd) bd_id="${2:?--bd needs a value}"; shift 2 ;;
       -*) die "unknown option $1" ;;
       *) [ -z "$pr" ] || die "one PR number only"; pr="$1"; shift ;;
     esac
   done
-  [[ "$pr" =~ ^[0-9]+$ ]] || die "usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run]"
+  [[ "$pr" =~ ^[0-9]+$ ]] || die "usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run] [--bd <id>]"
   [ -n "$subject" ] || die "--subject is required"
   [ -f "$body_file" ] || die "--body-file must be an existing file"
 
   local mode
   mode="$(read_mode)"
   echo "merge mode: $mode"
-  STATE_JSON="$(fetch_state "$pr")"
+  fetch_state_settled "$pr"
   local result rc=0
   result="$(decide "$mode" <<<"$STATE_JSON")" || rc=$?
   echo "$result"
   [ "$rc" -eq 0 ] || exit 1
   local branch
   branch="$(jq -r '.headRefName' <<<"$STATE_JSON")"
+  local title
+  title="$(jq -r '.title' <<<"$STATE_JSON")"
+  [ "$subject" = "$title" ] || die "--subject must equal the PR title (GitVersion reads the squash subject; pr-title checks the title). Run: gh pr edit $pr --title \"$subject\" ; wait for pr-title to pass ; run merge.sh again. Current PR title: $title"
 
   if [ "$dry" = 1 ]; then
     echo "dry run: would merge PR #$pr (branch $branch) with subject: $subject"
@@ -163,10 +204,14 @@ run() {
     waited=$((waited + 10))
   done
   echo "PR #$pr merged"
+  local rc_report=0
+  report_merge "$pr" "$bd_id" || rc_report=$?
   main_checkout_ff
   remove_pr_worktree "$branch"
+  return "$rc_report"
 }
 
 if [ "${BASH_SOURCE[0]}" = "$0" ]; then
   run "$@"
+  exit $?
 fi

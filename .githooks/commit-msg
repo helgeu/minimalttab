@@ -25,7 +25,7 @@ check_subject() {
 
 check_vale() {
   has_tool vale-commit || return 0
-  grep -v '^#' "$MSG_FILE" | vale-commit - >&2 ||
+  grep -v '^#' "$MSG_FILE" | "$(dirname "$0")/../scripts/vale-check.sh" - ||
     die "vale-commit found problems in the message."
 }
 

@@ -96,14 +96,3 @@ jobs:
           echo "Version: $SEMVER"
         env:
           SEMVER: ${{ steps.gitversion.outputs.semVer }}
-
-  pr-title:
-    name: pr-title
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    permissions:
-      pull-requests: read
-    steps:
-      - uses: amannn/action-semantic-pull-request@b0fd9c20aede61f407aa35cbbc880859a51ceac5 # v6.1.5
-        env:
-          GITHUB_TOKEN: ${{ github.token }}

@@ -1,4 +1,5 @@
 // Pure matching logic for the command blocklist. No I/O. See index.js for the plugin.
+import { resolve } from "node:path"
 
 export const MSG = {
   kill: "Stop a process by its recorded PID. Use scripts/stop.sh.",
@@ -7,14 +8,49 @@ export const MSG = {
   worktree: "Use scripts/worktree.sh <name>.",
   merge: "Use scripts/merge.sh <PR>.",
   push: "Push your own branch. Main changes only through a merged PR.",
+  load: "Run load only through scripts/load.sh <workers> <seconds>, after the owner says OK.",
+  background:
+    "Run each command in the foreground. Use the script that does the job (scripts/run.sh, scripts/e2e.sh, or scripts/load.sh for load).",
   verify: "Fix the cause of the hook failure. Run scripts/check.sh.",
+  mainEdit: (main) =>
+    `Do not edit the main checkout. Edit in your worktree under ${main}/.worktrees/<name> (create it with scripts/worktree.sh create <type>/<id>-<name>) or in $TMPDIR.`,
 }
 
 const SEARCH_TOOLS = new Set(["find", "rg", "grep", "fd", "du"])
-const WRAPPERS = new Set(["sudo", "env", "xargs", "command", "exec", "nohup", "time"])
+const LOAD_TOOLS = new Set(["yes", "stress", "stress-ng"])
+const WRAPPERS = new Set(["do", "then", "else", "elif", "sudo", "env", "xargs", "command", "exec", "nohup", "time", "timeout", "nice", "watch", "{", "!"])
+const WRAPPER_VALUE_FLAGS = new Set(["-n", "-s", "-k", "--adjustment", "--interval", "--signal", "--kill-after"])
+const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
 const WRITE_TOOLS = new Set(["edit", "write", "patch"])
 const MERGE_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls\/\d+\/merge\/?$/
 const TMP_RE = /^(\/private)?\/tmp(\/|$)/
+
+function matchParen(command, from) {
+  let depth = 1
+  for (let k = from; k < command.length; k++) {
+    if (command[k] === "(") depth++
+    else if (command[k] === ")" && --depth === 0) return k
+  }
+  return -1
+}
+
+// Index of the last ")" when "$((" at `from` is arithmetic (the outer pair closes with "))"), else -1.
+function arithmeticEnd(command, from) {
+  if (!command.startsWith("$((", from)) return -1
+  let depth = 2
+  let prevDepth = 0
+  for (let k = from + 3; k < command.length; k++) {
+    const c = command[k]
+    if (c === "(") depth++
+    else if (c === ")") {
+      const was = depth
+      depth--
+      if (depth === 0) return command[k - 1] === ")" && prevDepth === 2 ? k : -1
+      prevDepth = was
+    }
+  }
+  return -1
+}
 
 export function tokenize(command) {
   const segments = [[]]
@@ -30,6 +66,42 @@ export function tokenize(command) {
     push()
     if (segments.at(-1).length) segments.push([])
   }
+  const heredocs = []
+  const skipBodies = (from) => {
+    let i = from
+    for (const delim of heredocs) {
+      while (i < command.length) {
+        let end = command.indexOf("\n", i)
+        if (end < 0) end = command.length
+        const line = command.slice(i, end)
+        i = Math.min(end + 1, command.length)
+        if (line.trim() === delim.name || (!delim.dash && line === delim.name)) break
+      }
+    }
+    heredocs.length = 0
+    return i
+  }
+  const readHeredoc = (from) => {
+    let j = from
+    const dash = command[j] === "-"
+    if (dash) j++
+    while (command[j] === " " || command[j] === "\t") j++
+    if (!/[A-Za-z_'"]/.test(command[j] ?? "")) return from - 1
+    let name = ""
+    let q = ""
+    while (j < command.length) {
+      const ch = command[j]
+      if (q) {
+        if (ch === q) q = ""
+        else name += ch
+      } else if (ch === "'" || ch === '"') q = ch
+      else if (/[\s;|&<>()]/.test(ch)) break
+      else name += ch
+      j++
+    }
+    if (name) heredocs.push({ name, dash })
+    return j - 1
+  }
   for (let i = 0; i < command.length; i++) {
     const c = command[i]
     if (quote) {
@@ -38,17 +110,53 @@ export function tokenize(command) {
       else word += c
       continue
     }
-    if (c === "'" || c === '"') {
+    const arithEnd = c === "$" ? arithmeticEnd(command, i) : -1
+    if (arithEnd > 0) {
+      word += "$(("
+      has = true
+      let k = i + 3
+      while (k < arithEnd - 1) {
+        const ch = command[k]
+        let close = -1
+        if (ch === "$" && command[k + 1] === "(") close = matchParen(command, k + 2)
+        else if (ch === "`") close = command.indexOf("`", k + 1)
+        if (close < 0) {
+          if (ch === " " || ch === "\t") push()
+          else word += ch
+          has = true
+          k++
+          continue
+        }
+        const from = ch === "`" ? k + 1 : k + 2
+        split()
+        segments.splice(-1, 0, ...tokenize(command.slice(from, close)))
+        k = close + 1
+      }
+      word += "))"
+      i = arithEnd
+    } else if (c === "'" || c === '"') {
       quote = c
       has = true
     } else if (c === "\\" && i + 1 < command.length) {
       word += command[++i]
       has = true
+    } else if (c === "<" && command[i + 1] === "<" && command[i + 2] !== "<" && command[i - 1] !== "<") {
+      push()
+      i = readHeredoc(i + 2)
     } else if (c === " " || c === "\t") push()
-    else if (c === ";" || c === "\n" || c === "|" || c === "&") {
+    else if (c === "(" || c === ")" || c === "`") split()
+    else if (c === "\n" && heredocs.length) {
+      split()
+      i = skipBodies(i + 1) - 1
+    } else if (c === ";" || c === "\n" || c === "|" || c === "&") {
       if (c === "&" && command[i - 1] === ">") continue
       if (c === "|" && command[i - 1] === ">") continue
+      const single = c === "&" && command[i + 1] !== "&" && command[i - 1] !== "&" && command[i + 1] !== ">"
       while (command[i + 1] === c && c !== ";" && c !== "\n") i++
+      if (single) {
+        push()
+        if (segments.at(-1).length) segments.at(-1).background = true
+      }
       split()
     } else if (c === ">") {
       push()
@@ -73,8 +181,14 @@ function argv(segment) {
   let i = 0
   while (i < words.length && typeof words[i] === "string") {
     const w = words[i]
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || WRAPPERS.has(w)) i++
-    else break
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w)) i++
+    else if (WRAPPERS.has(w)) {
+      i++
+      if (["timeout", "nice", "watch"].includes(w)) {
+        while (typeof words[i] === "string" && words[i].startsWith("-")) i += WRAPPER_VALUE_FLAGS.has(words[i]) ? 2 : 1
+        if (w === "timeout") i++
+      }
+    } else break
   }
   return words.slice(i)
 }
@@ -173,11 +287,75 @@ function checkTmpWrite(args) {
   return null
 }
 
-export function checkShell(command, roots = []) {
+const unprivate = (p) => p.replace(/^\/private(?=\/)/, "")
+
+function underDir(path, dir) {
+  const a = unprivate(path)
+  const d = unprivate(dir)
+  return a === d || a.startsWith(d.endsWith("/") ? d : d + "/")
+}
+
+// guard = { main, tmp, cwd }: the main checkout, $TMPDIR and the session directory.
+export function mainEditTarget(path, guard) {
+  if (typeof path !== "string" || !path || path.includes("$(") || path.includes("`")) return null
+  const tmpVar = /^\$\{?TMPDIR\}?(\/|$)/.test(path)
+  if (tmpVar) return null
+  if (path.startsWith("$") || path.startsWith("~")) return null
+  const full = resolve(guard.cwd, path)
+  if (!underDir(full, guard.main)) return null
+  if (underDir(full, resolve(guard.main, ".worktrees"))) return null
+  if (guard.tmp && underDir(full, guard.tmp)) return null
+  return full
+}
+
+function writeTargets(args) {
+  const out = []
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (typeof a === "object" && a.redirect !== ">&" && typeof args[i + 1] === "string") out.push(args[i + 1])
+  }
+  const name = typeof args[0] === "string" ? base(args[0]) : ""
+  const words = args.filter((a) => typeof a === "string").slice(1)
+  const operands = words.filter((a) => a && !a.startsWith("-"))
+  if (name === "tee" || name === "rm" || name === "mv") out.push(...operands)
+  if (name === "cp" && operands.length > 1) out.push(operands.at(-1))
+  if (name === "sed" && words.some((a) => /^-[A-Za-z]*i/.test(a) || a.startsWith("--in-place"))) out.push(...operands.slice(1))
+  return out
+}
+
+function checkMainWrite(args, guard) {
+  const hit = writeTargets(args).some((p) => mainEditTarget(p, guard))
+  return hit ? MSG.mainEdit(guard.main) : null
+}
+
+const ENDLESS = ["true", ":", "false", "1"]
+
+function isEndlessCondition(args) {
+  if (ENDLESS.includes(args[1])) return true
+  return (args[1] === "[" || args[1] === "[[") && ENDLESS.includes(args[2]) && ["]", "]]"].includes(args[3])
+}
+
+function shellScript(args) {
+  const i = args.findIndex((a) => typeof a === "string" && /^-[A-Za-z]*c[A-Za-z]*$/.test(a))
+  return i > 0 && typeof args[i + 1] === "string" ? args[i + 1] : ""
+}
+
+export function checkShell(command, roots = [], guard = null) {
+  let dir = guard?.cwd
   for (const segment of tokenize(command)) {
     const args = argv(segment)
     if (!args.length) continue
     const name = typeof args[0] === "string" ? base(args[0]) : ""
+    const scoped = guard && { ...guard, cwd: dir }
+    if (scoped && name === "cd" && typeof args[1] === "string") dir = resolve(dir, args[1])
+    if (segment.background) return MSG.background
+    if (LOAD_TOOLS.has(name)) return MSG.load
+    if ((name === "while" || name === "until") && isEndlessCondition(args)) return MSG.load
+    if (SHELLS.has(name) || name === "eval") {
+      const script = name === "eval" ? args.slice(1).filter((a) => typeof a === "string").join(" ") : shellScript(args)
+      const r = script ? checkShell(script, roots, scoped) : null
+      if (r) return r
+    }
     if (name === "pkill" || name === "killall") return MSG.kill
     if (name === "git") {
       const r = checkGit(args)
@@ -193,20 +371,23 @@ export function checkShell(command, roots = []) {
     }
     const t = checkTmpWrite(args)
     if (t) return t
+    const m = scoped && checkMainWrite(args, scoped)
+    if (m) return m
   }
   return null
 }
 
-export function checkWrite(input) {
+export function checkWrite(input, guard = null) {
   for (const [key, value] of Object.entries(input ?? {})) {
     if (/path|file/i.test(key) && typeof value === "string" && TMP_RE.test(value)) return MSG.tmp
+    if (guard && /path|file/i.test(key) && mainEditTarget(value, guard)) return MSG.mainEdit(guard.main)
   }
   return null
 }
 
-export function check(tool, input, roots = []) {
-  if (tool === "shell" || tool === "bash") return checkShell(String(input?.command ?? ""), roots)
-  if (WRITE_TOOLS.has(tool)) return checkWrite(input)
+export function check(tool, input, roots = [], guard = null) {
+  if (tool === "shell" || tool === "bash") return checkShell(String(input?.command ?? ""), roots, guard)
+  if (WRITE_TOOLS.has(tool)) return checkWrite(input, guard)
   return null
 }
 

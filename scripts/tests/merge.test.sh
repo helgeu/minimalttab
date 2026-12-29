@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixture tests for the decision logic in merge.sh, and a dry run with a fake gh.
 set -euo pipefail
-cd "$(dirname "${BASH_SOURCE[0]}")/.."
+cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 # shellcheck source=scripts/merge.sh
 source scripts/merge.sh
 
@@ -58,6 +58,7 @@ RED_CHECK='[{"name":"check","status":"COMPLETED","conclusion":"FAILURE"},{"name"
 expect "required check missing, CLEAN" 1 "required check lint is missing" "$(state "$APPROVE" "$OK_BODY" CLEAN "$NO_LINT")"
 expect "required check red, CLEAN" 1 "required check check is not green" "$(state "$APPROVE" "$OK_BODY" CLEAN "$RED_CHECK")"
 expect "empty check list, CLEAN" 1 "required check check is missing" "$(state "$APPROVE" "$OK_BODY" CLEAN '[]')"
+expect "draft PR" 1 "PR is a draft" "$(state "$APPROVE" "$OK_BODY" CLEAN | jq '.isDraft = true')"
 expect "merge conflicts" 1 "merge conflicts" "$(state "$APPROVE" "$OK_BODY" DIRTY)"
 expect "BEHIND asks for an update" 0 "ACTION: update-branch" "$(state "$APPROVE" "$OK_BODY" BEHIND)"
 
@@ -91,7 +92,7 @@ fi
 FAKE
 chmod +x "$tmp/bin/gh"
 cat >"$tmp/pr.json" <<'JSON'
-{"state":"OPEN","mergeStateStatus":"CLEAN","body":"- [x] a","headRefName":"build/x",
+{"title":"build: x","state":"OPEN","mergeStateStatus":"CLEAN","body":"- [x] a","headRefName":"build/x",
  "headRefOid":"abc1234def5678abc1234def5678abc1234def56",
  "comments":[{"body":"## Review: mtt-1 @ abc1234 — APPROVE\n- [x] ok","createdAt":"2026-12-29T11:00:00Z"}],
  "statusCheckRollup":[{"name":"check","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]}
@@ -116,6 +117,86 @@ nocheck="${nocheck/\{\"name\":\"check\",\"status\":\"COMPLETED\",\"conclusion\":
 printf '%s\n' "$nocheck" >"$tmp/pr-fast.json"
 out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-fast.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
 if grep -q "merge mode: fast" <<<"$out" && grep -q "dry run: would merge" <<<"$out" && ! grep -q ACTION <<<"$out"; then echo "ok   dry run fast, BEHIND, no check job"; pass=$((pass + 1)); else echo "FAIL dry run fast: $out"; failed=$((failed + 1)); fi
+
+# subject differs from the PR title: refuse
+rc=0
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-fast.json" scripts/merge.sh 1 --subject "feat: y" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "must equal the PR title" <<<"$out" && grep -qF "gh pr edit 1 --title \"feat: y\"" <<<"$out" && grep -q "wait for pr-title" <<<"$out"; then echo "ok   dry run refuses a subject that is not the PR title"; pass=$((pass + 1)); else echo "FAIL subject check (rc=$rc): $out"; failed=$((failed + 1)); fi
+
+# draft PR: dry run refuses
+echo strict >"$tmp/mode"
+draft="$(<"$tmp/pr.json")"
+draft="${draft/@ 1111111/@ abc1234}"
+printf '%s\n' "${draft/\"state\":\"OPEN\"/\"state\":\"OPEN\",\"isDraft\":true}" >"$tmp/pr-draft.json"
+rc=0
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-draft.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "PR is a draft" <<<"$out"; then echo "ok   dry run refuses a draft PR"; pass=$((pass + 1)); else echo "FAIL dry run draft (rc=$rc): $out"; failed=$((failed + 1)); fi
+
+# report_merge: oid from gh, optional bd note
+cat >"$tmp/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+if [ "$1 $2" = "pr view" ]; then echo "$FAKE_OID"; else exit 99; fi
+FAKE
+cat >"$tmp/bin/bd" <<'FAKE'
+#!/usr/bin/env bash
+echo "bd $*" >>"$BD_LOG"
+FAKE
+chmod +x "$tmp/bin/gh" "$tmp/bin/bd"
+export BD_LOG="$tmp/bd.log"
+: >"$BD_LOG"
+out="$(PATH="$tmp/bin:$PATH" FAKE_OID=deadbeef report_merge 7 "")"
+if [ "$out" = "merge commit: deadbeef" ] && [ ! -s "$BD_LOG" ]; then echo "ok   report_merge prints the oid, no bd"; pass=$((pass + 1)); else echo "FAIL report_merge: $out"; failed=$((failed + 1)); fi
+out="$(PATH="$tmp/bin:$PATH" FAKE_OID=deadbeef report_merge 7 mtt-9)"
+if grep -q "bd update mtt-9 --append-notes PR #7 merged as deadbeef" "$BD_LOG"; then echo "ok   report_merge adds a bd note"; pass=$((pass + 1)); else echo "FAIL report_merge bd: $(cat "$BD_LOG")"; failed=$((failed + 1)); fi
+rc=0
+(PATH="$tmp/bin:$PATH" FAKE_OID=null report_merge 7 "") >/dev/null 2>&1 || rc=$?
+if [ "$rc" = 1 ]; then echo "ok   report_merge refuses a null oid"; pass=$((pass + 1)); else echo "FAIL report_merge null (rc=$rc)"; failed=$((failed + 1)); fi
+
+# retries: state UNKNOWN then CLEAN; oid empty then set
+export MTT_RETRY_SLEEP=0
+cat >"$tmp/bin/gh" <<'FAKE'
+#!/usr/bin/env bash
+n="$(cat "$FAKE_COUNT" 2>/dev/null || echo 0)"
+echo $((n + 1)) >"$FAKE_COUNT"
+if [ "$n" -lt "$FAKE_AFTER" ]; then cat "$FAKE_FIRST"; else cat "$FAKE_THEN"; fi
+FAKE
+chmod +x "$tmp/bin/gh"
+sed 's/"mergeStateStatus":"CLEAN"/"mergeStateStatus":"UNKNOWN"/' "$tmp/pr-draft.json" | sed 's/"isDraft":true,//' >"$tmp/pr-unknown.json"
+sed 's/"isDraft":true,//' "$tmp/pr-draft.json" >"$tmp/pr-clean.json"
+echo strict >"$tmp/mode"
+echo 0 >"$tmp/count"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_COUNT="$tmp/count" FAKE_AFTER=2 FAKE_FIRST="$tmp/pr-unknown.json" FAKE_THEN="$tmp/pr-clean.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || true
+if grep -q "dry run: would merge" <<<"$out" && [ "$(cat "$tmp/count")" = 3 ]; then echo "ok   dry run re-reads UNKNOWN then CLEAN"; pass=$((pass + 1)); else echo "FAIL dry run UNKNOWN (reads=$(cat "$tmp/count")): $out"; failed=$((failed + 1)); fi
+echo >"$tmp/oid-empty"
+echo deadbeef >"$tmp/oid-set"
+echo 0 >"$tmp/count"
+out="$(PATH="$tmp/bin:$PATH" FAKE_COUNT="$tmp/count" FAKE_AFTER=2 FAKE_FIRST="$tmp/oid-empty" FAKE_THEN="$tmp/oid-set" report_merge 7 "" 2>&1)"
+if [ "$out" = "merge commit: deadbeef" ] && [ "$(cat "$tmp/count")" = 3 ]; then echo "ok   report_merge retries an empty oid"; pass=$((pass + 1)); else echo "FAIL report_merge retry: $out"; failed=$((failed + 1)); fi
+printf '#!/usr/bin/env bash\nexit 1\n' >"$tmp/bin/bd"
+out="$(PATH="$tmp/bin:$PATH" FAKE_COUNT="$tmp/count" FAKE_AFTER=0 FAKE_FIRST="$tmp/oid-set" FAKE_THEN="$tmp/oid-set" report_merge 7 mtt-9 2>&1)" && rc=0 || rc=$?
+if [ "$rc" = 0 ] && grep -q "warning: bd note failed" <<<"$out"; then echo "ok   report_merge warns when the bd note fails"; pass=$((pass + 1)); else echo "FAIL report_merge bd warn (rc=$rc): $out"; failed=$((failed + 1)); fi
+
+# main_checkout_ff: fast-forward a clean main; skip when dirty or on another branch
+git init -q --bare -b main "$tmp/ff-origin.git"
+git clone -q "$tmp/ff-origin.git" "$tmp/ff-main" 2>/dev/null
+git -C "$tmp/ff-main" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -q --allow-empty -m one
+git -C "$tmp/ff-main" branch -M main
+git -C "$tmp/ff-main" push -q origin main
+git clone -q "$tmp/ff-origin.git" "$tmp/ff-other"
+git -C "$tmp/ff-other" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -q --allow-empty -m two
+git -C "$tmp/ff-other" push -q origin HEAD:main
+ff_head() { git -C "$tmp/ff-main" rev-parse HEAD; }
+before="$(ff_head)"
+echo x >"$tmp/ff-main/dirty.txt"
+out="$(MAIN="$tmp/ff-main" main_checkout_ff 2>&1)"
+if grep -q "dirty; skipping" <<<"$out" && [ "$(ff_head)" = "$before" ]; then echo "ok   ff skips a dirty main checkout"; pass=$((pass + 1)); else echo "FAIL ff dirty: $out"; failed=$((failed + 1)); fi
+rm -f "$tmp/ff-main/dirty.txt"
+git -C "$tmp/ff-main" switch -q -c other
+out="$(MAIN="$tmp/ff-main" main_checkout_ff 2>&1)"
+if grep -q "on 'other', not main" <<<"$out" && [ "$(git -C "$tmp/ff-main" branch --show-current)" = other ]; then echo "ok   ff skips when not on main"; pass=$((pass + 1)); else echo "FAIL ff branch: $out"; failed=$((failed + 1)); fi
+git -C "$tmp/ff-main" switch -q main
+out="$(MAIN="$tmp/ff-main" main_checkout_ff 2>&1)"
+if grep -q "by 1 commits (before)" <<<"$out" && grep -q "by 0 commits (after)" <<<"$out" && [ "$(ff_head)" != "$before" ]; then echo "ok   ff prints behind-count before and after"; pass=$((pass + 1)); else echo "FAIL ff clean: $out"; failed=$((failed + 1)); fi
 
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]

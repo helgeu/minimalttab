@@ -41,9 +41,61 @@ const blocked = [
   ["git commit -n -m x", MSG.verify],
   ["git commit -nm x", MSG.verify],
   ["git commit -anm x", MSG.verify],
+  ["yes > /dev/null", MSG.load],
+  ["for i in 1 2 3; do yes > /dev/null & done", MSG.background],
+  ["yes | head -1", MSG.load],
+  ["for i in 1 2; do yes; done", MSG.load],
+  ["/usr/bin/yes", MSG.load],
+  ["nohup yes", MSG.load],
+  ["while true; do :; done", MSG.load],
+  ["while :; do sleep 1; done", MSG.load],
+  ["until false; do x; done", MSG.load],
+  ["stress --cpu 4", MSG.load],
+  ["stress-ng --cpu 8", MSG.load],
+  ["sleep 100 &", MSG.background],
+  ["scripts/load.sh 2 5 &", MSG.background],
+  ["sleep 5 & echo done", MSG.background],
+  ["sh -c 'yes > /dev/null'", MSG.load],
+  ['bash -c "yes | head -1"', MSG.load],
+  ["bash -lc 'pkill foo'", MSG.kill],
+  ["sh -c 'sleep 1 &'", MSG.background],
+  ["eval yes", MSG.load],
+  ["echo $(yes)", MSG.load],
+  ["echo `yes`", MSG.load],
+  ["(yes)", MSG.load],
+  ["(yes > /dev/null)", MSG.load],
+  ["{ yes; }", MSG.load],
+  ["timeout 5 yes", MSG.load],
+  ["timeout -s KILL 5 yes", MSG.load],
+  ["nice yes", MSG.load],
+  ["nice -n 10 yes", MSG.load],
+  ["watch yes", MSG.load],
+  ["watch -n 1 yes", MSG.load],
+  ["while [ 1 ]; do x; done", MSG.load],
+  ["while [ true ]; do x; done", MSG.load],
+  ["while [[ 1 ]]; do x; done", MSG.load],
+  ["cat <<EOF\nhello\nEOF\nyes", MSG.load],
+  ["cat <<'EOF' > out.txt\nyes\nEOF\npkill foo", MSG.kill],
+  ["echo $((1<<2))\nyes", MSG.load],
+  ["echo $(( $(yes) ))", MSG.load],
+  ["echo $(( `yes` ))", MSG.load],
+  ["echo $((echo hi) ; yes)", MSG.load],
 ]
 
 const allowed = [
+  "scripts/load.sh 2 5",
+  "./scripts/load.sh 8 60",
+  "echo yes",
+  "for f in a b; do echo $f; done",
+  "echo 'while true; do yes; done'",
+  "bd close x --yes",
+  "brew install foo --yes",
+  "cmd 2>&1 | tail -3",
+  "cmd &> /dev/null",
+  "a && b",
+  "a || b",
+  "rg yes docs",
+  "git commit -m 'stress yes &'",
   "ls",
   "pkill_not_a_command=1 echo hi",
   "echo pkill",
@@ -86,6 +138,21 @@ const allowed = [
   "git status && git log -n 5",
   "git -C repo log -n 3",
   "git fetch origin",
+  "echo --yes 2>&1",
+  "bd create x -d 'a & b yes'",
+  'git commit -m "feat: yes & no `code`"',
+  "sh -c 'echo yes'",
+  'bash -c "echo hi && ls"',
+  "timeout 5 sleep 1",
+  "nice -n 5 make",
+  "while [ -f x ]; do sleep 1; done",
+  "cat <<EOF\nyes\n& pkill foo\nwhile true\nEOF",
+  "cat <<'EOF' | gh pr create --body-file -\nfix & yes\nrun $(yes)\nEOF",
+  "cat <<-EOF\n\tyes\n\tEOF\nls",
+  'gh pr create --title x --body "$(cat <<\'EOF\'\nbody & yes\nEOF\n)"',
+  "git log -n 1 <<< yes",
+  "echo $((1<<2))",
+  "echo $((3 & 1))",
 ]
 
 for (const [command, message] of blocked) {
@@ -119,4 +186,82 @@ test("session start text", () => {
     "Main checkout is 3 commits behind origin/main. Run git pull --ff-only.\nbd ready:\na\nb",
   )
   assert.equal(sessionStartText({ behind: 0, ready: ["1", "2", "3", "4", "5", "6"] }).split("\n").length, 5)
+})
+
+test("load and background messages name scripts/load.sh", () => {
+  assert.match(MSG.load, /scripts\/load\.sh/)
+  assert.match(MSG.background, /scripts\/load\.sh/)
+  assert.doesNotMatch(MSG.background, /\bnot\b/i)
+})
+
+const main = "/Users/me/git/minimalttab"
+const guard = { main, tmp: "/private/var/folders/ab/cd/T", cwd: main }
+const wtGuard = { ...guard, cwd: main + "/.worktrees/feat-x" }
+
+const mainBlocked = [
+  "echo hi > docs/x.md",
+  "echo hi >> /Users/me/git/minimalttab/scripts/x.sh",
+  "echo hi | tee README.md",
+  "cp /tmp/a.txt scripts/a.sh",
+  "cp .worktrees/x/a docs/a",
+  "mv a.txt docs/a.txt",
+  "rm -f scripts/x.sh",
+  "sed -i '' s/a/b/ README.md",
+  "sed -i.bak s/a/b/ README.md",
+  "sh -c 'echo hi > docs/x.md'",
+  "cd docs && echo hi > x.md",
+  "cat <<EOF > docs/x.md\nhi\nEOF",
+]
+
+const mainAllowed = [
+  "echo hi > .worktrees/feat-x/docs/x.md",
+  "echo hi > /Users/me/git/minimalttab/.worktrees/feat-x/x",
+  "echo hi > $TMPDIR/x",
+  "echo hi > ${TMPDIR}/x",
+  "echo hi > /private/var/folders/ab/cd/T/x",
+  "echo hi > /var/folders/ab/cd/T/x",
+  "cp docs/a.md /private/var/folders/ab/cd/T/",
+  "cp docs/a.md .worktrees/feat-x/docs/",
+  "rm -rf .worktrees/feat-x/build",
+  "sed -i '' s/a/b/ .worktrees/feat-x/README.md",
+  "sed s/a/b/ README.md",
+  "cat README.md > /dev/null",
+  "echo hi > /Users/me/other/x",
+  "cd .worktrees/feat-x && echo hi > x.md",
+  "scripts/merge.sh 12 --head abc",
+  "scripts/close.sh mtt-zp3.1",
+  "git -C /Users/me/git/minimalttab pull --ff-only",
+  "ls docs",
+]
+
+for (const command of mainBlocked) {
+  test(`main checkout blocks: ${command}`, () => assert.equal(checkShell(command, roots, guard), MSG.mainEdit(main)))
+}
+
+for (const command of mainAllowed) {
+  test(`main checkout allows: ${command}`, () => assert.equal(checkShell(command, roots, guard), null))
+}
+
+test("main checkout rules are off without a guard", () => {
+  assert.equal(checkShell("echo hi > docs/x.md", roots), null)
+  assert.equal(check("write", { filePath: "docs/x.md" }, roots), null)
+})
+
+test("a worktree session may write relative paths", () => {
+  assert.equal(checkShell("echo hi > docs/x.md", roots, wtGuard), null)
+  assert.equal(check("edit", { filePath: "docs/x.md" }, roots, wtGuard), null)
+  assert.equal(check("edit", { filePath: main + "/docs/x.md" }, roots, wtGuard), MSG.mainEdit(main))
+})
+
+test("write tools refuse the main checkout and name the worktree", () => {
+  assert.equal(check("write", { filePath: main + "/docs/x.md", content: "a" }, roots, guard), MSG.mainEdit(main))
+  assert.equal(check("edit", { filePath: "scripts/x.sh" }, roots, guard), MSG.mainEdit(main))
+  assert.match(MSG.mainEdit(main), /\.worktrees\/<name>/)
+  assert.match(MSG.mainEdit(main), /scripts\/worktree\.sh/)
+})
+
+test("write tools allow worktrees, $TMPDIR and reads", () => {
+  assert.equal(check("write", { filePath: main + "/.worktrees/feat-x/a.md" }, roots, guard), null)
+  assert.equal(check("edit", { filePath: "/private/var/folders/ab/cd/T/x" }, roots, guard), null)
+  assert.equal(check("read", { filePath: main + "/docs/x.md" }, roots, guard), null)
 })

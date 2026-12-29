@@ -83,11 +83,84 @@ branch_exists_remote() {
   git -C "$MAIN" show-ref --verify --quiet "refs/remotes/origin/$1"
 }
 
+# Decide what to do with the retros branch after a squash merge. Sets
+# STALE_MODE: "" (keep as is), "reset" (every local commit is in a merged PR:
+# restart from origin/main) or "rebase" (later commits exist: replay them onto
+# origin/main). STALE_HEAD is the newest merged PR head (by mergedAt) that the
+# rebase starts after.
+# Stops when it cannot keep every commit.
+STALE_MODE="" STALE_HEAD=""
+plan_stale_retros_branch() {
+  local branch="$1" local_ref="refs/heads/$1" remote_ref="refs/remotes/origin/$1" tip heads h
+  STALE_MODE="" STALE_HEAD=""
+  if git -C "$MAIN" show-ref --verify --quiet "$local_ref"; then
+    tip="$local_ref"
+  elif git -C "$MAIN" show-ref --verify --quiet "$remote_ref"; then
+    tip="$remote_ref"
+  else
+    return 0
+  fi
+  [ -z "$(gh pr list --head "$branch" --state open --json number -q '.[].number')" ] || return 0
+  heads="$(gh pr list --head "$branch" --state merged --json headRefOid,mergedAt -q 'sort_by(.mergedAt) | .[].headRefOid')"
+  [ -n "$heads" ] || return 0
+  for h in $heads; do
+    git -C "$MAIN" cat-file -e "$h^{commit}" 2>/dev/null || git -C "$MAIN" fetch --quiet origin "$h" 2>/dev/null || continue
+    if git -C "$MAIN" merge-base --is-ancestor "$tip" "$h"; then
+      STALE_MODE=reset
+      break
+    fi
+    if git -C "$MAIN" merge-base --is-ancestor "$h" "$tip"; then
+      STALE_MODE=rebase
+      STALE_HEAD="$h"
+    fi
+  done
+  if [ -z "$STALE_MODE" ]; then
+    echo "close: $branch has commits that no merged PR contains. Not resetting it. Inspect it in $RETROS_DIR." >&2
+    exit 1
+  fi
+  if [ "$tip" = "$local_ref" ] && git -C "$MAIN" show-ref --verify --quiet "$remote_ref" \
+    && ! git -C "$MAIN" merge-base --is-ancestor "$remote_ref" "$local_ref"; then
+    echo "close: origin/$branch has commits that the local $branch lacks. Not resetting it. Inspect it first." >&2
+    exit 1
+  fi
+}
+
+# Apply STALE_MODE. STALE_RESET=1 means the history changed, so the push replaces the remote branch.
+STALE_RESET=0
+reset_stale_retros_branch() {
+  local branch="$1"
+  git -C "$MAIN" fetch --quiet --prune origin
+  plan_stale_retros_branch "$branch"
+  [ -n "$STALE_MODE" ] || return 0
+  STALE_RESET=1
+  if [ "$dry" = 1 ]; then
+    echo "+ (PR of $branch is merged: $STALE_MODE $branch onto origin/main)"
+    return 0
+  fi
+  if [ ! -d "$RETROS_DIR" ]; then
+    if git -C "$MAIN" show-ref --verify --quiet "refs/heads/$branch"; then
+      git -C "$MAIN" worktree add --quiet "$RETROS_DIR" "$branch"
+    else
+      git -C "$MAIN" worktree add --quiet -b "$branch" "$RETROS_DIR" "origin/$branch"
+    fi
+  fi
+  [ -z "$(git -C "$RETROS_DIR" status --porcelain)" ] || { echo "close: $RETROS_DIR has uncommitted changes. Commit or discard them first." >&2; exit 1; }
+  git -C "$RETROS_DIR" switch --quiet "$branch"
+  if [ "$STALE_MODE" = reset ]; then
+    git -C "$RETROS_DIR" reset --quiet --hard origin/main
+  elif ! git -C "$RETROS_DIR" rebase --quiet --onto origin/main "$STALE_HEAD"; then
+    git -C "$RETROS_DIR" rebase --abort || true
+    echo "close: cannot replay the later commits of $branch onto origin/main. Resolve it by hand in $RETROS_DIR." >&2
+    exit 1
+  fi
+}
+
 ensure_retros_worktree() {
   local branch="$1" current
+  reset_stale_retros_branch "$branch"
   if [ ! -d "$RETROS_DIR" ]; then
     run "$ROOT/scripts/worktree.sh" create retros "$branch"
-    if [ "$dry" = 0 ] && branch_exists_remote "$branch"; then
+    if [ "$dry" = 0 ] && [ "$STALE_RESET" = 0 ] && branch_exists_remote "$branch"; then
       git -C "$RETROS_DIR" rebase "origin/$branch"
     fi
     return 0
@@ -104,7 +177,7 @@ ensure_retros_worktree() {
       git -C "$RETROS_DIR" switch -c "$branch" origin/main
     fi
   fi
-  if branch_exists_remote "$branch"; then
+  if [ "$STALE_RESET" = 0 ] && branch_exists_remote "$branch"; then
     git -C "$RETROS_DIR" pull --rebase --quiet origin "$branch"
   fi
 }
@@ -116,7 +189,11 @@ commit_and_publish() {
     -m "docs: add step check for $id" \
     -m "Each closed issue needs a recorded step check. The epic retro reviews this file." \
     --trailer "Refs: $id" --trailer "Agent-Role: orchestrator"
-  run git -C "$RETROS_DIR" push -u origin "$branch"
+  if [ "$STALE_RESET" = 1 ]; then
+    run git -C "$RETROS_DIR" push -u --force-with-lease origin "$branch"
+  else
+    run git -C "$RETROS_DIR" push -u origin "$branch"
+  fi
   if [ "$dry" = 1 ]; then
     echo "+ gh pr list --head $branch --state open  # when none: gh pr create --draft --head $branch --title \"docs: step checks for $epic\""
   elif [ -z "$(gh pr list --head "$branch" --state open --json number -q '.[].number')" ]; then
