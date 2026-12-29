@@ -31,5 +31,17 @@ wt remove rev >/dev/null
 if [ ! -e "$tmp/root/.worktrees/rev" ] && ! git -C "$tmp/root" worktree list --porcelain | grep -Fq rev; then ok "remove cleans up"; else bad "remove cleans up"; fi
 if [ "$(git -C "$tmp/root" branch --list | wc -l | tr -d ' ')" = 1 ]; then ok "no leftover branch"; else bad "no leftover branch"; fi
 
+wt create fix/x >/dev/null
+if [ -d "$tmp/root/.worktrees/fix-x" ]; then ok "folder uses dash"; else bad "folder uses dash"; fi
+if [ "$(git -C "$tmp/root/.worktrees/fix-x" branch --show-current)" = "fix/x" ]; then ok "branch keeps slash"; else bad "branch keeps slash"; fi
+wt remove fix-x >/dev/null
+wt create wt-a docs/y >/dev/null
+if [ "$(git -C "$tmp/root/.worktrees/wt-a" branch --show-current)" = "docs/y" ]; then ok "explicit branch kept"; else bad "explicit branch kept"; fi
+wt remove wt-a >/dev/null
+if out="$(wt create review-post 2>&1)"; then bad "no prefix rejected"; else ok "no prefix rejected"; fi
+if grep -q "feat fix docs" <<<"$out"; then ok "message lists prefixes"; else bad "message lists prefixes"; fi
+if [ ! -e "$tmp/root/.worktrees/review-post" ]; then ok "no folder on refusal"; else bad "no folder on refusal"; fi
+if wt create nope/x >/dev/null 2>&1; then bad "unknown prefix rejected"; else ok "unknown prefix rejected"; fi
+
 echo "$pass passed, $failed failed"
 [ "$failed" -eq 0 ]
