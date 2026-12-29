@@ -10,6 +10,8 @@ cat >"$T/mem.json" <<'J'
   "owner-rule-alpha": "Owner rule ALPHA text",
   "owner-adopted-beta": "Owner adopted BETA text",
   "owner-style-gamma": "Owner style GAMMA text",
+  "hard-rule-epsilon": "HARD EPSILON text",
+  "orchestrator-zeta": "ORCH ZETA text",
   "resume-delta": "RESUME DELTA text",
   "unrelated-key": "UNRELATED text"
 }
@@ -22,6 +24,7 @@ J
 cat >"$T/issues.json" <<'J'
 [{"id":"x-1","title":"P work","status":"in_progress","labels":["process"]},
  {"id":"x-2","title":"F work","status":"in_progress"},
+ {"id":"x-4","title":"D work","status":"in_progress","labels":["process","deterministic"]},
  {"id":"x-3","title":"Wait","status":"open","labels":["owner"]}]
 J
 
@@ -30,7 +33,7 @@ fails=0
 has() { grep -qF -- "$1" <<<"$out" || { echo "FAIL: output lacks '$1'" >&2; fails=$((fails + 1)); }; }
 hasnt() { ! grep -qF -- "$1" <<<"$out" || { echo "FAIL: output has '$1'" >&2; fails=$((fails + 1)); }; }
 
-for k in ALPHA BETA GAMMA; do has "$k text"; done
+for k in ALPHA BETA GAMMA "HARD EPSILON" "ORCH ZETA"; do has "$k text"; done
 has "RESUME DELTA text"
 hasnt "UNRELATED text"
 has "#7 feat: x"
@@ -39,11 +42,20 @@ has "CHANGES REQUESTED @ 2222222 — STALE, head is abc1234"
 has "x-1 P work [process]"
 has "x-3 open Wait"
 has "process: 1, feature: 1"
+has "deterministic process (not counted): 1"
 has "WARNING: owner rule broken"
 
 sed -i.bak 's/"in_progress","labels":\["process"\]/"open","labels":["process"]/' "$T/issues.json"
 out="$(MTT_RESUME_MEMORIES="$T/mem.json" MTT_RESUME_PRS="$T/prs.json" MTT_RESUME_ISSUES="$T/issues.json" "$HERE/../resume.sh")"
 hasnt "WARNING"
 
+
+# normal (non-worktree) checkout layout: .git is a directory
+R="$T/repo"
+mkdir -p "$R/scripts"
+git -C "$R" init -q
+cp "$HERE/../resume.sh" "$HERE/../review.jq" "$R/scripts/"
+out="$(MTT_RESUME_MEMORIES="$T/mem.json" MTT_RESUME_PRS="$T/prs.json" MTT_RESUME_ISSUES="$T/issues.json" "$R/scripts/resume.sh")"
+has "Owner rule ALPHA text"
 [ "$fails" -eq 0 ] || exit 1
 echo "ok   resume.sh tests"

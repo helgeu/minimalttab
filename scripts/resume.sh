@@ -8,7 +8,7 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-MAIN="$(cd "$(git -C "$HERE" rev-parse --git-common-dir)/.." && pwd)"
+MAIN="$(cd "$(git -C "$HERE" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 
 src() { # src <env-file-var> <command...>
   local var="$1"
@@ -20,8 +20,8 @@ MEMORIES="$(src MTT_RESUME_MEMORIES bd memories --json)"
 PRS="$(src MTT_RESUME_PRS gh pr list --json number,title,headRefOid,isDraft,mergeable,mergeStateStatus,comments)"
 ISSUES="$(src MTT_RESUME_ISSUES bd list --json --limit 0)"
 
-echo "== Owner rules (follow these) =="
-jq -r 'to_entries[] | select(.key | test("^owner-")) | "- [\(.key)]\n  \(.value)"' <<<"$MEMORIES"
+echo "== Owner and agent rules (follow these) =="
+jq -r 'to_entries[] | select(.key | test("^(owner-|hard-rule|orchestrator-)")) | "- [\(.key)]\n  \(.value)"' <<<"$MEMORIES"
 
 echo
 echo "== RESUME memories =="
@@ -61,8 +61,13 @@ done
 
 echo
 echo "== Balance (in progress) =="
-read -r proc feat < <(jq -r '[.[] | select(.status == "in_progress")] | "\(map(select((.labels // []) | index("process"))) | length) \(map(select((.labels // []) | index("process") | not)) | length)"' <<<"$ISSUES")
+read -r proc feat det < <(jq -r '
+  def has($l): (.labels // []) | index($l);
+  [.[] | select(.status == "in_progress")] as $w
+  | ($w | map(select(has("deterministic") | not))) as $c
+  | "\($c | map(select(has("process"))) | length) \($c | map(select(has("process") | not)) | length) \($w | map(select(has("deterministic") and has("process"))) | length)"' <<<"$ISSUES")
 echo "process: $proc, feature: $feat"
+echo "deterministic process (not counted): $det"
 if [ $((proc * 2)) -gt "$feat" ]; then
   echo "WARNING: owner rule broken: max 1 process task per 2 feature tasks. Start feature work, not more process work."
 fi
