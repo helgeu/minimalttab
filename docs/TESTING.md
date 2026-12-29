@@ -140,6 +140,8 @@ Scenarios filter by `processID`, so lines of other instances never count.
 
 ## CI
 
+Required checks depend on the merge mode. See `docs/PLAN.md` "Merge modes".
+
 **Decision: e2e runs in CI, as a separate job that is not required.**
 `.github/workflows/e2e-spike.yml` starts only by hand (`gh workflow run
 e2e-spike.yml`). The unit job `check` does not run e2e.
