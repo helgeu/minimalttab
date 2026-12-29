@@ -42,7 +42,7 @@ oid="$(gh pr view "$pr" --json headRefOid --jq .headRefOid)" || die "gh pr view 
 if [ "$verdict" = "APPROVE" ] && [ "$skip_check" -eq 0 ]; then
   result="$(cat "$(git rev-parse --absolute-git-dir)/check-result" 2>/dev/null || true)"
   [ "$result" = "CHECK: PASS ${oid:0:7}" ] ||
-    die "APPROVE needs a local 'CHECK: PASS ${oid:0:7}' (found: ${result:-none}); run scripts/check.sh at the PR head, or pass --no-local-check for a docs-only PR"
+    die "APPROVE needs a local 'CHECK: PASS ${oid:0:7}' (found: ${result:-none}); run scripts/check.sh at the PR head in this same worktree and run review-post.sh from it before you remove it (a '-dirty' result never counts), or pass --no-local-check for a docs-only PR"
 fi
 header="$(review_header "$name" "${oid:0:7}" "$verdict")" || exit 1
 

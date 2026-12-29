@@ -5,14 +5,12 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 cd "$ROOT"
 
-current_step="startup"
-step() { current_step="$*"; echo "==> $*"; }
-
 finish() {
   local code=$?
   local sha line
   sha="$(git rev-parse --short=7 HEAD 2>/dev/null || echo unknown)"
-  if [ "$code" -eq 0 ]; then line="CHECK: PASS $sha"; else line="CHECK: FAIL $current_step $sha"; fi
+  if [ -n "$(git status --porcelain 2>/dev/null)" ]; then sha="$sha-dirty"; fi
+  if [ "$code" -eq 0 ]; then line="CHECK: PASS $sha"; else line="CHECK: FAIL $CURRENT_STEP $sha"; fi
   echo "$line" >"$(git rev-parse --absolute-git-dir)/check-result" || true
   echo "$line"
 }

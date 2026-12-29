@@ -32,11 +32,21 @@ if [ "$(tail -n 1 <<<"$out")" = "CHECK: PASS $sha" ]; then ok "pass prints PASS 
 if [ "$(cat "$R/.git/check-result")" = "CHECK: PASS $sha" ]; then ok "pass file matches"; else bad "pass file"; fi
 
 printf '#!/usr/bin/env bash\nexit 1\n' >"$R/scripts/build.sh"
+git -C "$R" -c user.name=t -c user.email=t@t commit -q -am failing-build
+sha="$(git -C "$R" rev-parse --short=7 HEAD)"
 out="$("$R/scripts/check.sh" 2>&1)" && rc=0 || rc=$?
 if [ "$rc" -eq 1 ]; then ok "fail exits 1"; else bad "fail exits 1 (got $rc)"; fi
 if [ "$(tail -n 1 <<<"$out")" = "CHECK: FAIL build $sha" ]; then ok "fail prints FAIL with step"; else bad "fail line: $(tail -n 1 <<<"$out")"; fi
 if [ "$(grep -c '^CHECK: ' <<<"$out")" -eq 1 ]; then ok "exactly one CHECK line"; else bad "one CHECK line"; fi
 if [ "$(cat "$R/.git/check-result")" = "CHECK: FAIL build $sha" ]; then ok "fail file matches"; else bad "fail file"; fi
+
+printf '#!/usr/bin/env bash\nexit 0\n' >"$R/scripts/build.sh"
+git -C "$R" -c user.name=t -c user.email=t@t commit -q -am passing-build
+sha="$(git -C "$R" rev-parse --short=7 HEAD)"
+echo stray >"$R/untracked.txt"
+out="$("$R/scripts/check.sh" 2>&1)" || true
+if [ "$(tail -n 1 <<<"$out")" = "CHECK: PASS $sha-dirty" ]; then ok "dirty tree adds -dirty"; else bad "dirty line: $(tail -n 1 <<<"$out")"; fi
+if [ "$(cat "$R/.git/check-result")" = "CHECK: PASS $sha-dirty" ]; then ok "dirty file matches"; else bad "dirty file"; fi
 
 [ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }
 echo "all passed"

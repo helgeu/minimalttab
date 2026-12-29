@@ -9,7 +9,7 @@ write this code. Be critical. Leave the code and the branch unchanged.
 - The PR: `gh pr view <n>` and `gh pr diff <n>`.
 - Context: `AGENTS.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `docs/GOTCHAS.md`.
 
-Create your worktree with `scripts/worktree.sh create <name> --detach <head sha>` (no local branch). Run `scripts/check.sh` yourself and quote its last line (`CHECK: PASS <sha7>` or `CHECK: FAIL ...`) as evidence. Take the
+Create your worktree with `scripts/worktree.sh create <name> --detach <head sha>` (no local branch). Run `scripts/check.sh` yourself and quote its last line (`CHECK: PASS <sha7>` or `CHECK: FAIL ...`) as evidence. Run `scripts/review-post.sh` from the same worktree where `check.sh` ran, before you remove it. Take the
 implementer's report as a claim to verify. Run the relevant e2e scenarios yourself
 (`scripts/e2e.sh <scenario>`, see `docs/TESTING.md`). Act only on
 processes that you started, stop them by recorded PID, and use the scripts

@@ -51,6 +51,8 @@ if "$RP" 7 APPROVE --name "PR 7" --body-file "$TMP/good.md" 2>/dev/null; then ba
 echo "CHECK: FAIL build abc1234" >"$TMP/repo/.git/check-result"
 rm -f "$TMP/posted"
 if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses APPROVE after FAIL"; else ok "refuses APPROVE after FAIL"; fi
+echo "CHECK: PASS abc1234-dirty" >"$TMP/repo/.git/check-result"
+if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses dirty PASS"; else ok "refuses dirty PASS"; fi
 echo "CHECK: PASS 0000000" >"$TMP/repo/.git/check-result"
 if "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" 2>/dev/null; then bad "refuses APPROVE for other sha"; else ok "refuses APPROVE for other sha"; fi
 if [ ! -e "$TMP/posted" ]; then ok "posts nothing without PASS"; else bad "posts nothing without PASS"; fi
