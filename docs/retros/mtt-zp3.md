@@ -151,3 +151,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First version let commands hide inside arithmetic
 - Slowed us: One review round for the blocker
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.94: check.sh: move scripts/test-*.sh into scripts/tests so the glob finds them
+- Went wrong: merge.sh did not fast-forward the main checkout after this merge
+- Slowed us: Merger fast-forwarded by hand
+- Change: Investigate in mtt-zp3.111
