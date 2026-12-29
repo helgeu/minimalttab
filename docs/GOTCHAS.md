@@ -161,4 +161,5 @@ one. Keep each entry short: the symptom, the cause, the fix.
   number,title`) instead of `| head`.
 - **Worktree sessions may read the main checkout.** `opencode.jsonc` allows
   `~/git/github/minimalttab/*` as an external directory for this reason.
+- **Every gate step must fail when its tool fails.** Use `set -euo pipefail`, never `|| true`, and never pipe a tool through a filter that hides its exit code. `scripts/test.sh` also reads the `.xcresult` and fails when a test fails or when 0 tests ran.
 - **Scripts run on macOS (BSD) and on the Linux CI runner (GNU).** Use only portable tools: edit a file through a temp file and `mv -f`, or through bash string replacement. Use the same `stat` and `date` flags on both systems (BSD `sed -i ''`, `stat -f`, `date -j` fail on GNU).

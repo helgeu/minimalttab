@@ -5,6 +5,25 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 cd "$ROOT"
 "$ROOT/scripts/gen.sh"
+
+result="$ROOT/build/test.xcresult"
+rm -rf "$result"
+
+# xcodebuild must show test output and keep its exit code (pipefail is on).
 # shellcheck disable=SC2046
-xcb -project minimalttab.xcodeproj -scheme minimalttab -configuration Debug \
-  $(extra_build_args) test
+xcodebuild -derivedDataPath "$ROOT/build" -destination "$(destination)" \
+  -project minimalttab.xcodeproj -scheme minimalttab -configuration Debug \
+  -resultBundlePath "$result" $(extra_build_args) test
+
+summary="$(xcrun xcresulttool get test-results summary --path "$result" --compact)"
+total="$(jq -r '(.passedTests + .failedTests + .skippedTests + .expectedFailures)' <<<"$summary")"
+failed="$(jq -r '.failedTests' <<<"$summary")"
+echo "tests: $total run, $failed failed"
+if [[ "$failed" != "0" ]]; then
+  jq -r '.testFailures[]? | "FAILED: \(.testName): \(.failureText)"' <<<"$summary" >&2
+  exit 1
+fi
+if [[ "$total" -eq 0 ]]; then
+  echo "no unit tests ran" >&2
+  exit 1
+fi
