@@ -54,10 +54,13 @@ and does no I/O. Protocols mark the core/shell seams. Effects are data.
     one line format, in both directions.
   - `DiagnosticsSummary.fold(_:)` and `OpenMetrics.render(_:)`.
 - **Shell** holds the effects:
-  - `TelemetrySink`: a `struct` of three closures (`event`, `interval`,
-    `count`). This is the neutral interface.
+  - `TelemetrySink`: a `struct` of two closures (`event`, `interval`).
+    This is the neutral interface. A count is an event; the fold counts it.
   - `TelemetrySink.os`: the live sink. It owns the `Logger` and
     `OSSignposter` values. It is the only file that imports `os` for telemetry.
+    It logs the pre-built line as `logger.log(level: e.level,
+    "\(e.message, privacy: .public)")`. Without `.public`, `log show` shows
+    `<private>` for the whole line outside a debugger.
   - `TelemetrySink.recording`: a test sink that appends to an array.
   - `LogStoreReader`: reads `OSLogStore` and returns `[TelemetryRecord]`.
   - The decorators, one per adapter.
@@ -70,13 +73,51 @@ Core never calls the sink. Core code stays free of telemetry calls.
 // Shell/Telemetry/TelemetrySink.swift
 struct TelemetrySink: Sendable {
   var event: @Sendable (TelemetryEvent) -> Void
-  var count: @Sendable (TelemetryEvent) -> Void
   var interval: @Sendable (IntervalName) -> IntervalHandle
 }
 ```
 
-`count` writes the same line as `event` at level `.notice`. The fold counts
-these lines. `count` exists so that the call site shows the intent.
+Decision (2026-12-29): the interface has two closures. The earlier `count`
+closure wrote the same line as `event`, so it is removed.
+
+### Privacy by type
+
+`TelemetryEvent` cases carry only these field types. None of them holds free
+text:
+
+| Type | Content | Built from |
+|---|---|---|
+| `Pid` | `Int32` | process id |
+| `Count`, `Milliseconds`, `Attempt` | `Int` | numbers |
+| `AXCode` | `Int32` | `AXError.rawValue` |
+| `AppName` | app display name | `AppName(_ app: RunningAppRecord)` only |
+| `TapDisabledReason`, `SwitchOutcome`, `AXNotificationName` | `enum` | fixed cases |
+| `AppVersion`, `OSVersion` | version numbers (`Int` parts) | `Bundle.main`, `ProcessInfo.operatingSystemVersion` |
+| `[PidCount]`, `[Pid]` | lists of the above | |
+
+Rules:
+
+- No case of `TelemetryEvent` has a `String` or `Substring` associated value.
+- `AppName` has no `init(String)`. Its only initializer takes the running-app
+  record (from `NSRunningApplication`). A window title is a `String` on
+  `WindowInfo`, so it has no path into an event.
+- `login.item.failed` carries `ErrorCode` (domain enum plus code), not
+  `localizedDescription`.
+
+Tests that prove it:
+
+1. A Core test walks one sample value of every `TelemetryEvent` case with
+   `Mirror`, recursively, and fails if any child is a `String` or
+   `Substring`. A `CaseIterable` sample list keeps the test complete: a
+   switch over the cases without `default` fails to compile when a case is
+   added.
+2. A decorator test runs the window-read decorator on a fake adapter whose
+   windows have the title `TITLE-CANARY-7f3a`. It checks that no recorded
+   `message` contains the canary.
+3. Issue 3 adds the same canary check to the Copy Diagnostics text.
+
+Owner decision (2026-12-29): app names are public in logs and in Copy
+Diagnostics. Window titles stay private.
 
 ### Decorator placement
 
@@ -94,9 +135,9 @@ let tap = HotkeyTap(onEvent: handle).observed(by: sink)
 | Adapter | Decorator records |
 |---|---|
 | AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, interval `ax.read` |
-| Window cache (`WindowCacheStore`) | `cache.started`, `app.launched`, `app.terminated`, `cache.snapshot` |
+| Window cache (`WindowCacheStore`) | `cache.started`, `app.launched`, `app.terminated` |
 | Hotkey tap (`HotkeyTap`) | `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
-| Switcher panel (`SwitcherController`) | `panel.shown`, intervals `list`, `render`, `switch` end |
+| Switcher panel (`SwitcherController`) | `cache.snapshot`, `panel.shown` (issue 1); intervals `list`, `render`, `switch` end (issue 2) |
 | Focus (`WindowFocuser`) | `focus`, `focus.target.gone` |
 | Permission, login item | `permission.changed`, `settings.open.failed`, `login.item.failed` |
 
@@ -124,7 +165,7 @@ Copy diagnostics.
 |---|---|---|---|
 | `app.started` | notice | `version`, `build`, `macos` | App launch |
 | `cache.started` | notice | `apps` | Window cache start |
-| `cache.snapshot` | notice | `total`, `apps`, `per_app` (`pid:count` list) | Cache content when the panel opens (Q1) |
+| `cache.snapshot` | notice | `total`, `apps`, `per_app` (`pid:count` list), `untracked` (pid list) | Cache content when the panel opens (Q1). `untracked` lists running regular apps (activation policy `.regular`) with zero cached windows or no cache entry |
 | `app.launched` | info | `pid`, `app` | Workspace launch event |
 | `app.terminated` | info | `pid`, `total` | Workspace terminate event |
 | `ax.read` | notice | `pid`, `app`, `windows`, `ms` | One AX window read finished |
@@ -136,12 +177,12 @@ Copy diagnostics.
 | `tap.failed` | error | none | Event tap creation failed |
 | `tap.disabled` | error | `reason` (`timeout`, `user_input`) | macOS disabled the tap (Q3) |
 | `tap.stopped` | notice | none | Event tap removed |
-| `panel.shown` | notice | `rows`, `step` | Panel visible |
+| `panel.shown` | notice | `raw`, `listed`, `step` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1) |
 | `focus` | notice | `pid`, `steps` | Focus plan run |
 | `focus.target.gone` | notice | `pid` | Window closed before focus |
 | `permission.changed` | notice | `allowed` | Permission state change |
 | `settings.open.failed` | error | none | System Settings did not open |
-| `login.item.failed` | error | `error` | SMAppService change failed |
+| `login.item.failed` | error | `code` (`ErrorCode`) | SMAppService change failed |
 
 `debug` lines in the current code (per-change cache updates) stay at `debug`
 level with names `cache.change` and `focus.observed`. The fold ignores them.
@@ -165,6 +206,25 @@ own `ax.read` interval.
 If the user releases Option before the panel shows, the `switch` interval
 ends with `outcome=cancelled`. The fold excludes these from Q2.
 
+Owner decision (2026-12-29): the child interval is named `list`.
+
+### How the `switch` handle passes between decorators
+
+The composition root owns one `SwitchTrace` value holder: a `@MainActor
+final class` with one property, `current: IntervalHandle?`. It is an
+instance, not a global. The root passes the same instance to the hotkey
+decorator and to the panel decorator.
+
+- Hotkey decorator, on `.show`: if `current` is set, end it with
+  `outcome=superseded`. Then begin a new `switch` interval and store it.
+- Panel decorator, on panel visible: end `current` with `outcome=shown`, then
+  set `current = nil`.
+- Hotkey decorator, on `.hide` or `.commit` while `current` is set: end it
+  with `outcome=cancelled`, then set `current = nil`.
+
+All three run on the main actor, so the holder needs no lock. The fold uses
+only `outcome=shown` for Q2.
+
 ## The pure fold
 
 ```swift
@@ -184,24 +244,41 @@ func percentile(_ p: Double, of sorted: [Duration]) -> Duration?
 - **Input:** `[TelemetryRecord]` from `LogStoreReader`, in date order.
 - **Intervals:** pair a begin and an end by signpost ID. Drop a begin with no
   end. Drop an end with no begin.
-- **Percentile method:** nearest rank. Sort the samples. Rank
-  `n = ceil(p * count)`. Return element `n - 1`. Return `nil` for no samples.
+- **Percentile method:** nearest rank. Sort the samples (`count` = n). Rank
+  `r = Int((p * Double(n) - 1e-9).rounded(.up))`, then clamp `r` to `1...n`.
+  Return element `r - 1`. Return `nil` for no samples. The `1e-9` guard keeps
+  `0.95 * 20` (stored as 19.000000000000004 or 18.999…) at rank 19.
 - **Output:** `OpenMetrics.render(summary) -> String`, ending with `# EOF`.
+  Each summary prints `_count` next to the quantiles, so the reader sees n.
 
-OpenMetrics names and units:
+OpenMetrics families. The `# TYPE` line uses the family name. Counter
+samples add `_total`. Only `_seconds` families have a `# UNIT` line.
 
-| Metric | Type | Unit | Labels |
-|---|---|---|---|
-| `minimalttab_switch_panel_seconds` | summary | seconds | `quantile` = `0.5`, `0.95` |
-| `minimalttab_ax_read_seconds` | summary | seconds | `quantile` = `0.5`, `0.95` |
-| `minimalttab_event_tap_disabled_total` | counter | 1 | `reason` |
-| `minimalttab_ax_read_failures_total` | counter | 1 | `code` |
-| `minimalttab_ax_subscribe_failures_total` | counter | 1 | `code` |
-| `minimalttab_ax_unresponsive_total` | counter | 1 | none |
-| `minimalttab_panel_shown_total` | counter | 1 | none |
+| Family (`# TYPE`) | Sample names | Type | `# UNIT` | Labels |
+|---|---|---|---|---|
+| `minimalttab_switch_panel_seconds` | same, `_count`, `_sum` | summary | `seconds` | `quantile` = `0.5`, `0.95` |
+| `minimalttab_ax_read_seconds` | same, `_count`, `_sum` | summary | `seconds` | `quantile` = `0.5`, `0.95` |
+| `minimalttab_event_tap_disabled` | `…_total` | counter | none | `reason` |
+| `minimalttab_ax_read_failures` | `…_total` | counter | none | `code` |
+| `minimalttab_ax_subscribe_failures` | `…_total` | counter | none | `code` |
+| `minimalttab_ax_unresponsive` | `…_total` | counter | none | none |
+| `minimalttab_panel_shown` | `…_total` | counter | none | none |
 
-Each summary also has `_count` and `_sum`. The window covers the records read
-(current process, see limits below).
+Example:
+
+```text
+# TYPE minimalttab_event_tap_disabled counter
+minimalttab_event_tap_disabled_total{reason="timeout"} 2
+# TYPE minimalttab_switch_panel_seconds summary
+# UNIT minimalttab_switch_panel_seconds seconds
+minimalttab_switch_panel_seconds{quantile="0.5"} 0.041
+minimalttab_switch_panel_seconds{quantile="0.95"} 0.118
+minimalttab_switch_panel_seconds_count 20
+minimalttab_switch_panel_seconds_sum 1.02
+# EOF
+```
+
+The window covers the records read (current process, see limits below).
 
 ## Copy diagnostics
 
@@ -221,6 +298,8 @@ Limits:
 - No window titles. Private fields stay redacted.
 - The read runs off the main actor. The menu item shows "Copying…" until done.
 
+Owner decision (2026-12-29): the limits are 15 minutes, 2000 lines, 256 KB.
+
 `OSLogStore(scope: .currentProcessIdentifier)` reads only the current
 process run. For older data, the owner runs:
 
@@ -235,8 +314,13 @@ For full system context: `sudo log collect --last 10m`.
 
 - **Q1:** open Console.app, filter subsystem `io.github.helgeu.minimalttab`,
   go to 14:02. Find `panel.shown` and the `cache.snapshot` just before it.
-  Compare `per_app` with the open apps. Look for `ax.read.failed`,
-  `ax.subscribe.failed`, or `ax.unresponsive` for the missing pid.
+  Then decide:
+  - Missing pid in `untracked`, or absent from `per_app`: the cache never
+    tracked the app or its windows. Look for `app.launched`,
+    `ax.read.failed`, `ax.subscribe.failed`, or `ax.unresponsive` for that
+    pid.
+  - Pid in `per_app` with the right count, but `listed` < `raw` in
+    `panel.shown`: the Core filter dropped the window.
 - **Q2:** Copy Diagnostics gives `minimalttab_switch_panel_seconds` p50 and
   p95. For one slow switch, record with Instruments (Points of Interest) and
   read the `list` and `render` children.
@@ -264,11 +348,14 @@ appears outside `Shell/Telemetry/`.
 ## Testing
 
 - **Unit (Core):** line format round trip; fold counts; interval pairing with
-  missing begin or end; nearest-rank percentile with 0, 1, 2, 20 samples;
-  OpenMetrics output against a fixed text.
+  missing begin or end; nearest-rank percentile with 0, 1, 2, 20 samples
+  (p95 of 20 samples is element 19), and p = 0 and p = 1 (clamp);
+  OpenMetrics output against a fixed text; the `Mirror` privacy test.
 - **Decorator (Shell):** each decorator with `TelemetrySink.recording` and a
   fake adapter. Check the events and their order, and that the decorator
-  returns the adapter result unchanged.
+  returns the adapter result unchanged. The window-read decorator test also
+  runs the title canary check. A `SwitchTrace` test checks `shown`,
+  `cancelled`, and `superseded`.
 - **E2E:** one check in `scripts/e2e.sh`. Open the panel once with the
   fixture, then read this process's log with `log show` and find `panel.shown`
   and a `switch` interval end. A Debug-only `--dump-diagnostics` flag prints
@@ -276,10 +363,14 @@ appears outside `Shell/Telemetry/`.
 
 ## Implementation order
 
-1. `mtt-zp3.110.1`: sink, line format, window-read and cache decorators. This
-   makes the missing-windows bug `mtt-zp3.77` diagnosable first.
-2. `mtt-zp3.110.2`: hotkey, panel, focus, and system decorators, signposts,
-   guard, `ARCHITECTURE.md` rule.
+1. `mtt-zp3.110.1`: sink, line format, privacy types, window-read and cache
+   decorators, and a minimal panel decorator. The panel decorator wraps the
+   panel-shown callback that the composition root passes to
+   `SwitcherController`. It logs `cache.snapshot` and `panel.shown` (`raw`,
+   `listed`). This makes the missing-windows bug `mtt-zp3.77` diagnosable
+   first.
+2. `mtt-zp3.110.2`: hotkey, focus, and system decorators, `SwitchTrace`, the
+   `switch`, `list`, and `render` signposts, guard, `ARCHITECTURE.md` rule.
 3. `mtt-zp3.110.3`: fold, OpenMetrics text, Copy Diagnostics.
 
 ## Research summary
