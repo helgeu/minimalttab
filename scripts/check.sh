@@ -43,6 +43,7 @@ if [[ "$mode" != "--swift" ]]; then
   lint_shell
   step "script tests"
   scripts/tests/retro-lib.test.sh
+  scripts/tests/load.test.sh
   step "guard plugin tests"
   node --test .opencode/plugins/guards/rules.test.js
 fi

@@ -24,6 +24,7 @@
 | `merge-mode.sh` | `fast\|strict\|status`. Write `.github/merge-mode` and set the branch protection of `main` (`docs/PLAN.md` "Merge modes"). `status` reports a mismatch. |
 | `test-merge-mode.sh` | Tests for `merge-mode.sh` with a fake `gh`. `check.sh` runs it. |
 | `test-merge.sh` | Fixture tests for the decision logic of `merge.sh`. `check.sh` runs it. |
+| `load.sh` | `<workers 1-8> <seconds 1-60>` runs CPU workers with a hard time limit. It records the PIDs and stops them with a trap on EXIT, INT and TERM. Run it only after the owner said OK. Tests: `scripts/tests/load.test.sh` (`check.sh` runs it). |
 | `reset-permissions.sh` | Reset the Device Control and Data Access permission for the app. |
 
 The `commit-msg` hook rejects a commit on a branch other than `main` (and not on a detached HEAD) without a trailer line `Agent-Role: implementer|reviewer|merger|retro|planner|orchestrator|owner`. `git commit --trailer "Agent-Role: implementer"` adds it. Generated Merge, fixup and revert messages are exempt.
