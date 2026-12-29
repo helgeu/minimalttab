@@ -430,17 +430,19 @@ scenario_panel() {
   fx start "Alpha,Beta"
   pid="$(fixture_pid)"
   sleep 5
-  fx busy on
-  fx open Gamma
-  fx open Delta
-  fx open Epsilon
-  sleep 2
-  fx busy off
-  sleep 8
   fx minimize Beta
   sleep 2
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
   sleep 1
+  fx busy on
+  fx open Gamma
+  fx open Delta
+  fx open Epsilon
+  sleep 3
+  fx busy off
+  sleep 10
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 0.3
   send_keys opt-down tab opt-up
   for _ in $(seq 1 40); do
     telemetry_log "$app_pid" | grep -q 'evt=cache.snapshot' && break
