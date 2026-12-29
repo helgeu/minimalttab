@@ -5,6 +5,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 BRIEF_FILE="${BRIEF_FILE:-$ROOT/docs/ai/BRIEF.md}"
+MAIN="$(cd "$(git -C "$ROOT" rev-parse --path-format=absolute --git-common-dir)/.." && pwd)"
 
 usage() { echo "usage: brief.sh <role> <issue-id> [--pr <n>]" >&2; exit 2; }
 [ $# -ge 2 ] || usage
@@ -29,6 +30,7 @@ esac
 
 safety="$(awk '
   /^## Safety block \(copy verbatim\)/ { sect = 1; next }
+  /^## / { sect = 0 }
   sect && /^```markdown$/ { inblock = 1; next }
   inblock && /^```$/ { exit }
   inblock { print }
@@ -41,7 +43,7 @@ fi
 json="$(bd show "$id" --json)"
 field() { printf '%s' "$json" | jq -r ".[0].$1 // \"\""; }
 
-printf '%s\n' "You are the $role agent for this repo (main checkout: $ROOT)." ""
+printf '%s\n' "You are the $role agent for this repo (main checkout: $MAIN)." ""
 printf '%s\n' "## Task" "Beads $id: $(field title)" "" "### Description" "$(field description)" ""
 printf '%s\n' "### Acceptance criteria" "$(field acceptance_criteria)" ""
 notes="$(field notes)"
@@ -62,8 +64,8 @@ if [ "$role" = reviewer ] && [ -n "$pr" ]; then
   sha="$(gh pr view "$pr" --json headRefOid --jq .headRefOid)"
   sha7="${sha:0:7}"
   printf '%s\n' "## Pull request" "PR: $url" "Head sha7: $sha7" ""
-  printf '%s\n' "First line of the review comment (exact; APPROVE only when there is no BLOCKER or MAJOR finding):" \
-    "## Review: $id @ $sha7 — APPROVE | CHANGES REQUESTED" ""
+  printf '%s\n' "Post the review with scripts/review-post.sh. It writes the header line (exact: \"## Review: $id @ $sha7 — APPROVE | CHANGES REQUESTED\")." \
+    "APPROVE only when there is no BLOCKER or MAJOR finding and every acceptance item is checked." ""
 fi
 
 printf '%s\n' "$safety" ""
