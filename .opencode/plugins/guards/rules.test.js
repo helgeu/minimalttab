@@ -76,6 +76,10 @@ const blocked = [
   ["while [[ 1 ]]; do x; done", MSG.load],
   ["cat <<EOF\nhello\nEOF\nyes", MSG.load],
   ["cat <<'EOF' > out.txt\nyes\nEOF\npkill foo", MSG.kill],
+  ["echo $((1<<2))\nyes", MSG.load],
+  ["echo $(( $(yes) ))", MSG.load],
+  ["echo $(( `yes` ))", MSG.load],
+  ["echo $((echo hi) ; yes)", MSG.load],
 ]
 
 const allowed = [
@@ -147,6 +151,8 @@ const allowed = [
   "cat <<-EOF\n\tyes\n\tEOF\nls",
   'gh pr create --title x --body "$(cat <<\'EOF\'\nbody & yes\nEOF\n)"',
   "git log -n 1 <<< yes",
+  "echo $((1<<2))",
+  "echo $((3 & 1))",
 ]
 
 for (const [command, message] of blocked) {

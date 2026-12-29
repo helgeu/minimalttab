@@ -25,6 +25,33 @@ const WRITE_TOOLS = new Set(["edit", "write", "patch"])
 const MERGE_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls\/\d+\/merge\/?$/
 const TMP_RE = /^(\/private)?\/tmp(\/|$)/
 
+function matchParen(command, from) {
+  let depth = 1
+  for (let k = from; k < command.length; k++) {
+    if (command[k] === "(") depth++
+    else if (command[k] === ")" && --depth === 0) return k
+  }
+  return -1
+}
+
+// Index of the last ")" when "$((" at `from` is arithmetic (the outer pair closes with "))"), else -1.
+function arithmeticEnd(command, from) {
+  if (!command.startsWith("$((", from)) return -1
+  let depth = 2
+  let prevDepth = 0
+  for (let k = from + 3; k < command.length; k++) {
+    const c = command[k]
+    if (c === "(") depth++
+    else if (c === ")") {
+      const was = depth
+      depth--
+      if (depth === 0) return command[k - 1] === ")" && prevDepth === 2 ? k : -1
+      prevDepth = was
+    }
+  }
+  return -1
+}
+
 export function tokenize(command) {
   const segments = [[]]
   let word = ""
@@ -59,6 +86,7 @@ export function tokenize(command) {
     const dash = command[j] === "-"
     if (dash) j++
     while (command[j] === " " || command[j] === "\t") j++
+    if (!/[A-Za-z_'"]/.test(command[j] ?? "")) return from - 1
     let name = ""
     let q = ""
     while (j < command.length) {
@@ -82,7 +110,31 @@ export function tokenize(command) {
       else word += c
       continue
     }
-    if (c === "'" || c === '"') {
+    const arithEnd = c === "$" ? arithmeticEnd(command, i) : -1
+    if (arithEnd > 0) {
+      word += "$(("
+      has = true
+      let k = i + 3
+      while (k < arithEnd - 1) {
+        const ch = command[k]
+        let close = -1
+        if (ch === "$" && command[k + 1] === "(") close = matchParen(command, k + 2)
+        else if (ch === "`") close = command.indexOf("`", k + 1)
+        if (close < 0) {
+          if (ch === " " || ch === "\t") push()
+          else word += ch
+          has = true
+          k++
+          continue
+        }
+        const from = ch === "`" ? k + 1 : k + 2
+        split()
+        segments.splice(-1, 0, ...tokenize(command.slice(from, close)))
+        k = close + 1
+      }
+      word += "))"
+      i = arithEnd
+    } else if (c === "'" || c === '"') {
       quote = c
       has = true
     } else if (c === "\\" && i + 1 < command.length) {
