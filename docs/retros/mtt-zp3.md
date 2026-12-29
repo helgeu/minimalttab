@@ -156,3 +156,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: merge.sh did not fast-forward the main checkout after this merge
 - Slowed us: Merger fast-forwarded by hand
 - Change: Investigate in mtt-zp3.111
+
+## 2026-12-29 mtt-zp3.103: BRIEF.md and worktree.sh usage: create <type>/<name>; read the type list from one place
+- Went wrong: CI lint failed on a test that copied worktree.sh without the new types file; two agents misread a piped tail as a pass
+- Slowed us: Two extra rounds (CI fix, merge of main)
+- Change: check.sh result line (mtt-zp3.115) and test isolation (mtt-zp3.114)
