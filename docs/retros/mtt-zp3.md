@@ -176,3 +176,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: PR went DIRTY three times while it waited for CI; the macOS runner queue cancelled two runs
 - Slowed us: About four hours of merge-main, review and CI queue rounds
 - Change: Merge-gate rule for clean merges of main (PR #68); faster Mac runner (mtt-zp3.64)
+
+## 2026-12-29 mtt-zp3.73: Your action: turn on Launch at login, log out and in, check MinimAltTab starts
+- Went wrong: The owner ran the check before the mtt-zp3.77 fix merged; the issue note asked for the check after that fix.
+- Slowed us: The log out needed a quiet period with no agents running, so the check waited for running agents to finish.
+- Change: nothing
