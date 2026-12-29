@@ -306,6 +306,7 @@ expect {
 set pw ""
 set timeout 120
 expect {
+  -nocase -re "app-specific password for" { puts "\nsetup-signing: Apple rejected the app-specific password"; exit 5 }
   timeout { puts "\nsetup-signing: notarytool did not finish in 120 seconds"; exit 3 }
   eof
 }
@@ -319,6 +320,7 @@ store_notary_profile() {
   printf '%s\n' "$4" | MTT_PROFILE="$1" MTT_APPLE_ID="$2" MTT_TEAM_ID="$3" MTT_EXPECT_TIMEOUT="${MTT_SIGNING_EXPECT_TIMEOUT:-60}" expect -c "$EXPECT_STORE_SCRIPT" || rc=$?
   case "$rc" in
     0) return 0 ;;
+    5) die "Apple rejected the app-specific password (notarytool asked for it a second time). Create a new one at $ACCOUNT_URL and make sure it belongs to this Apple ID. The certificate secrets are set; run again with --skip-cert" ;;
     3 | 4) die "notarytool gave no usable password prompt (exit $rc); see the text above. The certificate secrets are set; run again with --skip-cert" ;;
     *) die "notarytool rejected the credentials or failed (exit $rc). Check the Apple ID, the Team ID and the app-specific password (it must be a new one for this Apple ID). The certificate secrets are set; run again with --skip-cert" ;;
   esac

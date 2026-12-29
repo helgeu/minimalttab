@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for scripts/setup-signing.sh with stubs for openssl, security, gh, xcrun, open and uname on PATH (the real /usr/bin/expect drives a stub notarytool prompt in a pty).
+# Tests for scripts/setup-signing.sh with stubs for openssl, security, gh, xcrun, open and uname on PATH (the real expect drives a stub notarytool prompt in a pty).
 # The script never touches Apple or GitHub here. Run: scripts/tests/setup-signing.test.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -7,6 +7,11 @@ SCRIPT="$HERE/../setup-signing.sh"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/setup-signing-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 fails=0
+EXPECT_BIN="$(command -v expect || true)"
+if [ -z "$EXPECT_BIN" ]; then
+  echo "SKIP: expect tests (expect not found)"
+  exit 0
+fi
 
 fail() {
   echo "FAIL: $*" >&2
@@ -28,7 +33,7 @@ make_bin() {
   local name
   for name in "$@"; do
     case "$name" in
-      expect) ln -sf /usr/bin/expect "$bin/expect" ;;
+      expect) ln -sf "$EXPECT_BIN" "$bin/expect" ;;
       uname) cat >"$bin/uname" <<'EOF'
 #!/usr/bin/env bash
 echo "${STUB_UNAME:-Darwin}"
@@ -124,11 +129,17 @@ if [[ " $* " == *" store-credentials "* ]]; then
   case "${STUB_PROMPT:-ask}" in
     none) exit 0 ;;
     hang) sleep 5; exit 0 ;;
+    reprompt) ;;
   esac
   printf 'App-specific password for me@example.com: '
   IFS= read -r -s pw </dev/tty
   printf '%s\n' "$pw" >"$STUB_LOG/notarytool.pw"
   echo
+  if [ "${STUB_PROMPT:-}" = "reprompt" ]; then
+    printf 'App-specific password for me@example.com: '
+    sleep 5
+    exit 0
+  fi
   exit "${STUB_STORE_RC:-0}"
 fi
 exit 0
@@ -381,6 +392,11 @@ if grep -qF -- "$APP_PW" "$LOG/argv.log"; then fail "password in argv on a faili
 STUB_PROMPT=none STUB_DROP_CER=a.cer run noprompt "$input"
 expect_rc 1 "no prompt"
 expect_out "no usable password prompt (exit 4)" "no prompt"
+MTT_SIGNING_EXPECT_TIMEOUT=30 STUB_PROMPT=reprompt STUB_DROP_CER=a.cer run reprompt "$input"
+expect_rc 1 "second prompt"
+expect_out "Apple rejected the app-specific password" "second prompt"
+expect_out "run again with --skip-cert" "second prompt"
+expect_no_tmp "second prompt"
 MTT_SIGNING_EXPECT_TIMEOUT=1 STUB_PROMPT=hang STUB_DROP_CER=a.cer run hangprompt "$input"
 expect_rc 1 "prompt timeout"
 expect_out "no usable password prompt (exit 3)" "prompt timeout"
