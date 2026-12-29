@@ -54,14 +54,17 @@ scratch files"), not what to avoid.
   command) first. If the claim was wrong, start with "I was wrong".
 - **Merge gate.** A Sonnet merge agent merges a PR on the orchestrator's
   instruction, or GitHub auto-merge merges it. Merge only PRs with every
-  acceptance item checked `[x]`, a green CI, and a reviewer approval. This is
-  the one home of the merge rule. Merges go through `scripts/merge.sh`.
+  acceptance item checked `[x]` and a reviewer APPROVE for the current head.
+  Pin the merge to that head commit. Required checks depend on the merge
+  mode; see `docs/PLAN.md` "Merge modes". Merges go through
+  `scripts/merge.sh`. This is the one home of the merge rule.
 
 ## Orchestrator role
 
 The orchestrator coordinates. It briefs agents, relays results, asks the owner,
 and keeps beads current. Agents do all investigation, code, docs, scripts,
-merges, and CI watching.
+merges, and CI watching. The orchestrator agent's permissions enforce this role
+(`opencode.jsonc`).
 
 Every commit carries a footer `Agent-Role: <role>`. Roles: `implementer`,
 `reviewer`, `merger`, `retro`, `planner`, `orchestrator`, `owner`. The

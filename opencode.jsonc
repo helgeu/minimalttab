@@ -1,0 +1,39 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "default_agent": "orchestrator",
+  "permissions": [
+    // Path limits. Last matching rule wins, so the broad deny comes first.
+    { "action": "external_directory", "resource": "*", "effect": "deny" },
+    // The read tool matches the path as given, so allow the /var form and the canonical /private form.
+    { "action": "external_directory", "resource": "/private/var/folders/*/T/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "/var/folders/*/T/*", "effect": "allow" },
+    // Worktree sessions read the main checkout, which is outside their location.
+    { "action": "external_directory", "resource": "~/git/github/minimalttab/*", "effect": "allow" },
+    { "action": "external_directory", "resource": "~/.config/opencode/*", "effect": "allow" },
+    { "action": "edit", "resource": "~/.config/opencode/*", "effect": "deny" },
+    // Command blocklist: .opencode/plugins/guards/ refuses these with a message.
+  ],
+  "agents": {
+    "orchestrator": {
+      "description": "Coordinates agents. Cannot edit files or run arbitrary commands.",
+      "mode": "primary",
+      // Each piped part must match the allowlist: use --json flags (gh pr list --json ...), not a pipe.
+      "permissions": [
+        { "action": "edit", "resource": "*", "effect": "deny" },
+        { "action": "shell", "resource": "*", "effect": "deny" },
+        { "action": "subagent", "resource": "*", "effect": "allow" },
+        { "action": "question", "resource": "*", "effect": "allow" },
+        { "action": "shell", "resource": "bd *", "effect": "allow" },
+        { "action": "shell", "resource": "gh pr view *", "effect": "allow" },
+        { "action": "shell", "resource": "gh pr list *", "effect": "allow" },
+        { "action": "shell", "resource": "gh pr checks *", "effect": "allow" },
+        { "action": "shell", "resource": "gh run view *", "effect": "allow" },
+        { "action": "shell", "resource": "gh run list *", "effect": "allow" },
+        { "action": "shell", "resource": "git status *", "effect": "allow" },
+        { "action": "shell", "resource": "git log *", "effect": "allow" },
+        { "action": "shell", "resource": "git fetch *", "effect": "allow" },
+        { "action": "shell", "resource": "scripts/close.sh *", "effect": "allow" }
+      ]
+    }
+  }
+}

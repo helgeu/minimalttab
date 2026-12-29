@@ -125,4 +125,16 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with
   `xcode-select`. Check the runner-images readme before you change it.
 - **CI shellcheck can be newer than local.** CI had 0.12.0 and local had 0.11.0; 0.12 flags `grep -q` in a pipe (SC2337). Use `<<<` or `[[ =~ ]]` instead of a pipe. Compare `shellcheck --version` first.
+- **Guards block commands for agents, not for scripts.** The guard plugin
+  (`.opencode/plugins/guards/`) refuses `git worktree add`, `gh pr merge`, and
+  similar commands. A script may call them inside. Agents call the script
+  (`scripts/worktree.sh`, `scripts/merge.sh`).
+- **The guard plugin does not scan the diff text of the `patch` tool.** A patch
+  to `/tmp` passes. This gap is accepted. The `edit` and `write` tools are checked.
+- **The orchestrator agent cannot pipe.** Each piped part must match the
+  allowlist. Use `--json` and `--jq` flags (for example `gh pr list --json
+  number,title`) instead of `| head`.
+- **Worktree sessions may read the main checkout.** `opencode.jsonc` allows
+  `~/git/github/minimalttab/*` as an external directory for this reason.
 - **Scripts run on macOS (BSD) and on the Linux CI runner (GNU).** Use only portable tools: edit a file through a temp file and `mv -f`, or through bash string replacement. Use the same `stat` and `date` flags on both systems (BSD `sed -i ''`, `stat -f`, `date -j` fail on GNU).
+||||||| 40e16f8
