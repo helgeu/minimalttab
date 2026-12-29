@@ -2,7 +2,7 @@ import AppKit
 import os
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "app")
   private var statusItem: NSStatusItem?
   private var monitor: PermissionMonitor?
@@ -35,8 +35,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
   }
 
   @objc func toggleLaunchAtLogin() {
-    performLoginItemToggle(loginItem)
+    if let message = performLoginItemToggle(loginItem) {
+      let alert = NSAlert()
+      alert.messageText = "Launch at login"
+      alert.informativeText = message
+      alert.runModal()
+    }
     rebuildMenu(permission)
+  }
+
+  func menuWillOpen(_ menu: NSMenu) {
+    applyLoginStatus(loginItem.status, to: menu)
   }
 
   private func updateHotkey(_ state: PermissionState) {
@@ -50,6 +59,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
       permission: state, loginStatus: loginItem.status, target: self,
       openSettings: #selector(openPermissionSettings),
       toggleLogin: #selector(toggleLaunchAtLogin))
+    statusItem?.menu?.delegate = self
     #if DEBUG
       if let menu = statusItem?.menu { debugWindows.attach(to: menu) }
     #endif

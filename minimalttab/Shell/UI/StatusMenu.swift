@@ -23,13 +23,13 @@ func makeStatusMenu(
   menu.addItem(.separator())
   let login = NSMenuItem(title: LaunchAtLogin.title, action: toggleLogin, keyEquivalent: "")
   login.target = target
-  login.state = LaunchAtLogin.isChecked(for: loginStatus) ? .on : .off
+  login.identifier = loginItemID
   menu.addItem(login)
-  if let message = LaunchAtLogin.message(for: loginStatus) {
-    let note = NSMenuItem(title: message, action: nil, keyEquivalent: "")
-    note.isEnabled = false
-    menu.addItem(note)
-  }
+  let note = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+  note.isEnabled = false
+  note.identifier = loginNoteID
+  menu.addItem(note)
+  applyLoginStatus(loginStatus, to: menu)
   menu.addItem(.separator())
   menu.addItem(
     NSMenuItem(
@@ -37,4 +37,17 @@ func makeStatusMenu(
       action: #selector(NSApplication.terminate(_:)),
       keyEquivalent: "q"))
   return menu
+}
+
+private let loginItemID = NSUserInterfaceItemIdentifier("launchAtLogin")
+private let loginNoteID = NSUserInterfaceItemIdentifier("launchAtLoginNote")
+
+@MainActor
+func applyLoginStatus(_ status: LoginItemStatus, to menu: NSMenu) {
+  menu.items.first { $0.identifier == loginItemID }?.state =
+    LaunchAtLogin.isChecked(for: status) ? .on : .off
+  guard let note = menu.items.first(where: { $0.identifier == loginNoteID }) else { return }
+  let message = LaunchAtLogin.message(for: status)
+  note.title = message ?? ""
+  note.isHidden = message == nil
 }

@@ -68,7 +68,10 @@ one. Keep each entry short: the symptom, the cause, the fix.
   again. Use `SMAppService.openSystemSettingsLoginItems()` to open the pane.
   The background list heading differs by version (App Background Activity on
   26, Background App Activity on 27.2); the code names only the pane.
-  Source: https://ctrlaltquit.com/mac-startup-apps
+  The code opens the pane with `SMAppService.openSystemSettingsLoginItems()`
+  (Apple API, no URL string). Sources:
+  https://support.apple.com/guide/mac-help/change-login-items-extensions-settings-mtusr003/27/mac/27
+  and https://developer.apple.com/documentation/servicemanagement/smappservice/opensystemsettingsloginitems()
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
 
 ## Test harness

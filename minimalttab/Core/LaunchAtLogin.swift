@@ -16,7 +16,11 @@ enum LaunchAtLogin {
   static let settingsPane = "Login Items & Extensions"
   static let approvalMessage =
     "Allow MinimAltTab in System Settings → General → \(settingsPane)."
-  static let openSettingsTitle = "Open \(settingsPane) Settings…"
+
+  static func errorMessage(for action: LoginItemAction, detail: String) -> String {
+    let what = action == .register ? "turn on" : "turn off"
+    return "MinimAltTab could not \(what) Launch at login. \(detail)"
+  }
 
   static func isChecked(for status: LoginItemStatus) -> Bool {
     status == .enabled

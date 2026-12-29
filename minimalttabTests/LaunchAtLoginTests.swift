@@ -29,22 +29,40 @@ final class LaunchAtLoginTests: XCTestCase {
   @MainActor
   func testToggleRunsActionOnFake() {
     let fake = FakeLoginItem(status: .notRegistered)
-    performLoginItemToggle(fake)
+    XCTAssertNil(performLoginItemToggle(fake))
     XCTAssertEqual(fake.calls, ["register"])
     fake.status = .enabled
-    performLoginItemToggle(fake)
+    XCTAssertNil(performLoginItemToggle(fake))
     fake.status = .requiresApproval
-    performLoginItemToggle(fake)
+    XCTAssertNil(performLoginItemToggle(fake))
     XCTAssertEqual(fake.calls, ["register", "unregister", "openSettings"])
+  }
+
+  @MainActor
+  func testFailureGivesPlainMessage() {
+    let fake = FakeLoginItem(status: .notRegistered)
+    fake.error = NSError(domain: "t", code: 1, userInfo: [NSLocalizedDescriptionKey: "Denied."])
+    XCTAssertEqual(
+      performLoginItemToggle(fake), "MinimAltTab could not turn on Launch at login. Denied.")
+    fake.status = .enabled
+    XCTAssertEqual(
+      performLoginItemToggle(fake), "MinimAltTab could not turn off Launch at login. Denied.")
   }
 }
 
 @MainActor
 private final class FakeLoginItem: LoginItemService {
   var status: LoginItemStatus
+  var error: Error?
   var calls: [String] = []
   init(status: LoginItemStatus) { self.status = status }
-  func register() throws { calls.append("register") }
-  func unregister() throws { calls.append("unregister") }
+  func register() throws {
+    calls.append("register")
+    if let error { throw error }
+  }
+  func unregister() throws {
+    calls.append("unregister")
+    if let error { throw error }
+  }
   func openSettings() { calls.append("openSettings") }
 }
