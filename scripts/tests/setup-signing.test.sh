@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests for scripts/setup-signing.sh with stubs for openssl, security, gh, xcrun, open and uname on PATH.
+# Tests for scripts/setup-signing.sh with stubs for openssl, security, gh, xcrun, open and uname on PATH (the real /usr/bin/expect drives a stub notarytool prompt in a pty).
 # The script never touches Apple or GitHub here. Run: scripts/tests/setup-signing.test.sh
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,6 +28,7 @@ make_bin() {
   local name
   for name in "$@"; do
     case "$name" in
+      expect) ln -sf /usr/bin/expect "$bin/expect" ;;
       uname) cat >"$bin/uname" <<'EOF'
 #!/usr/bin/env bash
 echo "${STUB_UNAME:-Darwin}"
@@ -70,6 +71,7 @@ case "$sub" in
       *) printf -- '-----BEGIN CERTIFICATE-----\nPUB-A\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nPRIVATE-KEY-A\n-----END PRIVATE KEY-----\n' >"$out" ;;
     esac
     ;;
+  rsa) ;;
   base64) echo "B64DATA" ;;
   dgst) echo "abcdef0123456789abcdef0123456789abcdef01 *stdin" ;;
 esac
@@ -118,7 +120,17 @@ EOF
       xcrun) cat >"$bin/xcrun" <<'EOF'
 #!/usr/bin/env bash
 echo "xcrun $*" >>"$STUB_LOG/argv.log"
-if [ -n "${STUB_XCRUN_FAIL:-}" ] && [[ " $* " == *" $STUB_XCRUN_FAIL "* ]]; then exit 1; fi
+if [[ " $* " == *" store-credentials "* ]]; then
+  case "${STUB_PROMPT:-ask}" in
+    none) exit 0 ;;
+    hang) sleep 5; exit 0 ;;
+  esac
+  printf 'App-specific password for me@example.com: '
+  IFS= read -r -s pw </dev/tty
+  printf '%s\n' "$pw" >"$STUB_LOG/notarytool.pw"
+  echo
+  exit "${STUB_STORE_RC:-0}"
+fi
 exit 0
 EOF
         ;;
@@ -137,7 +149,7 @@ EOF
   done
 }
 
-ALL="uname openssl security gh xcrun open"
+ALL="uname openssl security gh xcrun open expect"
 # shellcheck disable=SC2086
 make_bin "$TMP/bin" $ALL
 
@@ -185,7 +197,7 @@ line_of() { grep -n -- "$1" "$LOG/argv.log" | head -n 1 | cut -d: -f1; }
 input="me@example.com\n\n$APP_PW\nn\n"
 
 # ---- preflight failures ----
-for missing in openssl security gh xcrun; do
+for missing in openssl security gh xcrun expect; do
   others=""
   for t in $ALL; do [ "$t" = "$missing" ] || others="$others $t"; done
   # shellcheck disable=SC2086
@@ -231,10 +243,10 @@ done
 [ "$(cat "$LOG/secret.APPLE_TEAM_ID")" = "TEAM123456" ] || fail "APPLE_TEAM_ID value wrong"
 [ "$(cat "$LOG/secret.APPLE_ID")" = "me@example.com" ] || fail "APPLE_ID default wrong"
 [ "$(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")" = "$STUB_P12_PW" ] || fail "p12 password wrong: $(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")"
-if [ "$(grep -F -- "$APP_PW" "$LOG/argv.log" | grep -vc 'notarytool store-credentials .*--password '"$APP_PW"'$')" -ne 0 ]; then
-  fail "app-specific password in argv outside store-credentials"
-fi
-grep -q -- "notarytool store-credentials minimalttab-notary --apple-id me@example.com --team-id TEAM123456 --password $APP_PW" "$LOG/argv.log" || fail "validated value must be the secret value"
+if grep -qF -- "$APP_PW" "$LOG/argv.log"; then fail "app-specific password in argv"; fi
+[ "$(cat "$LOG/notarytool.pw")" = "$APP_PW" ] || fail "notarytool prompt did not get the password through expect"
+[ "$(cat "$LOG/secret.NOTARY_APP_PASSWORD")" = "$(cat "$LOG/notarytool.pw")" ] || fail "validated value must be the secret value"
+grep -q 'xcrun notarytool store-credentials minimalttab-notary --apple-id me@example.com --team-id TEAM123456$' "$LOG/argv.log" || fail "store-credentials must run without --password"
 for secret in "$STUB_P12_PW" "B64DATA"; do
   if grep -qF "$secret" "$LOG/argv.log"; then fail "secret value in argv: $secret"; fi
   if grep -qF "$secret" "$TMP/ok/out"; then fail "secret value in output: $secret"; fi
@@ -274,8 +286,11 @@ out="$(cat "$TMP/old-file/out")"
 expect_rc 1 "older file ignored"
 expect_out "scripts/setup-signing.sh --cer <path-to-the-.cer>" "timeout message"
 expect_out "safe in the keychain" "timeout message"
-expect_out "public key SHA-1 ABCDEF0123456789ABCDEF0123456789ABCDEF01" "abort note names the key"
+expect_out "Application Label ABCDEF0123456789ABCDEF0123456789ABCDEF01" "abort note names the key"
 expect_out "delete that key in Keychain Access" "abort note"
+expect_out '"Imported Private Key"' "abort note names the key"
+grep -q 'openssl rsa -in .* -RSAPublicKey_out -outform DER' "$LOG/argv.log" || fail "label must hash the PKCS#1 RSAPublicKey"
+if grep -q 'pkey .*-outform DER' "$LOG/argv.log"; then fail "label must not hash the SubjectPublicKeyInfo"; fi
 grep -q 'security import .* -t priv' "$LOG/argv.log" || fail "key must be in the keychain after a timeout"
 expect_no_secrets "timeout"
 expect_no_tmp "timeout"
@@ -358,9 +373,19 @@ expect_out "not found in the keychain" "other fingerprint"
 expect_no_secrets "other fingerprint"
 
 # ---- failures after the certificate secrets keep the certificate usable ----
-STUB_XCRUN_FAIL=store-credentials STUB_DROP_CER=a.cer run notaryfail "$input"
+STUB_STORE_RC=1 STUB_DROP_CER=a.cer run notaryfail "$input"
 expect_rc 1 "notary failure"
+expect_out "notarytool rejected the credentials" "wrong password message"
 expect_out "run again with --skip-cert" "notary failure"
+if grep -qF -- "$APP_PW" "$LOG/argv.log"; then fail "password in argv on a failing run"; fi
+STUB_PROMPT=none STUB_DROP_CER=a.cer run noprompt "$input"
+expect_rc 1 "no prompt"
+expect_out "no usable password prompt (exit 4)" "no prompt"
+MTT_SIGNING_EXPECT_TIMEOUT=1 STUB_PROMPT=hang STUB_DROP_CER=a.cer run hangprompt "$input"
+expect_rc 1 "prompt timeout"
+expect_out "no usable password prompt (exit 3)" "prompt timeout"
+expect_out "showed no password prompt in 1 seconds" "prompt timeout"
+expect_no_tmp "prompt timeout"
 [ -f "$LOG/secret.MACOS_CERT_P12_BASE64" ] && [ -f "$LOG/secret.APPLE_TEAM_ID" ] || fail "cert secrets must be set before the notary step"
 [ ! -f "$LOG/secret.APPLE_ID" ] || fail "APPLE_ID must wait for a working profile"
 expect_no_tmp "notary failure"

@@ -77,9 +77,9 @@ cleanup() {
     rm -rf "$work"
   fi
   if [ "$rc" -ne 0 ] && [ "$key_in_keychain" -eq 1 ] && [ "$after_cert" -eq 0 ]; then
-    echo "NOTE: the script added a private key to your login keychain (public key SHA-1 ${key_label:-unknown}) and no certificate was paired with it." >&2
+    echo "NOTE: the script added a private key to your login keychain (\"Imported Private Key\", Application Label ${key_label:-unknown}) and no certificate was paired with it." >&2
     echo "It is kept so that --cer <downloaded .cer> can finish the run. If you will not continue, delete that key in Keychain Access" >&2
-    echo "(login keychain > Keys, 'Application Label' = the SHA-1 above). The security tool has no command to delete a lone key." >&2
+    echo "(login keychain > Keys > \"Imported Private Key\", 'Application Label' = the SHA-1 above). The security tool has no command to delete a lone key." >&2
   fi
 }
 
@@ -119,6 +119,7 @@ preflight() {
   command -v security >/dev/null 2>&1 || die "security is missing (macOS tool)"
   command -v gh >/dev/null 2>&1 || die "gh is missing (install the GitHub CLI)"
   command -v xcrun >/dev/null 2>&1 || die "xcrun is missing (install the Xcode command line tools)"
+  command -v expect >/dev/null 2>&1 || die "expect is missing (macOS ships /usr/bin/expect)"
   if [ "$dry" -eq 1 ]; then
     echo "openssl: $OPENSSL"
     plan "check gh authentication and xcrun notarytool (skipped in a dry run)"
@@ -172,9 +173,9 @@ cer_to_pem() {
   "$OPENSSL" x509 -inform DER -in "$1" -out "$2" 2>/dev/null || "$OPENSSL" x509 -in "$1" -out "$2" 2>/dev/null
 }
 
-# SHA-1 of the DER public key: the "Application Label" Keychain Access shows for the key.
+# SHA-1 of the PKCS#1 RSAPublicKey DER: the "Application Label" of an RSA key in the keychain.
 key_label_of() {
-  "$OPENSSL" pkey -in "$1" -pubout -outform DER 2>/dev/null | "$OPENSSL" dgst -sha1 -r 2>/dev/null | cut -d' ' -f1 | tr 'a-f' 'A-F' || true
+  "$OPENSSL" rsa -in "$1" -RSAPublicKey_out -outform DER 2>/dev/null | "$OPENSSL" dgst -sha1 -r 2>/dev/null | cut -d' ' -f1 | tr 'a-f' 'A-F' || true
 }
 
 pubkey_of_cert() { "$OPENSSL" x509 -in "$1" -noout -pubkey; }
@@ -290,6 +291,39 @@ prompt_yes_default() {
   case "$answer" in n | N | no) return 1 ;; *) return 0 ;; esac
 }
 
+# Tcl script for expect: read the password from stdin, spawn notarytool without --password,
+# answer its hidden prompt through the pseudo-terminal. Apple ID, Team ID and profile come from
+# the environment (not secret). The password is never in argv or in the environment.
+read -r -d '' EXPECT_STORE_SCRIPT <<'TCL' || true
+set timeout $env(MTT_EXPECT_TIMEOUT)
+gets stdin pw
+spawn xcrun notarytool store-credentials $env(MTT_PROFILE) --apple-id $env(MTT_APPLE_ID) --team-id $env(MTT_TEAM_ID)
+expect {
+  -nocase -re "password" { send -- "$pw\r" }
+  timeout { puts "\nsetup-signing: notarytool showed no password prompt in $env(MTT_EXPECT_TIMEOUT) seconds"; exit 3 }
+  eof { puts "\nsetup-signing: notarytool ended before it asked for the password"; exit 4 }
+}
+set pw ""
+set timeout 120
+expect {
+  timeout { puts "\nsetup-signing: notarytool did not finish in 120 seconds"; exit 3 }
+  eof
+}
+lassign [wait] pid spawnid os_error status
+exit $status
+TCL
+
+# Run store-credentials with validation on, feeding the hidden prompt. Password: $4 (stdin of expect only).
+store_notary_profile() {
+  local rc=0
+  printf '%s\n' "$4" | MTT_PROFILE="$1" MTT_APPLE_ID="$2" MTT_TEAM_ID="$3" MTT_EXPECT_TIMEOUT="${MTT_SIGNING_EXPECT_TIMEOUT:-60}" expect -c "$EXPECT_STORE_SCRIPT" || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    3 | 4) die "notarytool gave no usable password prompt (exit $rc); see the text above. The certificate secrets are set; run again with --skip-cert" ;;
+    *) die "notarytool rejected the credentials or failed (exit $rc). Check the Apple ID, the Team ID and the app-specific password (it must be a new one for this Apple ID). The certificate secrets are set; run again with --skip-cert" ;;
+  esac
+}
+
 set_secret() {
   local name="$1" value="$2"
   printf '%s' "$value" | gh secret set "$name" || die "gh secret set $name failed. Run again with --skip-cert to retry"
@@ -322,7 +356,7 @@ main() {
     fi
     if [ "$skip_notary" -eq 0 ]; then
       plan "open $ACCOUNT_URL; ask for the Apple ID and the app-specific password (hidden)"
-      plan "xcrun notarytool store-credentials $PROFILE (--password: argv for a few seconds, validated value = secret value)"
+      plan "xcrun notarytool store-credentials $PROFILE (through expect on stdin: no password in argv; validated value = secret value)"
       plan "xcrun notarytool history --keychain-profile $PROFILE"
       if [ "$skip_secrets" -eq 0 ]; then
         for n in APPLE_ID NOTARY_APP_PASSWORD; do plan "gh secret set $n (value on stdin)"; done
@@ -456,9 +490,9 @@ EOF
     echo
     [ -n "$app_pw" ] || die "no app-specific password given. The certificate secrets are set; run again with --skip-cert"
     info "Save and test the notarytool profile $PROFILE"
-    # The one value that notarytool validates is also the value that goes to the secret.
-    # --password puts it in argv for the seconds that notarytool runs (local user only; revocable).
-    xcrun notarytool store-credentials "$PROFILE" --apple-id "$apple_id" --team-id "$team" --password "$app_pw" || die "notarytool store-credentials failed. The certificate secrets are set; run again with --skip-cert"
+    # The value that notarytool validates is the value that goes to the secret. It reaches
+    # notarytool through expect on stdin, never through argv or the environment.
+    store_notary_profile "$PROFILE" "$apple_id" "$team" "$app_pw"
     xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null || die "notarytool history failed. Run again with --skip-cert"
     echo "Profile $PROFILE works."
     if [ "$skip_secrets" -eq 0 ]; then
