@@ -51,3 +51,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: PR #23 review 1 said CHANGES REQUESTED for an open acceptance item (quick-toggle) that was already moved to mtt-zp3.7; no code finding.
 - Slowed us: One review round for a bookkeeping gap.
 - Change: Move acceptance items and update the PR body before requesting review.
+
+## 2026-12-29 mtt-zp3.5: Start-up MRU order via _AXUIElementGetWindow + CGWindowList
+- Went wrong: Review header format did not match merge.sh, so the first merge attempt was refused
+- Slowed us: Waited for merge.sh to land on main (PR #18) before any merge
+- Change: Post review verdicts through scripts/review-post.sh (mtt-zp3.82)
