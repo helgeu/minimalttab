@@ -131,3 +131,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: nothing
 - Change: Duplicate-row and one-line checks for union files (mtt-zp3.107)
+
+## 2026-12-29 mtt-zp3.100: merge.sh: retry transient UNKNOWN merge state and the merge-commit read
+- Went wrong: nothing
+- Slowed us: nothing
+- Change: Fast-forward only a clean main checkout (mtt-zp3.108)
