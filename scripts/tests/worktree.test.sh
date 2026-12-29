@@ -18,6 +18,7 @@ git -C "$tmp/seed" -c commit.gpgsign=false commit -q --allow-empty -m init
 git clone -q "$tmp/seed" "$tmp/root"
 mkdir "$tmp/root/scripts"
 cp scripts/worktree.sh "$tmp/root/scripts/"
+cp scripts/commit-types.txt "$tmp/root/scripts/"
 sha="$(git -C "$tmp/root" rev-parse HEAD)"
 wt() { "$tmp/root/scripts/worktree.sh" "$@"; }
 

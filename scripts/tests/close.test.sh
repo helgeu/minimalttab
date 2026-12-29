@@ -55,7 +55,7 @@ new_env() {
   git init -q --bare -b main "$E/origin.git"
   git clone -q "$E/origin.git" "$E/repo" 2>/dev/null
   mkdir "$E/repo/scripts"
-  cp "$SRC/close.sh" "$SRC/lib.sh" "$SRC/retro-lib.sh" "$SRC/worktree.sh" "$E/repo/scripts/"
+  cp "$SRC/close.sh" "$SRC/lib.sh" "$SRC/retro-lib.sh" "$SRC/worktree.sh" "$SRC/commit-types.txt" "$E/repo/scripts/"
   echo x >"$E/repo/README"
   git -C "$E/repo" add -A
   git -C "$E/repo" commit -q -m init

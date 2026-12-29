@@ -25,8 +25,9 @@ parts below. Copy the safety block verbatim.
 - Act only on processes that you started. Stop a process by its recorded PID.
 - Start and stop MinimAltTab and run e2e only through the scripts. They take the run lock.
 - Ask the orchestrator to show any UI on the owner's Mac.
-- Create a worktree with `scripts/worktree.sh create <name>`. If the branch or
-  folder exists, stop and report.
+- Create a worktree with `scripts/worktree.sh create <type>/<name>` (implementers)
+  or `scripts/worktree.sh create <name> --detach <sha>` (reviewers). If the
+  branch or folder exists, stop and report.
 - Ask the orchestrator before any load or stress test; the owner must say OK first.
 - Claims about past actions: quote the source first.
 - `$TMPDIR` is private to each agent; hand results over through PR comments,
