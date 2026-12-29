@@ -11,8 +11,8 @@ struct WindowSnapshot: Codable, Equatable {
 }
 
 /// Schema of `minimalttab --dump-windows` (Debug builds only).
-/// `windows` is the window cache. `mru` is the most-recent-first order and stays
-/// empty until the MRU step. Titles are real: the dump stays on the local Mac.
+/// `windows` is the window cache. `mru` is the same windows, most recent first.
+/// Titles are real: the dump stays on the local Mac.
 struct WindowDump: Codable, Equatable {
   static let currentSchemaVersion = 1
 
@@ -26,12 +26,14 @@ struct WindowDump: Codable, Equatable {
   static func make(from cache: WindowCache) -> WindowDump {
     WindowDump(
       schemaVersion: currentSchemaVersion,
-      windows: cache.windows.map {
-        WindowSnapshot(
-          appName: $0.appName, bundleID: $0.bundleID, pid: $0.pid, title: $0.title,
-          isMinimized: $0.isMinimized, isHidden: $0.isAppHidden, windowID: $0.windowID)
-      },
-      mru: [])
+      windows: cache.windows.map(snapshot),
+      mru: cache.orderedWindows.map(snapshot))
+  }
+
+  private static func snapshot(_ window: WindowInfo) -> WindowSnapshot {
+    WindowSnapshot(
+      appName: window.appName, bundleID: window.bundleID, pid: window.pid, title: window.title,
+      isMinimized: window.isMinimized, isHidden: window.isAppHidden, windowID: window.windowID)
   }
 
   func jsonData() throws -> Data {
