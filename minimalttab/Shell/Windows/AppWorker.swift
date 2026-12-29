@@ -24,6 +24,7 @@ final class AppWorker: @unchecked Sendable {
   private let queue: DispatchQueue
   private let observer: AXObserver?
   private let deliver: @Sendable (Int32, [WindowInfo]) -> Void
+  private let deliverFocus: @Sendable (Int32, UInt64) -> Void
   private var retained: Unmanaged<AppWorker>?
 
   private var known: [(element: AXUIElement, id: UInt64)] = []
@@ -32,9 +33,13 @@ final class AppWorker: @unchecked Sendable {
   private var failures = 0
   private var stopped = false
 
-  init(pid: Int32, deliver: @escaping @Sendable (Int32, [WindowInfo]) -> Void) {
+  init(
+    pid: Int32, deliver: @escaping @Sendable (Int32, [WindowInfo]) -> Void,
+    deliverFocus: @escaping @Sendable (Int32, UInt64) -> Void
+  ) {
     self.pid = pid
     self.deliver = deliver
+    self.deliverFocus = deliverFocus
     app = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(app, Self.timeout)
     queue = DispatchQueue(label: "io.github.helgeu.minimalttab.ax.\(pid)")
@@ -74,6 +79,26 @@ final class AppWorker: @unchecked Sendable {
       queue.asyncAfter(deadline: .now() + Self.debounce) { [self] in
         refreshPending = false
         refresh()
+      }
+    }
+  }
+
+  /// Safe from any thread. Reads the focused window of the app and delivers its
+  /// id. It reads one attribute. It does not read the whole window list, unless
+  /// the focused window is new.
+  func requestFocusRead() {
+    queue.async { [self] in
+      guard !stopped else { return }
+      var value: CFTypeRef?
+      guard
+        AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value)
+          == .success,
+        let focused = value, CFGetTypeID(focused) == AXUIElementGetTypeID()
+      else { return }
+      let element = focused as! AXUIElement
+      if known.first(where: { CFEqual($0.element, element) }) == nil { refresh() }
+      if let match = known.first(where: { CFEqual($0.element, element) }) {
+        deliverFocus(pid, match.id)
       }
     }
   }
@@ -150,5 +175,10 @@ private func appObserverCallback(
   _ refcon: UnsafeMutableRawPointer?
 ) {
   guard let refcon else { return }
-  Unmanaged<AppWorker>.fromOpaque(refcon).takeUnretainedValue().requestRefresh()
+  let worker = Unmanaged<AppWorker>.fromOpaque(refcon).takeUnretainedValue()
+  if notification as String == kAXFocusedWindowChangedNotification {
+    worker.requestFocusRead()
+  } else {
+    worker.requestRefresh()
+  }
 }

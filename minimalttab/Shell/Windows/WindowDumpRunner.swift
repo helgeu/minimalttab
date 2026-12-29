@@ -6,7 +6,8 @@
   /// cache as JSON, and returns the exit code. No UI starts.
   @MainActor
   enum WindowDumpRunner {
-    static func run(settleSeconds: TimeInterval = 2.0) -> Int32 {
+    static func run(arguments: [String] = CommandLine.arguments) -> Int32 {
+      let settleSeconds = settle(in: arguments) ?? 2.0
       guard AXIsProcessTrusted() else {
         FileHandle.standardError.write(
           Data("dump failed: no Device Control and Data Access permission for this process\n".utf8))
@@ -26,6 +27,14 @@
         FileHandle.standardError.write(Data("dump failed: \(error)\n".utf8))
         return 1
       }
+    }
+
+    /// `--settle <seconds>` keeps the cache running longer. The MRU order needs
+    /// focus changes that happen after the start.
+    private static func settle(in arguments: [String]) -> TimeInterval? {
+      guard let index = arguments.firstIndex(of: "--settle"), index + 1 < arguments.count
+      else { return nil }
+      return TimeInterval(arguments[index + 1])
     }
   }
 #endif
