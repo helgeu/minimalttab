@@ -1,0 +1,218 @@
+// Pure matching logic for the command blocklist. No I/O. See index.js for the plugin.
+
+export const MSG = {
+  kill: "Stop a process by its recorded PID. Use scripts/stop.sh.",
+  search: "Search the repo, .worktrees/ or $TMPDIR only.",
+  tmp: "Use $TMPDIR for scratch files.",
+  worktree: "Use scripts/worktree.sh <name>.",
+  merge: "Use scripts/merge.sh <PR>.",
+  push: "Push your own branch. Main changes only through a merged PR.",
+  verify: "Fix the cause of the hook failure. Run scripts/check.sh.",
+}
+
+const SEARCH_TOOLS = new Set(["find", "rg", "grep", "fd", "du"])
+const WRAPPERS = new Set(["sudo", "env", "xargs", "command", "exec", "nohup", "time"])
+const WRITE_TOOLS = new Set(["edit", "write", "patch"])
+const TMP_RE = /^(\/private)?\/tmp(\/|$)/
+
+export function tokenize(command) {
+  const segments = [[]]
+  let word = ""
+  let has = false
+  let quote = ""
+  const push = () => {
+    if (has) segments.at(-1).push({ word })
+    word = ""
+    has = false
+  }
+  const split = () => {
+    push()
+    if (segments.at(-1).length) segments.push([])
+  }
+  for (let i = 0; i < command.length; i++) {
+    const c = command[i]
+    if (quote) {
+      if (c === quote) quote = ""
+      else if (c === "\\" && quote === '"' && i + 1 < command.length) word += command[++i]
+      else word += c
+      continue
+    }
+    if (c === "'" || c === '"') {
+      quote = c
+      has = true
+    } else if (c === "\\" && i + 1 < command.length) {
+      word += command[++i]
+      has = true
+    } else if (c === " " || c === "\t") push()
+    else if (c === ";" || c === "\n" || c === "|" || c === "&") {
+      if (c === "&" && command[i - 1] === ">") continue
+      if (c === "|" && command[i - 1] === ">") continue
+      while (command[i + 1] === c && c !== ";" && c !== "\n") i++
+      split()
+    } else if (c === ">") {
+      push()
+      let op = ">"
+      while (command[i + 1] === ">") i++
+      if (command[i + 1] === "&") {
+        op = ">&"
+        i++
+      } else if (command[i + 1] === "|") i++
+      segments.at(-1).push({ word: op, redirect: true })
+    } else {
+      word += c
+      has = true
+    }
+  }
+  push()
+  return segments.filter((s) => s.length)
+}
+
+function argv(segment) {
+  const words = segment.map((t) => (t.redirect ? { redirect: t.word } : t.word))
+  let i = 0
+  while (i < words.length && typeof words[i] === "string") {
+    const w = words[i]
+    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(w) || WRAPPERS.has(w)) i++
+    else break
+  }
+  return words.slice(i)
+}
+
+const base = (p) => p.split("/").at(-1)
+
+function underAny(path, roots) {
+  return roots.some((r) => r && (path === r || path.startsWith(r.endsWith("/") ? r : r + "/")))
+}
+
+function checkSearch(name, args, roots) {
+  let positional = []
+  let explicitPattern = false
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (typeof a !== "string") continue
+    if (name === "find") {
+      if (a.startsWith("-") || a === "!" || a === "(") break
+      positional.push(a)
+      continue
+    }
+    if (["-e", "-f", "--regexp", "--file"].includes(a)) explicitPattern = true
+    if (["-g", "--glob", "-e", "-t", "-T", "--type", "-f", "-m", "--regexp", "--file"].includes(a)) {
+      i++
+      continue
+    }
+    if (!a.startsWith("-")) positional.push(a)
+  }
+  if ((name === "rg" || name === "grep" || name === "fd") && !explicitPattern) positional = positional.slice(1)
+  return positional.some((p) => p.startsWith("/") && !underAny(p, roots)) ? MSG.search : null
+}
+
+function gitParts(args) {
+  let i = 1
+  while (i < args.length && typeof args[i] === "string" && args[i].startsWith("-")) {
+    i += ["-C", "-c", "--git-dir", "--work-tree", "--namespace"].includes(args[i]) ? 2 : 1
+  }
+  return { sub: args[i], rest: args.slice(i + 1).filter((a) => typeof a === "string") }
+}
+
+const COMMIT_VALUE_FLAGS = new Set(["m", "F", "C", "c", "t", "S", "u", "e"])
+
+function hasShort(rest, letter, valueFlags) {
+  for (const a of rest) {
+    if (a === "--") break
+    if (!/^-[A-Za-z]+$/.test(a)) continue
+    for (const ch of a.slice(1)) {
+      if (ch === letter) return true
+      if (valueFlags.has(ch)) break
+    }
+  }
+  return false
+}
+
+function isMainRef(ref) {
+  const dst = ref.includes(":") ? ref.split(":").at(-1) : ref
+  const name = dst.replace(/^\+/, "").replace(/^refs\/heads\//, "")
+  return name === "main"
+}
+
+function checkGit(args) {
+  const { sub, rest } = gitParts(args)
+  if (rest.includes("--no-verify")) return MSG.verify
+  if (sub === "worktree" && rest[0] === "add") return MSG.worktree
+  if (sub === "commit" && hasShort(rest, "n", COMMIT_VALUE_FLAGS)) return MSG.verify
+  if (sub === "push") {
+    if (rest.some((a) => a === "--force" || a.startsWith("--force-with-lease") || a === "--force-if-includes"))
+      return MSG.push
+    if (hasShort(rest, "f", new Set(["o"]))) return MSG.push
+    const refs = rest.filter((a) => !a.startsWith("-"))
+    if (refs.slice(1).some(isMainRef)) return MSG.push
+  }
+  return null
+}
+
+function checkGh(args) {
+  const rest = args.slice(1).filter((a) => typeof a === "string")
+  if (rest[0] === "pr" && rest[1] === "merge") return MSG.merge
+  if (rest[0] === "api" && rest.slice(1).some((a) => /merge/i.test(a))) return MSG.merge
+  return null
+}
+
+function checkTmpWrite(args) {
+  const redirects = []
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i]
+    if (typeof a === "object" && a.redirect !== ">&" && typeof args[i + 1] === "string") redirects.push(args[i + 1])
+  }
+  if (redirects.some((p) => TMP_RE.test(p))) return MSG.tmp
+  const name = typeof args[0] === "string" ? base(args[0]) : ""
+  const words = args.filter((a) => typeof a === "string").slice(1)
+  const operands = words.filter((a) => !a.startsWith("-"))
+  if (name === "tee" && operands.some((p) => TMP_RE.test(p))) return MSG.tmp
+  if (["cp", "mv", "install", "ln"].includes(name) && operands.length > 1 && TMP_RE.test(operands.at(-1))) return MSG.tmp
+  if (["touch", "mkdir"].includes(name) && operands.some((p) => TMP_RE.test(p))) return MSG.tmp
+  return null
+}
+
+export function checkShell(command, roots = []) {
+  for (const segment of tokenize(command)) {
+    const args = argv(segment)
+    if (!args.length) continue
+    const name = typeof args[0] === "string" ? base(args[0]) : ""
+    if (name === "pkill" || name === "killall") return MSG.kill
+    if (name === "git") {
+      const r = checkGit(args)
+      if (r) return r
+    }
+    if (name === "gh") {
+      const r = checkGh(args)
+      if (r) return r
+    }
+    if (SEARCH_TOOLS.has(name)) {
+      const r = checkSearch(name, args.slice(1), roots)
+      if (r) return r
+    }
+    const t = checkTmpWrite(args)
+    if (t) return t
+  }
+  return null
+}
+
+export function checkWrite(input) {
+  for (const [key, value] of Object.entries(input ?? {})) {
+    if (/path|file/i.test(key) && typeof value === "string" && TMP_RE.test(value)) return MSG.tmp
+  }
+  return null
+}
+
+export function check(tool, input, roots = []) {
+  if (tool === "shell" || tool === "bash") return checkShell(String(input?.command ?? ""), roots)
+  if (WRITE_TOOLS.has(tool)) return checkWrite(input)
+  return null
+}
+
+export function sessionStartText({ behind, ready }) {
+  const lines = []
+  if (behind > 0) lines.push(`Main checkout is ${behind} commits behind origin/main. Run git pull --ff-only.`)
+  const items = (ready ?? []).slice(0, 4)
+  if (items.length) lines.push("bd ready:", ...items)
+  return lines.join("\n")
+}

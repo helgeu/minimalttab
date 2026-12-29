@@ -125,3 +125,7 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with
   `xcode-select`. Check the runner-images readme before you change it.
 - **CI shellcheck can be newer than local.** CI had 0.12.0 and local had 0.11.0; 0.12 flags `grep -q` in a pipe (SC2337). Use `<<<` or `[[ =~ ]]` instead of a pipe. Compare `shellcheck --version` first.
+- **Guards block commands for agents, not for scripts.** The guard plugin
+  (`.opencode/plugins/guards/`) refuses `git worktree add`, `gh pr merge`, and
+  similar commands. A script may call them inside. Agents call the script
+  (`scripts/worktree.sh`, `scripts/merge.sh`).

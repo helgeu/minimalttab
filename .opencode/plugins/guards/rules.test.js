@@ -1,0 +1,115 @@
+import assert from "node:assert/strict"
+import { test } from "node:test"
+import { MSG, check, checkShell, sessionStartText } from "./rules.js"
+
+const roots = ["/Users/me/git/minimalttab", "/private/var/folders/ab/cd/T"]
+
+const blocked = [
+  ["pkill MinimAltTab", MSG.kill],
+  ["killall MinimAltTab", MSG.kill],
+  ["sudo pkill -f x", MSG.kill],
+  ["echo hi && pkill foo", MSG.kill],
+  ["find / -name '*.swift'", MSG.search],
+  ["find /Users -name x", MSG.search],
+  ["rg foo /", MSG.search],
+  ["rg -g '*.swift' foo /Users/me", MSG.search],
+  ["grep -r foo /etc", MSG.search],
+  ["fd foo /", MSG.search],
+  ["du -sh /", MSG.search],
+  ["echo hi > /tmp/x", MSG.tmp],
+  ["echo hi >> /private/tmp/x", MSG.tmp],
+  ["echo hi >/tmp/x", MSG.tmp],
+  ["echo hi | tee /tmp/x", MSG.tmp],
+  ["cp a.txt /tmp/a.txt", MSG.tmp],
+  ["mv -f a.txt /private/tmp/", MSG.tmp],
+  ["git worktree add ../x", MSG.worktree],
+  ["git -C repo worktree add x", MSG.worktree],
+  ["gh pr merge 12 --squash", MSG.merge],
+  ["gh api repos/o/r/pulls/12/merge -X PUT", MSG.merge],
+  ["git push --force origin feat/x", MSG.push],
+  ["git push -f origin feat/x", MSG.push],
+  ["git push --force-with-lease origin feat/x", MSG.push],
+  ["git push origin main", MSG.push],
+  ["git push origin +main", MSG.push],
+  ["git push origin HEAD:main", MSG.push],
+  ["git push origin HEAD:refs/heads/main", MSG.push],
+  ["git push origin feat/x +feat/x:main", MSG.push],
+  ["git commit --no-verify -m x", MSG.verify],
+  ["git push --no-verify origin feat/x", MSG.verify],
+  ["git commit -n -m x", MSG.verify],
+  ["git commit -nm x", MSG.verify],
+  ["git commit -anm x", MSG.verify],
+]
+
+const allowed = [
+  "ls",
+  "pkill_not_a_command=1 echo hi",
+  "echo pkill",
+  "git commit -m 'do not pkill with --no-verify'",
+  "find . -name '*.swift'",
+  "find .worktrees/guards -name x",
+  "find /Users/me/git/minimalttab/docs -name x",
+  "find /private/var/folders/ab/cd/T/x -type f",
+  "rg foo",
+  "rg -g '*.swift' foo Sources",
+  "rg '/api/' docs",
+  "rg -n foo /Users/me/git/minimalttab",
+  "grep -rn foo minimalttab",
+  "du -sh build",
+  "echo hi > out.txt",
+  "echo hi > $TMPDIR/x",
+  "echo hi > /private/var/folders/ab/cd/T/x",
+  "cat /tmp/x",
+  "cp /tmp/a.txt .",
+  "echo hi 2>&1 | tail -1",
+  "git worktree list",
+  "git worktree remove x",
+  "scripts/worktree.sh guards build/x",
+  "scripts/merge.sh 12 --dry-run",
+  "gh pr view 12",
+  "gh pr create --title x",
+  "gh api repos/o/r/pulls/12",
+  "git push -u origin feat/x",
+  "git push origin fix/main-menu",
+  "git push origin HEAD:feat/main-thing",
+  "git push --dry-run origin feat/x",
+  "git push origin feat/maintenance",
+  "git commit -m 'fix: x'",
+  "git commit -am 'fix: x'",
+  "git status && git log -n 5",
+  "git -C repo log -n 3",
+  "git fetch origin",
+]
+
+for (const [command, message] of blocked) {
+  test(`blocks: ${command}`, () => assert.equal(checkShell(command, roots), message))
+}
+
+for (const command of allowed) {
+  test(`allows: ${command}`, () => assert.equal(checkShell(command, roots), null))
+}
+
+test("write tools refuse /tmp paths", () => {
+  assert.equal(check("write", { filePath: "/tmp/x.txt", content: "a" }, roots), MSG.tmp)
+  assert.equal(check("edit", { filePath: "/private/tmp/x.txt" }, roots), MSG.tmp)
+})
+
+test("write tools allow other paths and /tmp in content", () => {
+  assert.equal(check("write", { filePath: "docs/x.md", content: "/tmp/x" }, roots), null)
+  assert.equal(check("edit", { filePath: "/private/var/folders/ab/cd/T/x" }, roots), null)
+  assert.equal(check("read", { filePath: "/tmp/x" }, roots), null)
+})
+
+test("shell tool routes through the shell check", () => {
+  assert.equal(check("shell", { command: "pkill x" }, roots), MSG.kill)
+  assert.equal(check("shell", { command: "ls" }, roots), null)
+})
+
+test("session start text", () => {
+  assert.equal(sessionStartText({ behind: 0, ready: [] }), "")
+  assert.equal(
+    sessionStartText({ behind: 3, ready: ["a", "b"] }),
+    "Main checkout is 3 commits behind origin/main. Run git pull --ff-only.\nbd ready:\na\nb",
+  )
+  assert.equal(sessionStartText({ behind: 0, ready: ["1", "2", "3", "4", "5", "6"] }).split("\n").length, 5)
+})
