@@ -36,6 +36,12 @@ expected=$'\n## 2026-12-29 mtt-x.1: Add thing\n- Went wrong: CI broke\n- Slowed 
 eq "$entry" "$expected"
 eq "$(retro_file_header mtt-x | head -1)" "# Step checks: mtt-x"
 
+ok is_bot_author "dependabot[bot]" "x@example.com"
+ok is_bot_author "Someone" "49699333+dependabot[bot]@users.noreply.github.com"
+ok is_bot_author "github-actions[bot]" "github-actions[bot]@users.noreply.github.com"
+no is_bot_author "Helge" "helge@example.com"
+no is_bot_author "bot-lover" "bot@example.com"
+
 msg="$(mktemp)"
 trap 'rm -f "$msg"' EXIT
 for role in implementer reviewer merger retro planner orchestrator owner; do
