@@ -86,3 +86,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Merged with a feat title, which bumps the app minor version
 - Slowed us: nothing
 - Change: PR-title check refuses feat on tooling-only PRs (mtt-zp3.99)
+
+## 2026-12-29 mtt-zp3.82: Reviewers post review headers merge.sh rejects
+- Went wrong: README conflict after PR #34 sorted the rows
+- Slowed us: One conflict round
+- Change: nothing
