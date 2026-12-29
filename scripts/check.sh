@@ -42,13 +42,14 @@ if [[ "$mode" != "--swift" ]]; then
   step "shellcheck"
   lint_shell
   step "script tests"
-  scripts/tests/retro-lib.test.sh
-  scripts/tests/close.test.sh
-  if [ "${CI:-}" = "true" ]; then
-    scripts/tests/load.test.sh
-  else
-    echo "load.test.sh skipped (CI only)"
-  fi
+  for t in scripts/tests/*.test.sh scripts/tests/test-*.sh; do
+    [ -e "$t" ] || continue
+    if [ "$t" = "scripts/tests/load.test.sh" ] && [ "${CI:-}" != "true" ]; then
+      echo "load.test.sh skipped (CI only)"
+      continue
+    fi
+    "$t"
+  done
   step "guard plugin tests"
   node --test .opencode/plugins/guards/rules.test.js
 fi
