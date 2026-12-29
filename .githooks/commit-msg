@@ -4,7 +4,8 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
 readonly MSG_FILE="$1"
-readonly TYPES='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+TYPES="$(paste -sd'|' "$(dirname "$0")/../scripts/commit-types.txt")"
+readonly TYPES
 readonly PATTERN="^(${TYPES})(\([A-Za-z0-9._/-]+\))?!?: .+"
 
 subject="$(awk '!/^#/ && NF { print; exit }' "$MSG_FILE")"
