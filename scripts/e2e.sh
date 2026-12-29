@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the Device Control and Data Access permission for the
 # terminal app. Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -393,10 +393,38 @@ scenario_startup() {
   echo "e2e startup: PASS"
 }
 
+# Telemetry lines (evt=...) of one instance since scenario start, public text only.
+telemetry_log() {
+  /usr/bin/log show --style compact --info --debug --start "$SCENARIO_START" \
+    --predicate "processID == $1 AND subsystem == \"io.github.helgeu.minimalttab\"" 2>/dev/null \
+    | grep 'evt=' || true
+}
+
+scenario_telemetry() {
+  start_instance_ready
+  local app_pid lines
+  app_pid="$(recorded_instance)"
+  start_fixture_front "Alpha,Beta"
+  sleep 2
+  send_keys opt-down tab opt-up
+  for _ in $(seq 1 40); do
+    telemetry_log "$app_pid" | grep -q 'evt=panel.shown' && break
+    sleep 0.25
+  done
+  lines="$(telemetry_log "$app_pid")"
+  echo "$lines" | grep -E 'evt=(cache.snapshot|panel.shown|ax.read) ' | head -n 6
+  soft_eq "$(echo "$lines" | grep -c '<private>' || true)" "0" "no <private> in telemetry lines"
+  echo "$lines" | grep -Eq 'evt=cache.snapshot .*untracked=' || soft_eq "missing" "found" "cache.snapshot with untracked"
+  echo "$lines" | grep -Eq 'evt=panel.shown raw=[0-9]+ listed=[0-9]+ step=' || soft_eq "missing" "found" "panel.shown with raw and listed"
+  echo "$lines" | grep -Eq 'evt=ax.read pid=' || soft_eq "missing" "found" "ax.read"
+  [ "$FAILURES" = 0 ] || die "telemetry: $FAILURES assertion(s) failed"
+  echo "e2e telemetry: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

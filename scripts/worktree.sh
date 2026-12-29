@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # Create or remove a worktree under .worktrees/<name>. One worktree per branch.
-# Usage: worktree.sh create <name> [branch]   (branch default: <name>)
+# Usage: worktree.sh create <type>/<name>   (implementers; branch = <type>/<name>)
 #        A branch needs a type prefix: <type>/<rest>, as in fix/x. The folder name
 #        replaces "/" with "-" (fix/x -> .worktrees/fix-x); the branch keeps the "/".
-#        worktree.sh create <name> --detach <sha>   (no local branch; for reviewers)
+#        worktree.sh create <name> --detach <sha>   (reviewers; no local branch)
 #        worktree.sh remove <name>
 # Never uses -f. Branches from origin/main. Copies Local.xcconfig.
 set -euo pipefail
@@ -13,7 +13,10 @@ MAIN="$(cd "$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/
 
 die() { echo "worktree: $*" >&2; exit 1; }
 
-readonly TYPES='feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert'
+TYPES_FILE="$(dirname "${BASH_SOURCE[0]}")/commit-types.txt"
+[ -f "$TYPES_FILE" ] || die "commit type list '$TYPES_FILE' is missing"
+TYPES="$(paste -sd'|' "$TYPES_FILE")"
+readonly TYPES
 
 valid_name() {
   case "$1" in
@@ -85,5 +88,5 @@ remove() {
 case "${1:-}" in
   create) shift; create "$@" ;;
   remove) shift; remove "$@" ;;
-  *) echo "usage: worktree.sh create <name> [branch|--detach <sha>] | remove <name>" >&2; exit 2 ;;
+  *) echo "usage: worktree.sh create <type>/<name> | create <name> --detach <sha> | remove <name>" >&2; exit 2 ;;
 esac
