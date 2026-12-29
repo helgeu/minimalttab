@@ -50,10 +50,12 @@ one. Keep each entry short: the symptom, the cause, the fix.
   windows from other Spaces for many apps. v1 of the cache (mtt-zp3.4) keeps all
   of them. Exact current-Space filtering needs window ids. It moves to mtt-zp3.5.
 - **Minimized windows and windows of hidden apps report subrole `AXDialog`.**
-  Seen on macOS 27.2.1 (AX still lists these windows). A filter for
-  `AXStandardWindow` alone drops them. The filter accepts `AXDialog` when the
-  window is minimized or the app is hidden. Limit: a real dialog of a hidden app
-  shows too.
+  Seen on macOS 27.0.1 (CI recording) and 27.2.1. AX still lists these windows. A
+  filter for `AXStandardWindow` alone drops them. The cache remembers the subrole
+  of each window while it is visible. When the window is minimized or its app is
+  hidden and reports `AXDialog`, the remembered subrole decides: a real dialog
+  stays out, a standard window stays in. Without history the window is accepted.
+  Recorded fixtures: `minimalttabTests/Fixtures` (`scripts/e2e.sh record`).
 - **A hung app leaves the cache responsive.** Each app has its own serial queue and
   AX messaging timeout (0.25 s). A failed read keeps the old windows of that app.
   The main thread applies results and leaves AX calls to the workers.
