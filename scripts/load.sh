@@ -2,6 +2,7 @@
 # Run N CPU workers for at most S seconds. Stops all workers on exit.
 # Usage: load.sh <workers> <seconds>   (workers 1-8, seconds 1-60)
 # Run it only after the owner said OK (docs/ai/OWNER-ACTIONS.md).
+# A trap cannot catch SIGKILL. Each worker also stops by itself at its time limit.
 # Prints one line per worker: "worker <pid>".
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
