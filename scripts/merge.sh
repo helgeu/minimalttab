@@ -146,7 +146,7 @@ run() {
   branch="$(jq -r '.headRefName' <<<"$STATE_JSON")"
   local title
   title="$(jq -r '.title' <<<"$STATE_JSON")"
-  [ "$subject" = "$title" ] || die "--subject must equal the PR title (GitVersion reads it; the pr-title check covers the title): $title"
+  [ "$subject" = "$title" ] || die "--subject must equal the PR title (GitVersion reads the squash subject; pr-title checks the title). Run: gh pr edit $pr --title \"$subject\" ; wait for pr-title to pass ; run merge.sh again. Current PR title: $title"
 
   if [ "$dry" = 1 ]; then
     echo "dry run: would merge PR #$pr (branch $branch) with subject: $subject"

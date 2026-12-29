@@ -22,5 +22,6 @@ expect "feat, with Swift source" 0 "feat: x" scripts/a.sh Sources/App/a.swift
 expect "fix, with project.yml" 0 "fix: x" docs/a.md project.yml
 expect "feat, nested md outside allowed dirs" 0 "feat: x" Sources/README.md
 expect "feat, no files" 0 "feat: x"
+expect "feat, rename from product code into scripts" 0 "feat: x" scripts/a.sh Sources/App/a.swift
 expect "no conventional type" 0 "Update stuff" scripts/a.sh
 exit "$failed"

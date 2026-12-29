@@ -121,7 +121,7 @@ if grep -q "merge mode: fast" <<<"$out" && grep -q "dry run: would merge" <<<"$o
 # subject differs from the PR title: refuse
 rc=0
 out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-fast.json" scripts/merge.sh 1 --subject "feat: y" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
-if [ "$rc" = 1 ] && grep -q "must equal the PR title" <<<"$out"; then echo "ok   dry run refuses a subject that is not the PR title"; pass=$((pass + 1)); else echo "FAIL subject check (rc=$rc): $out"; failed=$((failed + 1)); fi
+if [ "$rc" = 1 ] && grep -q "must equal the PR title" <<<"$out" && grep -qF "gh pr edit 1 --title \"feat: y\"" <<<"$out" && grep -q "wait for pr-title" <<<"$out"; then echo "ok   dry run refuses a subject that is not the PR title"; pass=$((pass + 1)); else echo "FAIL subject check (rc=$rc): $out"; failed=$((failed + 1)); fi
 
 # draft PR: dry run refuses
 echo strict >"$tmp/mode"
