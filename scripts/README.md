@@ -7,6 +7,7 @@
 | `build.sh` | Generate and build (Debug) into `build/`. |
 | `check-conflicts.sh` | `[ref]` (default `HEAD`) fetches `origin/main` and runs `git merge-tree --write-tree`. Exit 1 with the list of conflicting files. The `pre-push` hook runs it for branch pushes (not `main`, not tags). It skips when git is older than 2.38. Tests: `scripts/tests/check-conflicts.test.sh`. |
 | `check-guards.sh` | Fail when a script stops a process outside `terminate_pid` in `lib.sh`, or uses `pkill`/`killall`. `check.sh` runs it. |
+| `check-markers.sh` | Fail when a tracked text file has a line that starts with `<<<<<<<`, `\|\|\|\|\|\|\|`, `=======` (exactly 7) or `>>>>>>>`. `--staged` checks the staged content; the `pre-commit` hook uses it. Tests: `scripts/tests/conflict-markers.test.sh` (`check.sh` runs it). |
 | `check-roles.sh` | Fail when a commit in a range (default `origin/main..HEAD`, merge commits and `[bot]` authors ignored) has no valid `Agent-Role:` trailer. CI runs it in the `lint` job. |
 | `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. |
 | `close.sh` | Close a beads issue and record the step check. `close.sh <id> --reason <r> --went-wrong <t> --slowed <t> --change <t> [--retro <path>] [--dry-run]`. Write "nothing" for an empty answer; when all three are "nothing" it writes no entry. It appends three lines to `docs/retros/<epic-id>.md` (the parent id) in the fixed worktree `.worktrees/retros` (created through `worktree.sh` when missing) on branch `docs/retros-<epic-id>`, commits with `Agent-Role: orchestrator`, pushes, and opens a draft PR `docs: step checks for <epic-id>` when none is open. The epic retro reviews and merges that PR. The calling checkout stays clean. An issue with label `process` and a title that starts "Incident:" closes only with `--retro docs/retros/<file>.md`: the file must exist in `.worktrees/retros` or the main checkout and contain the issue id. `--dry-run` prints the git and gh commands and changes nothing. Then it runs `bd close`. |
@@ -30,7 +31,7 @@
 | `test-merge-mode.sh` | Tests for `merge-mode.sh` with a fake `gh`. `check.sh` runs it. |
 | `test-merge.sh` | Fixture tests for the decision logic of `merge.sh`. `check.sh` runs it. |
 | `test.sh` | Generate and run the unit tests. |
-| `worktree.sh` | `create <name> [branch]` makes `.worktrees/<name>` from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
+| `worktree.sh` | `create <type>/<name> [branch]` makes `.worktrees/<type>-<name>` (branch keeps the `/`; a branch without a type prefix is refused, except with `--detach <sha>`) from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
 
 The `commit-msg` hook rejects a commit on a branch other than `main` (and not on a detached HEAD) without a trailer line `Agent-Role: implementer|reviewer|merger|retro|planner|orchestrator|owner`. `git commit --trailer "Agent-Role: implementer"` adds it. Generated Merge, fixup and revert messages are exempt.
 
