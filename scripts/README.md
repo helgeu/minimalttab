@@ -4,6 +4,7 @@
 |---|---|
 | `build-harness.sh` | Build the test fixture app `mttFixture` and the helper `mtte2e` (Debug). `check.sh` runs it. |
 | `build.sh` | Generate and build (Debug) into `build/`. |
+| `check-conflicts.sh` | `[ref]` (default `HEAD`) fetches `origin/main` and runs `git merge-tree --write-tree`. Exit 1 with the list of conflicting files. The `pre-push` hook runs it for branch pushes (not `main`, not tags). It skips when git is older than 2.38. Tests: `scripts/tests/check-conflicts.test.sh`. |
 | `check-guards.sh` | Fail when a script stops a process outside `terminate_pid` in `lib.sh`, or uses `pkill`/`killall`. `check.sh` runs it. |
 | `check-roles.sh` | Fail when a commit in a range (default `origin/main..HEAD`, merge commits and `[bot]` authors ignored) has no valid `Agent-Role:` trailer. CI runs it in the `lint` job. |
 | `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. |
