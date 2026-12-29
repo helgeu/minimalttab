@@ -80,9 +80,9 @@ read_mode() {
 
 fetch_state() {
   local pr="$1" raw
-  raw="$(gh pr view "$pr" --json state,isDraft,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
+  raw="$(gh pr view "$pr" --json title,state,isDraft,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
   jq '{
-    state, isDraft, mergeStateStatus, body, headRefName, headRefOid,
+    title, state, isDraft, mergeStateStatus, body, headRefName, headRefOid,
     comments: [.comments[] | {body, createdAt}],
     checks: [(.statusCheckRollup // [])[] | {name: (.name // .context), status: (.status // "COMPLETED"), conclusion: (.conclusion // .state)}]
   }' <<<"$raw"
@@ -144,6 +144,9 @@ run() {
   [ "$rc" -eq 0 ] || exit 1
   local branch
   branch="$(jq -r '.headRefName' <<<"$STATE_JSON")"
+  local title
+  title="$(jq -r '.title' <<<"$STATE_JSON")"
+  [ "$subject" = "$title" ] || die "--subject must equal the PR title (GitVersion reads it; the pr-title check covers the title): $title"
 
   if [ "$dry" = 1 ]; then
     echo "dry run: would merge PR #$pr (branch $branch) with subject: $subject"
