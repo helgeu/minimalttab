@@ -34,4 +34,18 @@ printf '\x00\n<<<<<<<\n' > bin.dat
 git rm -qf c.txt
 git add bin.dat
 "$SCRIPT" --staged >/dev/null 2>&1 || fail "binary file flagged"
+
+# Hook level: the real pre-commit hook blocks a commit with a marker.
+git config core.hooksPath "$HERE/../../.githooks"
+git config user.name test
+git config user.email test@example.com
+commit() { git commit -q -m "chore: add sample file" --trailer "Agent-Role: owner"; }
+printf 'clean\n' > h.txt
+git add h.txt
+commit >/dev/null 2>&1 || fail "hook blocked a clean commit"
+before="$(git rev-parse HEAD)"
+printf 'x\n|||||||\n' > h.txt
+git add h.txt
+commit >/dev/null 2>&1 && fail "hook allowed a commit with a marker"
+[ "$(git rev-parse HEAD)" = "$before" ] || fail "marker commit created a commit"
 echo "conflict markers test ok"
