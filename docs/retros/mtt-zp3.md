@@ -111,3 +111,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The old guard blocked the implementer's own heredoc PR body
 - Slowed us: nothing
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.96: Hooks: one vale-commit runner shared by commit-msg and pre-push; clear error when the summary line is missing
+- Went wrong: PR went DIRTY on scripts/README.md after other merges
+- Slowed us: One merge-from-main and re-review round
+- Change: Union merge for README and GOTCHAS (mtt-zp3.104)
