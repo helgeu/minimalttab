@@ -13,7 +13,9 @@ MAIN="$(cd "$(git -C "$MAIN" rev-parse --path-format=absolute --git-common-dir)/
 
 die() { echo "worktree: $*" >&2; exit 1; }
 
-TYPES="$(paste -sd'|' "$(dirname "${BASH_SOURCE[0]}")/commit-types.txt")"
+TYPES_FILE="$(dirname "${BASH_SOURCE[0]}")/commit-types.txt"
+[ -f "$TYPES_FILE" ] || die "commit type list '$TYPES_FILE' is missing"
+TYPES="$(paste -sd'|' "$TYPES_FILE")"
 readonly TYPES
 
 valid_name() {

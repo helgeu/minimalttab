@@ -4,7 +4,9 @@ set -euo pipefail
 source "$(dirname "$0")/lib.sh"
 
 readonly MSG_FILE="$1"
-TYPES="$(paste -sd'|' "$(dirname "$0")/../scripts/commit-types.txt")"
+TYPES_FILE="$(dirname "$0")/../scripts/commit-types.txt"
+[ -f "$TYPES_FILE" ] || die "commit type list '$TYPES_FILE' is missing"
+TYPES="$(paste -sd'|' "$TYPES_FILE")"
 readonly TYPES
 readonly PATTERN="^(${TYPES})(\([A-Za-z0-9._/-]+\))?!?: .+"
 

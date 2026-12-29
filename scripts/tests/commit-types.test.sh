@@ -26,5 +26,11 @@ fi
 out="$("$TMP/scripts/worktree.sh" create feat/x 2>&1 || true)"
 grep -q "zzz yyy" <<<"$out" || { echo "FAIL: worktree.sh ignores the shared types file: $out" >&2; fails=$((fails + 1)); }
 
+rm "$TMP/scripts/commit-types.txt"
+out="$("$TMP/.githooks/commit-msg" "$TMP/msg" 2>&1 || true)"
+grep -q "commit type list .* is missing" <<<"$out" || { echo "FAIL: commit-msg: no clear error for a missing file: $out" >&2; fails=$((fails + 1)); }
+out="$("$TMP/scripts/worktree.sh" create feat/x 2>&1 || true)"
+grep -q "commit type list .* is missing" <<<"$out" || { echo "FAIL: worktree.sh: no clear error for a missing file: $out" >&2; fails=$((fails + 1)); }
+
 [ "$fails" -eq 0 ] && echo "ok"
 exit "$fails"
