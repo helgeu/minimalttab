@@ -126,3 +126,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First version did not re-run on title edits
 - Slowed us: One review round
 - Change: nothing
+
+## 2026-12-29 mtt-zp3.104: Stop README row conflicts: union merge driver or generated table
+- Went wrong: nothing
+- Slowed us: nothing
+- Change: Duplicate-row and one-line checks for union files (mtt-zp3.107)
