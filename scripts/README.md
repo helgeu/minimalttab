@@ -19,7 +19,7 @@
 | `check-roles.sh` | Fail when a commit in a range (default `origin/main..HEAD`, merge commits and `[bot]` authors ignored) has no valid `Agent-Role:` trailer. CI runs it in the `lint` job. |
 | `retro-lib.sh` | Pure helpers for `close.sh`. Tests: `scripts/tests/retro-lib.test.sh` (`check.sh` runs it). |
 | `fixture.sh` | Takes the run lock (the GUI lock). Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
-| `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`). Needs a GUI session and Device Control and Data Access for the terminal. Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
+| `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`, `switch`). Needs a GUI session and Device Control and Data Access for the terminal. Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
 | `merge.sh` | `<pr> --subject <s> --body-file <f> [--dry-run]` merges a PR through the merge gate. It reads fresh PR state, refuses without an APPROVE review comment for the head commit, with a `[ ]` item in the PR body or review, or without green checks or CLEAN. It reads the mode from `.github/merge-mode` (fast: `lint` + `pr-title`, BEHIND is fine; strict: `check` + `lint` + `pr-title`, updates a BEHIND branch and needs a fresh review), arms squash auto-merge, then fast-forwards the main checkout (refuses when dirty) and removes the PR worktree. |
 | `merge-mode.sh` | `fast\|strict\|status`. Write `.github/merge-mode` and set the branch protection of `main` (`docs/PLAN.md` "Merge modes"). `status` reports a mismatch. |
 | `test-merge-mode.sh` | Tests for `merge-mode.sh` with a fake `gh`. `check.sh` runs it. |

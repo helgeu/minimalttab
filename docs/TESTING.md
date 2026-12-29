@@ -36,6 +36,7 @@ scripts/e2e.sh smoke      # fixture, activate, keys, modifiers, minimize, dump s
 scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
 scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
+scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
 scripts/stop.sh                        # stop the instance this worktree started
 ```
@@ -71,6 +72,7 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
 | `hotkey` | Starts MinimAltTab and waits for the log `event tap created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
 | `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
+| `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
 
 Status on 2026-12-28: `smoke` and `hotkey` pass. `windows` fails on `main`
 because the cache drops minimized and hidden windows. A cache fix is in progress.

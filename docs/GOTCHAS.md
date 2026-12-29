@@ -63,8 +63,18 @@ one. Keep each entry short: the symptom, the cause, the fix.
   with back-off (0.5 s, 1 s, 2 s, ... max 10 s) until it works. The old windows
   stay meanwhile. The log says when an app is unresponsive.
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
+- **The panel must not activate the app.** The panel is a `.nonactivatingPanel`
+  with `orderFrontRegardless`. It never becomes key, so the front app keeps focus
+  and the `mtte2e` key guard stays valid.
+- **Focus needs more than `NSRunningApplication.activate()`.** MinimAltTab is not the
+  front app, so a plain `activate()` can be refused. The focus plan also sets the
+  app's `AXFrontmost`, raises the window, and sets it main. Un-minimize is
+  asynchronous: the worker waits until `AXMinimized` is false before the raise.
 
 ## Test harness
+
+- **`NSWorkspace.frontmostApplication` can be stale in a CLI tool.** `mtte2e keys`
+  reads the front PID from AX (`kAXFocusedApplicationAttribute`) before each key event.
 
 - **The terminal is the responsible process for TCC.** `mtte2e` run from
   Ghostty uses the Accessibility permission of Ghostty, not of `mtte2e`.

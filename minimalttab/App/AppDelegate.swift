@@ -11,8 +11,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var debugWindows = DebugWindowsMenu { [windowCache] in windowCache.cache.windows }
   #endif
   private let hotkey = HotkeyTap()
+  private lazy var switcher = SwitcherController(
+    panel: SwitcherPanel(),
+    focuser: WindowFocuser { [windowCache] in windowCache.worker(for: $0) },
+    windows: { [windowCache] in windowCache.cache.orderedWindows })
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    hotkey.onEffect = { [switcher] in switcher.run($0) }
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
