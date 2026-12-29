@@ -2,6 +2,7 @@
 
 | Script | Use |
 |---|---|
+| `brief.sh` | `<role> <issue-id> [--pr <n>]` prints an agent brief: the task from `bd show`, the workflow file for the role (implementer, reviewer, retro, merger), the safety block copied byte for byte from `docs/ai/BRIEF.md`, and the report section. For a reviewer with `--pr` it adds the PR URL, the head sha7, and the exact review header. Tests: `scripts/tests/brief.test.sh`. |
 | `build-harness.sh` | Build the test fixture app `mttFixture` and the helper `mtte2e` (Debug). `check.sh` runs it. |
 | `build.sh` | Generate and build (Debug) into `build/`. |
 | `check-guards.sh` | Fail when a script stops a process outside `terminate_pid` in `lib.sh`, or uses `pkill`/`killall`. `check.sh` runs it. |
