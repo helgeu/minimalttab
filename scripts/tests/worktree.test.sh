@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests for worktree.sh in a temp git repo. Changes nothing outside $TMPDIR.
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 
 pass=0

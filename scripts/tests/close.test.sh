@@ -2,6 +2,8 @@
 # Tests for the retros branch restart in scripts/close.sh, in temp git repos with bd and gh stubbed.
 # Run: scripts/tests/close.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC="$(cd "$HERE/.." && pwd)"
 T="$(mktemp -d "${TMPDIR:-/tmp}/close-test.XXXXXX")"
