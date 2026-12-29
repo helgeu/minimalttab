@@ -31,6 +31,9 @@ skip_secrets=0
 work=""
 OPENSSL=""
 FOUND_CER=""
+after_cert=0
+key_in_keychain=0
+key_label=""
 
 usage() {
   cat <<'EOF'
@@ -58,15 +61,25 @@ EOF
 }
 
 die() {
-  echo "ERROR: $*" >&2
+  local msg="$*"
+  if [ "$after_cert" -eq 1 ] && [ "$skip_cert" -eq 0 ] && [[ "$msg" != *--skip-cert* ]]; then
+    msg="$msg. Your certificate is safe in the keychain; run again with --skip-cert"
+  fi
+  echo "ERROR: $msg" >&2
   exit 1
 }
 info() { echo "==> $*"; }
 plan() { echo "[dry-run] $*"; }
 
 cleanup() {
+  local rc=$?
   if [ -n "$work" ] && [ -d "$work" ]; then
     rm -rf "$work"
+  fi
+  if [ "$rc" -ne 0 ] && [ "$key_in_keychain" -eq 1 ] && [ "$after_cert" -eq 0 ]; then
+    echo "NOTE: the script added a private key to your login keychain (public key SHA-1 ${key_label:-unknown}) and no certificate was paired with it." >&2
+    echo "It is kept so that --cer <downloaded .cer> can finish the run. If you will not continue, delete that key in Keychain Access" >&2
+    echo "(login keychain > Keys, 'Application Label' = the SHA-1 above). The security tool has no command to delete a lone key." >&2
   fi
 }
 
@@ -159,6 +172,11 @@ cer_to_pem() {
   "$OPENSSL" x509 -inform DER -in "$1" -out "$2" 2>/dev/null || "$OPENSSL" x509 -in "$1" -out "$2" 2>/dev/null
 }
 
+# SHA-1 of the DER public key: the "Application Label" Keychain Access shows for the key.
+key_label_of() {
+  "$OPENSSL" pkey -in "$1" -pubout -outform DER 2>/dev/null | "$OPENSSL" dgst -sha1 -r 2>/dev/null | cut -d' ' -f1 | tr 'a-f' 'A-F' || true
+}
+
 pubkey_of_cert() { "$OPENSSL" x509 -in "$1" -noout -pubkey; }
 pubkey_of_key() { "$OPENSSL" pkey -in "$1" -pubout; }
 
@@ -204,11 +222,25 @@ split_pem() {
   awk -v d="$2" '/-----BEGIN /{n++; f=sprintf("%s.%03d",d,n)} f{print > f} /-----END /{close(f); f=""}' "$1"
 }
 
+confirm_export() {
+  cat <<'EOF'
+WARNING: "security export -t identities" exports EVERY identity in your login keychain, not only the new one.
+There is no documented single-identity export. Expect one keychain dialog per private key; all keys sit unencrypted
+in a private temp file for a short time (0700 dir, removed at once). The export fails if one key is not exportable.
+The script keeps only the matching certificate and key and deletes the rest.
+EOF
+  printf 'Continue with the export? [y/N] '
+  local answer=""
+  read -r answer || true
+  case "$answer" in y | Y | yes) return 0 ;; *) die "export declined; nothing was changed and no secret was set. Your certificate stays in the keychain; run again with --skip-cert when you accept the export" ;; esac
+}
+
 # Export the identity with SHA-1 $1 from the keychain to $work/key.pem and $work/cert.pem.
 # "security export" needs the password in argv, so it uses a throwaway one for a file
 # that lives some milliseconds; the secret .p12 gets its own password through a file descriptor.
 export_identity() {
   local hash="$1" tmp_pw legacy f fp
+  confirm_export
   legacy="$(openssl_legacy_flag)"
   tmp_pw="$("$OPENSSL" rand -hex 16)"
   security export -k "$KEYCHAIN" -t identities -f pkcs12 -P "$tmp_pw" -o "$work/export.p12" >/dev/null 2>&1 || die "security export failed (allow access in the keychain dialog and run again)"
@@ -283,13 +315,14 @@ main() {
       plan "read the Team ID (OU) from the certificate subject"
       plan "import the certificate; check the identity by SHA-1 fingerprint (hint for the G2 intermediate)"
     fi
+    plan "export: warn that all identities of the login keychain are exported; ask to continue"
     plan "make a random password; build the .p12 (with -legacy on OpenSSL 3 and later)"
     if [ "$skip_secrets" -eq 0 ]; then
       for n in MACOS_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID; do plan "gh secret set $n (value on stdin)"; done
     fi
     if [ "$skip_notary" -eq 0 ]; then
       plan "open $ACCOUNT_URL; ask for the Apple ID and the app-specific password (hidden)"
-      plan "xcrun notarytool store-credentials $PROFILE (notarytool asks for the password itself)"
+      plan "xcrun notarytool store-credentials $PROFILE (--password: argv for a few seconds, validated value = secret value)"
       plan "xcrun notarytool history --keychain-profile $PROFILE"
       if [ "$skip_secrets" -eq 0 ]; then
         for n in APPLE_ID NOTARY_APP_PASSWORD; do plan "gh secret set $n (value on stdin)"; done
@@ -333,6 +366,7 @@ main() {
     hash="$(cert_fingerprint "$pem")" || die "cannot read the certificate $cer_arg"
     security import "$pem" -k "$KEYCHAIN" -t cert >/dev/null || die "keychain import of the certificate failed"
     verify_identity "$hash"
+    after_cert=1
     export_identity "$hash"
   else
     info "Make the private key and the CSR"
@@ -343,6 +377,8 @@ main() {
     "$OPENSSL" req -new -key "$key" -out "$csr" -subj "/emailAddress=$email/CN=$COMMON_NAME" || die "openssl could not make the CSR"
     # No -f: OpenSSL 3 and later write PKCS#8, which "-f openssl" rejects. security detects the format.
     security import "$key" -k "$KEYCHAIN" -t priv -T /usr/bin/codesign >/dev/null || die "keychain import of the private key failed"
+    key_in_keychain=1
+    key_label="$(key_label_of "$key")"
     echo "The private key is now in your login keychain. If this run stops, run it again with --cer <the downloaded .cer>."
     echo "CSR: $csr"
     open "$CERT_URL"
@@ -377,6 +413,7 @@ EOF
     hash="$(cert_fingerprint "$pem")" || die "cannot read the certificate fingerprint"
     security import "$pem" -k "$KEYCHAIN" -t cert >/dev/null || die "keychain import of the certificate failed"
     verify_identity "$hash"
+    after_cert=1
   fi
 
   subject="$("$OPENSSL" x509 -in "$pem" -noout -subject -nameopt RFC2253)"
@@ -419,8 +456,9 @@ EOF
     echo
     [ -n "$app_pw" ] || die "no app-specific password given. The certificate secrets are set; run again with --skip-cert"
     info "Save and test the notarytool profile $PROFILE"
-    echo "notarytool asks for the password itself: paste it again."
-    xcrun notarytool store-credentials "$PROFILE" --apple-id "$apple_id" --team-id "$team" || die "notarytool store-credentials failed. The certificate secrets are set; run again with --skip-cert"
+    # The one value that notarytool validates is also the value that goes to the secret.
+    # --password puts it in argv for the seconds that notarytool runs (local user only; revocable).
+    xcrun notarytool store-credentials "$PROFILE" --apple-id "$apple_id" --team-id "$team" --password "$app_pw" || die "notarytool store-credentials failed. The certificate secrets are set; run again with --skip-cert"
     xcrun notarytool history --keychain-profile "$PROFILE" >/dev/null || die "notarytool history failed. Run again with --skip-cert"
     echo "Profile $PROFILE works."
     if [ "$skip_secrets" -eq 0 ]; then

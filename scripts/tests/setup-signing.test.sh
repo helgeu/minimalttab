@@ -22,7 +22,7 @@ make_bin() {
   shift
   mkdir -p "$bin"
   local t
-  for t in bash env cat grep tr head find mktemp rm sleep dirname basename ls mkdir sed awk cp touch; do
+  for t in bash env cat grep tr head find mktemp rm sleep dirname basename ls mkdir sed awk cp touch cut; do
     ln -sf "$(command -v "$t")" "$bin/$t"
   done
   local name
@@ -63,11 +63,15 @@ case "$sub" in
   rand) echo "STUBPASSWORD/abc+defghij=KLMN" ;;
   pkcs12)
     case " $* " in
-      *" -export "*) echo "P12" >"$out" ;;
+      *" -export "*)
+        [ -z "${STUB_P12_FAIL:-}" ] || exit 1
+        echo "P12" >"$out"
+        ;;
       *) printf -- '-----BEGIN CERTIFICATE-----\nPUB-A\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nPRIVATE-KEY-A\n-----END PRIVATE KEY-----\n' >"$out" ;;
     esac
     ;;
   base64) echo "B64DATA" ;;
+  dgst) echo "abcdef0123456789abcdef0123456789abcdef01 *stdin" ;;
 esac
 EOF
         ;;
@@ -227,10 +231,16 @@ done
 [ "$(cat "$LOG/secret.APPLE_TEAM_ID")" = "TEAM123456" ] || fail "APPLE_TEAM_ID value wrong"
 [ "$(cat "$LOG/secret.APPLE_ID")" = "me@example.com" ] || fail "APPLE_ID default wrong"
 [ "$(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")" = "$STUB_P12_PW" ] || fail "p12 password wrong: $(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")"
-for secret in "$APP_PW" "$STUB_P12_PW" "B64DATA"; do
+if [ "$(grep -F -- "$APP_PW" "$LOG/argv.log" | grep -vc 'notarytool store-credentials .*--password '"$APP_PW"'$')" -ne 0 ]; then
+  fail "app-specific password in argv outside store-credentials"
+fi
+grep -q -- "notarytool store-credentials minimalttab-notary --apple-id me@example.com --team-id TEAM123456 --password $APP_PW" "$LOG/argv.log" || fail "validated value must be the secret value"
+for secret in "$STUB_P12_PW" "B64DATA"; do
   if grep -qF "$secret" "$LOG/argv.log"; then fail "secret value in argv: $secret"; fi
   if grep -qF "$secret" "$TMP/ok/out"; then fail "secret value in output: $secret"; fi
 done
+if grep -qF "$APP_PW" "$TMP/ok/out"; then fail "app-specific password in output"; fi
+if grep -q '^NOTE: the script added a private key' "$TMP/ok/out"; then fail "no key note on success"; fi
 grep -q 'gh secret set MACOS_CERT_P12_BASE64$' "$LOG/argv.log" || fail "gh argv shape"
 grep -q -- '-legacy' "$LOG/argv.log" || fail "OpenSSL 3 needs -legacy for pkcs12"
 if grep -Eq 'security import.* -P ' "$LOG/argv.log"; then fail "security import used -P"; fi
@@ -264,6 +274,8 @@ out="$(cat "$TMP/old-file/out")"
 expect_rc 1 "older file ignored"
 expect_out "scripts/setup-signing.sh --cer <path-to-the-.cer>" "timeout message"
 expect_out "safe in the keychain" "timeout message"
+expect_out "public key SHA-1 ABCDEF0123456789ABCDEF0123456789ABCDEF01" "abort note names the key"
+expect_out "delete that key in Keychain Access" "abort note"
 grep -q 'security import .* -t priv' "$LOG/argv.log" || fail "key must be in the keychain after a timeout"
 expect_no_secrets "timeout"
 expect_no_tmp "timeout"
@@ -294,7 +306,7 @@ run resume "me@example.com\n$APP_PW\nn\n" --cer "$TMP/good.cer"
 expect_rc 1 "missing cer file"
 expect_out "no such file" "missing cer file"
 printf 'PUB-A\n' >"$TMP/good.cer"
-run resume "me@example.com\n$APP_PW\nn\n" --cer "$TMP/good.cer"
+run resume "y\nme@example.com\n$APP_PW\nn\n" --cer "$TMP/good.cer"
 expect_rc 0 "resume with --cer"
 if grep -q 'genrsa' "$LOG/argv.log"; then fail "--cer made a new key"; fi
 grep -q 'security export' "$LOG/argv.log" || fail "--cer must export the identity"
@@ -303,11 +315,11 @@ if grep -Eq 'security import.* -P ' "$LOG/argv.log"; then fail "resume: security
 expect_no_tmp "resume"
 
 # ---- --skip-cert and the reuse offer ----
-STUB_PREEXISTING=1 run skipcert "me@example.com\n$APP_PW\n" --skip-cert
+STUB_PREEXISTING=1 run skipcert "y\nme@example.com\n$APP_PW\n" --skip-cert
 expect_rc 0 "--skip-cert"
 if grep -q 'genrsa' "$LOG/argv.log"; then fail "--skip-cert made a new key"; fi
 [ "$(cat "$LOG/secret.MACOS_CERT_P12_PASSWORD")" = "$STUB_P12_PW" ] || fail "--skip-cert: p12 secret"
-STUB_PREEXISTING=1 run reuse "\nme@example.com\n$APP_PW\n"
+STUB_PREEXISTING=1 run reuse "\ny\nme@example.com\n$APP_PW\n"
 expect_rc 0 "reuse offer"
 expect_out "Reusing it wastes none" "reuse offer"
 if grep -q 'genrsa' "$LOG/argv.log"; then fail "reuse made a new key"; fi
@@ -317,6 +329,18 @@ grep -q 'genrsa' "$LOG/argv.log" || fail "declining reuse must make a new key"
 STUB_NOID=1 run skipcert-none "" --skip-cert
 expect_rc 1 "--skip-cert without identity"
 expect_out "no Developer ID Application identity" "--skip-cert without identity"
+
+# ---- export warning: declined, and failures after the certificate name --skip-cert ----
+run exportno "n\n" --cer "$TMP/good.cer"
+expect_rc 1 "export declined"
+expect_out "EVERY identity" "export warning"
+expect_out "export declined" "export declined"
+expect_no_secrets "export declined"
+if grep -q 'security export' "$LOG/argv.log"; then fail "declined export still ran"; fi
+STUB_P12_FAIL=1 STUB_DROP_CER=a.cer run p12fail "$input"
+expect_rc 1 "p12 failure"
+expect_out "run again with --skip-cert" "failure after the certificate names --skip-cert"
+expect_no_tmp "p12 failure"
 
 # ---- identity checks ----
 STUB_NOID=1 STUB_DROP_CER=a.cer run noid "$input"
