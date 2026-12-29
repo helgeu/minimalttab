@@ -27,7 +27,7 @@ check_commit_messages() {
     return 0
   fi
   git rev-parse --verify --quiet origin/main >/dev/null || return 0
-  vale-commit origin/main..HEAD || die "vale-commit reported alerts. Fix the commit messages, then push again."
+  "$(dirname "$0")/../scripts/vale-check.sh" origin/main..HEAD || die "vale-commit reported alerts. Fix the commit messages, then push again."
 }
 
 check_conflicts() {

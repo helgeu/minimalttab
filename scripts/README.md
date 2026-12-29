@@ -29,11 +29,12 @@
 | `test-merge-mode.sh` | Tests for `merge-mode.sh` with a fake `gh`. `check.sh` runs it. |
 | `test-merge.sh` | Fixture tests for the decision logic of `merge.sh`. `check.sh` runs it. |
 | `test.sh` | Generate and run the unit tests. |
+| `vale-check.sh` | `-` (message on stdin) or `<git range>`. Runs `vale-commit` and fails on any alert, suggestions too, using the exit code and the summary line. When the summary line is missing it prints the raw output and "vale-commit output format changed", and fails. The `commit-msg` and `pre-push` hooks use it. Tests: `scripts/tests/vale-check.test.sh`. |
 | `worktree.sh` | `create <name> [branch]` makes `.worktrees/<name>` from `origin/main` and copies `Local.xcconfig`. `remove <name>` removes it. Refuses a branch that is checked out. Never uses `-f`. Agents create worktrees only with this script. |
 
 The `commit-msg` hook rejects a commit on a branch other than `main` (and not on a detached HEAD) without a trailer line `Agent-Role: implementer|reviewer|merger|retro|planner|orchestrator|owner`. `git commit --trailer "Agent-Role: implementer"` adds it. Generated Merge, fixup and revert messages are exempt.
 
-The `pre-push` hook runs `vale-commit origin/main..HEAD` and blocks on alerts. It skips with a message when `vale-commit` is not installed.
+The `pre-push` hook runs `vale-check.sh origin/main..HEAD` and blocks on alerts. It skips with a message when `vale-commit` is not installed.
 
 Set `CODE_SIGNING_ALLOWED=NO` to build without signing (CI does this).
 
