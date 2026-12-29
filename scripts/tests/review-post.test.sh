@@ -2,6 +2,8 @@
 # Tests for scripts/review-post.sh with a fake gh. Checks that merge.sh accepts the header.
 # Run: scripts/tests/review-post.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/review-post-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
