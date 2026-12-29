@@ -84,7 +84,9 @@ JSON
 echo "body" >"$tmp/body.md"
 out="$(PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
 if grep -q "dry run: would merge PR #1" <<<"$out"; then echo "ok   dry run"; pass=$((pass + 1)); else echo "FAIL dry run: $out"; failed=$((failed + 1)); fi
-sed -i '' 's/@ abc1234/@ 1111111/' "$tmp/pr.json"
+stale="$(<"$tmp/pr.json")"
+printf '%s\n' "${stale/@ abc1234/@ 1111111}" >"$tmp/pr.new"
+mv -f "$tmp/pr.new" "$tmp/pr.json"
 rc=0
 PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run >/dev/null 2>&1 || rc=$?
 if [ "$rc" = 1 ]; then echo "ok   dry run refuses an approve for an old head"; pass=$((pass + 1)); else echo "FAIL dry run stale (rc=$rc)"; failed=$((failed + 1)); fi
