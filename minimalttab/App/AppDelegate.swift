@@ -13,8 +13,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private let hotkey = HotkeyTap()
   private let loginItem: LoginItemService = MainAppLoginItem()
   private var permission: PermissionState = .notAllowed
+  private lazy var switcher = SwitcherController(
+    panel: SwitcherPanel(),
+    focuser: WindowFocuser { [windowCache] in windowCache.worker(for: $0) },
+    windows: { [windowCache] in windowCache.cache.orderedWindows })
 
   func applicationDidFinishLaunching(_ notification: Notification) {
+    hotkey.onEffect = { [switcher] in switcher.run($0) }
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     item.button?.image = NSImage(
       systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")

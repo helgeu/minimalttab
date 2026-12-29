@@ -48,6 +48,8 @@ final class WindowCacheStore {
     }
   }
 
+  func worker(for pid: Int32) -> AppWorker? { workers[pid] }
+
   private func register(_ app: NSRunningApplication) {
     let pid = app.processIdentifier
     guard app.activationPolicy == .regular, pid != getpid(), workers[pid] == nil else { return }

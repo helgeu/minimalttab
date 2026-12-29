@@ -73,8 +73,18 @@ one. Keep each entry short: the symptom, the cause, the fix.
   https://support.apple.com/guide/mac-help/change-login-items-extensions-settings-mtusr003/27/mac/27
   and https://developer.apple.com/documentation/servicemanagement/smappservice/opensystemsettingsloginitems()
 - **Secure input stops event taps.** Option+Tab does not work in password fields.
+- **The panel must not activate the app.** The panel is a `.nonactivatingPanel`
+  with `orderFrontRegardless`. It never becomes key, so the front app keeps focus
+  and the `mtte2e` key guard stays valid.
+- **Focus needs more than `NSRunningApplication.activate()`.** MinimAltTab is not the
+  front app, so a plain `activate()` can be refused. The focus plan also sets the
+  app's `AXFrontmost`, raises the window, and sets it main. Un-minimize is
+  asynchronous: the worker waits until `AXMinimized` is false before the raise.
 
 ## Test harness
+
+- **`NSWorkspace.frontmostApplication` can be stale in a CLI tool.** `mtte2e keys`
+  reads the front PID from AX (`kAXFocusedApplicationAttribute`) before each key event.
 
 - **The terminal is the responsible process for TCC.** `mtte2e` run from
   Ghostty uses the Accessibility permission of Ghostty, not of `mtte2e`.
@@ -135,3 +145,14 @@ one. Keep each entry short: the symptom, the cause, the fix.
 - **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with
   `xcode-select`. Check the runner-images readme before you change it.
 - **CI shellcheck can be newer than local.** CI had 0.12.0 and local had 0.11.0; 0.12 flags `grep -q` in a pipe (SC2337). Use `<<<` or `[[ =~ ]]` instead of a pipe. Compare `shellcheck --version` first.
+- **Guards block commands for agents, not for scripts.** The guard plugin
+  (`.opencode/plugins/guards/`) refuses `git worktree add`, `gh pr merge`, and
+  similar commands. A script may call them inside. Agents call the script
+  (`scripts/worktree.sh`, `scripts/merge.sh`).
+- **The guard plugin does not scan the diff text of the `patch` tool.** A patch
+  to `/tmp` passes. This gap is accepted. The `edit` and `write` tools are checked.
+- **The orchestrator agent cannot pipe.** Each piped part must match the
+  allowlist. Use `--json` and `--jq` flags (for example `gh pr list --json
+  number,title`) instead of `| head`.
+- **Worktree sessions may read the main checkout.** `opencode.jsonc` allows
+  `~/git/github/minimalttab/*` as an external directory for this reason.
