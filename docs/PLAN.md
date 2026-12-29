@@ -94,12 +94,15 @@ Start parallel agents only after `mtt-zp3.15` (the process rules) is merged.
 
 | Mode | Required checks | Branch state | Other |
 |---|---|---|---|
-| fast (now) | `lint`, `pr-title` | A branch need not be up to date. | The Mac `check` runs on PRs as optional, and on `main` after each merge. Run `scripts/check.sh` locally before every push. |
-| strict (from the first stable release, `mtt-zp3.9`) | `check`, `lint`, `pr-title` | A branch must be up to date. | A fresh review follows each branch update. |
+| fast (now) | `lint`, `pr-title` | A branch may be behind `main`. The review stays valid; `merge.sh` does not update the branch. | The Mac `check` runs on PRs as optional, and on `main` after each merge. Run `scripts/check.sh` locally before every push. |
+| strict (from the first stable release, `mtt-zp3.9`) | `check`, `lint`, `pr-title` | A branch is up to date. `merge.sh` runs `gh pr update-branch` when it is behind. | A fresh review of the new head follows each branch update. |
 
-Switch mode with `scripts/merge-mode.sh strict` (or `fast`). The script is
-planned in `mtt-zp3.58`. Until it exists, set the branch protection by hand.
-Strict mode:
+The file `.github/merge-mode` holds `fast` or `strict`. `scripts/merge.sh` reads
+it from `origin/main` and applies the matching gate.
+`scripts/merge-mode.sh fast|strict` writes the file and sets the branch
+protection of `main`. `scripts/merge-mode.sh status` reads both and reports a
+mismatch. Commit the changed file through a PR. The script runs this command
+(strict mode shown) with a JSON file as `--input`:
 
 ```bash
 gh api -X PATCH repos/helgeu/minimalttab/branches/main/protection/required_status_checks \

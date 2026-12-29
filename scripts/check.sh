@@ -38,6 +38,7 @@ if [[ "$mode" != "--swift" ]]; then
   gitleaks detect --no-banner --redact
   step "merge script tests"
   scripts/test-merge.sh
+  scripts/test-merge-mode.sh
   step "shellcheck"
   lint_shell
   step "script tests"

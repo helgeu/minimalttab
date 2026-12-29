@@ -11,7 +11,10 @@ MAIN="$(cd "$(git -C "$MAIN" rev-parse --git-common-dir)/.." && pwd)"
 
 die() { echo "merge: $*" >&2; exit 1; }
 
-# Pure decision. Input: PR state JSON on stdin. Output: one line per refusal
+# Pure decision. Usage: decide <fast|strict>. Input: PR state JSON on stdin.
+# fast: required checks lint + pr-title; BEHIND is fine and the review stays valid.
+# strict: required checks check + lint + pr-title; BEHIND asks for update-branch
+# and a fresh review. See docs/PLAN.md "Merge modes". Output: one line per refusal
 # ("REFUSE: <reason>"), then "ACTION: update-branch" when BEHIND, or "OK" when
 # nothing refuses. Exit 0 when OK, 1 when refused.
 # State shape:
@@ -22,15 +25,15 @@ die() { echo "merge: $*" >&2; exit 1; }
 # checks who wrote the comment: all agents share one gh account, so the sha7
 # is the guard, not the author.
 decide() {
-  local out
-  out="$(jq -r '
+  local out mode="${1:?mode required}"
+  out="$(jq -r --arg mode "$mode" '
     def first_line: (.body | split("\n") | .[0] | sub("\\r$"; ""));
     def is_review: first_line | test("^## Review: ");
     def sha7: (first_line | capture("^## Review: \\S+ @ (?<s>[0-9a-f]{7}) — (APPROVE|CHANGES REQUESTED)$") | .s) // "";
     def verdict_ok: first_line | test("^## Review: \\S+ @ [0-9a-f]{7} — APPROVE$");
     def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
-    def required: ["check", "pr-title", "lint"];
+    def required: if $mode == "strict" then ["check", "pr-title", "lint"] else ["pr-title", "lint"] end;
     def passed($c): $c.status == "COMPLETED" and ($c.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL"));
     . as $s
     | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
@@ -50,13 +53,30 @@ decide() {
            else empty end),
         (if ["CLEAN","BEHIND","HAS_HOOKS","UNSTABLE","BLOCKED"] | index($s.mergeStateStatus) | not then "REFUSE: unexpected merge state \($s.mergeStateStatus)" else empty end)
       ] | .[]
-    , (if $s.mergeStateStatus == "BEHIND" then "ACTION: update-branch" else empty end)')" || die "cannot parse PR state"
+    , (if $mode == "strict" and $s.mergeStateStatus == "BEHIND" then "ACTION: update-branch" else empty end)')" || die "cannot parse PR state"
   if grep -q '^REFUSE' <<<"$out"; then
     echo "$out"
     return 1
   fi
   [ -z "$out" ] || echo "$out"
   echo "OK"
+}
+
+# The mode comes from .github/merge-mode on origin/main. Before that file
+# exists on main, the checkout that holds this script supplies it.
+read_mode() {
+  local mode="" file="${MTT_MODE_FILE:-}"
+  if [ -n "$file" ]; then
+    mode="$(cat "$file" 2>/dev/null || true)"
+  else
+    git -C "$MAIN" fetch -q origin main
+    mode="$(git -C "$MAIN" show origin/main:.github/merge-mode 2>/dev/null || cat "$(dirname "${BASH_SOURCE[0]}")/../.github/merge-mode" 2>/dev/null || true)"
+  fi
+  mode="${mode//[[:space:]]/}"
+  case "$mode" in
+    fast | strict) echo "$mode" ;;
+    *) die ".github/merge-mode must contain fast or strict (got '$mode')" ;;
+  esac
 }
 
 fetch_state() {
@@ -103,9 +123,12 @@ run() {
   [ -n "$subject" ] || die "--subject is required"
   [ -f "$body_file" ] || die "--body-file must be an existing file"
 
+  local mode
+  mode="$(read_mode)"
+  echo "merge mode: $mode"
   STATE_JSON="$(fetch_state "$pr")"
   local result rc=0
-  result="$(decide <<<"$STATE_JSON")" || rc=$?
+  result="$(decide "$mode" <<<"$STATE_JSON")" || rc=$?
   echo "$result"
   [ "$rc" -eq 0 ] || exit 1
   local branch
@@ -118,7 +141,7 @@ run() {
 
   if grep -q "ACTION: update-branch" <<<"$result"; then
     gh pr update-branch "$pr"
-    die "branch was behind main and is updated; the head commit changed, so the review no longer binds. Get a fresh review of the new head, then run merge.sh again"
+    die "branch was behind main and is updated; strict mode: the head commit changed, so the review no longer binds. Get a fresh review of the new head, then run merge.sh again"
   fi
   local oid trailer="Agent-Role: merger" body_tmp
   oid="$(jq -r '.headRefOid' <<<"$STATE_JSON")"

@@ -12,7 +12,7 @@ failed=0
 expect() {
   local name="$1" want="$2" pat="$3" out rc=0
   STATE_JSON="$4"
-  out="$(decide <<<"$STATE_JSON")" || rc=$?
+  out="$(decide "${MODE:-strict}" <<<"$STATE_JSON")" || rc=$?
   if [ "$rc" = "$want" ] && grep -q -- "$pat" <<<"$out"; then
     echo "ok   $name"
     pass=$((pass + 1))
@@ -61,6 +61,21 @@ expect "empty check list, CLEAN" 1 "required check check is missing" "$(state "$
 expect "merge conflicts" 1 "merge conflicts" "$(state "$APPROVE" "$OK_BODY" DIRTY)"
 expect "BEHIND asks for an update" 0 "ACTION: update-branch" "$(state "$APPROVE" "$OK_BODY" BEHIND)"
 
+# fast mode: required checks lint + pr-title, BEHIND is fine
+MODE=fast
+NO_CHECK='[{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]'
+RED_CHECK_ONLY='[{"name":"check","status":"COMPLETED","conclusion":"FAILURE"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]'
+expect "fast: no check job, lint + pr-title green" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" CLEAN "$NO_CHECK")"
+expect "fast: check red is ignored" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" CLEAN "$RED_CHECK_ONLY")"
+expect "fast: lint missing" 1 "required check lint is missing" "$(state "$APPROVE" "$OK_BODY" CLEAN "$(jq -c 'map(select(.name != "lint"))' <<<"$NO_CHECK")")"
+expect "fast: pr-title red" 1 "required check pr-title is not green" "$(state "$APPROVE" "$OK_BODY" CLEAN "$(jq -c 'map(if .name == "pr-title" then .conclusion = "FAILURE" else . end)' <<<"$NO_CHECK")")"
+expect "fast: BEHIND keeps the approval, no update" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" BEHIND "$NO_CHECK")"
+out="$(decide fast <<<"$(state "$APPROVE" "$OK_BODY" BEHIND "$NO_CHECK")")"
+if grep -q "ACTION" <<<"$out"; then echo "FAIL fast: BEHIND must not update"; failed=$((failed + 1)); else echo "ok   fast: BEHIND has no action"; pass=$((pass + 1)); fi
+expect "fast: stale review still refused" 1 "is for 1111111" "$(state "$(review 1111111 APPROVE)" "$OK_BODY" CLEAN "$NO_CHECK")"
+MODE=strict
+expect "strict: check job missing" 1 "required check check is missing" "$(state "$APPROVE" "$OK_BODY" CLEAN "$NO_CHECK")"
+
 # Dry run end to end with a fake gh. Merges nothing.
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
@@ -82,14 +97,25 @@ cat >"$tmp/pr.json" <<'JSON'
  "statusCheckRollup":[{"name":"check","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]}
 JSON
 echo "body" >"$tmp/body.md"
-out="$(PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
+echo strict >"$tmp/mode"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
 if grep -q "dry run: would merge PR #1" <<<"$out"; then echo "ok   dry run"; pass=$((pass + 1)); else echo "FAIL dry run: $out"; failed=$((failed + 1)); fi
 stale="$(<"$tmp/pr.json")"
 printf '%s\n' "${stale/@ abc1234/@ 1111111}" >"$tmp/pr.new"
 mv -f "$tmp/pr.new" "$tmp/pr.json"
 rc=0
-PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run >/dev/null 2>&1 || rc=$?
+MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run >/dev/null 2>&1 || rc=$?
 if [ "$rc" = 1 ]; then echo "ok   dry run refuses an approve for an old head"; pass=$((pass + 1)); else echo "FAIL dry run stale (rc=$rc)"; failed=$((failed + 1)); fi
+
+# fast mode dry run: no check job, BEHIND
+echo fast >"$tmp/mode"
+nocheck="$(<"$tmp/pr.json")"
+nocheck="${nocheck/@ 1111111/@ abc1234}"
+nocheck="${nocheck/\"CLEAN\"/\"BEHIND\"}"
+nocheck="${nocheck/\{\"name\":\"check\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"\},/}"
+printf '%s\n' "$nocheck" >"$tmp/pr-fast.json"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-fast.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
+if grep -q "merge mode: fast" <<<"$out" && grep -q "dry run: would merge" <<<"$out" && ! grep -q ACTION <<<"$out"; then echo "ok   dry run fast, BEHIND, no check job"; pass=$((pass + 1)); else echo "FAIL dry run fast: $out"; failed=$((failed + 1)); fi
 
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]
