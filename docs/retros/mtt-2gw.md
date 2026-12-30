@@ -21,3 +21,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First version used macOS-only `date -r` and failed Linux CI.
 - Slowed us: nothing
 - Change: Owner checks run in announced windows that hold the run lock.
+
+## 2026-12-30 mtt-2gw.5: Debug build file name MinimAltTab Dev.app so it is distinguishable in System Settings
+- Went wrong: The owner's grant attempt removed the Debug entry because both builds had the same name.
+- Slowed us: All e2e blocked until the re-grant.
+- Change: Debug builds have their own name.
