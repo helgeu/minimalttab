@@ -26,3 +26,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: Owner decision round.
 - Change: none
+
+## 2026-12-30 mtt-zp3.74: Display setting follow-ups: background-app focus and stale focus centre
+- Went wrong: nothing
+- Slowed us: Owner decision round.
+- Change: none
