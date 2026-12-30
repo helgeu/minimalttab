@@ -58,6 +58,23 @@ jobs:
           echo "KEYCHAIN_PATH=$keychain" >> "$GITHUB_ENV"
           echo "P12_PATH=$p12" >> "$GITHUB_ENV"
           printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$p12"
+          if ! openssl version | grep -q '^OpenSSL'; then
+            echo "error: openssl is not OpenSSL ($(openssl version)); cannot check the p12 password" >&2
+            exit 1
+          fi
+          legacy=""
+          if openssl pkcs12 -help 2>&1 | grep -q -- '-legacy'; then legacy="-legacy"; fi
+          # shellcheck disable=SC2086 # $legacy is empty or one flag
+          if openssl pkcs12 -in "$p12" -noout -passin pass: $legacy > /dev/null 2>&1; then
+            echo "error: the p12 secret opens with an empty password; export it with a password" >&2
+            exit 1
+          fi
+          # shellcheck disable=SC2086 # $legacy is empty or one flag
+          if ! openssl pkcs12 -in "$p12" -noout -passin env:MACOS_CERT_P12_PASSWORD $legacy > /dev/null 2>&1; then
+            echo "error: MACOS_CERT_P12_PASSWORD does not open the p12 secret" >&2
+            exit 1
+          fi
+          echo "ok: the p12 secret is password-protected"
           security create-keychain -p "$kc_password" "$keychain"
           security set-keychain-settings -lut 3600 "$keychain"
           security unlock-keychain -p "$kc_password" "$keychain"
@@ -96,6 +113,7 @@ jobs:
           dmg="build/release/MinimAltTab-$VERSION.dmg"
           codesign -vvv --strict "$dmg"
           xcrun stapler validate "$dmg"
+          spctl -a -t open --context context:primary-signature -v "$dmg"
           (cd build/release && shasum -a 256 -c "MinimAltTab-$VERSION.dmg.sha256")
         env:
           VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
