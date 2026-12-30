@@ -11,3 +11,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: Run-lock waits with many parallel agents.
 - Change: none
+
+## 2026-12-30 mtt-zp3.156: Panel: keep the frame inside the screen when 12 rows + more-lines exceed the visible height
+- Went wrong: nothing
+- Slowed us: Run-lock waits.
+- Change: none
