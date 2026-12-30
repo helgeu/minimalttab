@@ -16,9 +16,10 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
 
 1. A GUI session. Someone must be logged in. The scenarios bring the fixture
    window to the front for a few seconds.
-2. **Ghostty needs Device Control and Data Access.** This is the macOS 27.0 to
-   27.2 name of the Accessibility privacy pane. Open System Settings, Privacy &
-   Security, Device Control and Data Access, and switch Ghostty on. Scripts that
+2. **Ghostty needs the Accessibility permission.** The pane is called
+   Accessibility (macOS 14 to 26), Device Control and Data Access (27.0 to 27.2),
+   or System & App Protection Override (27.3 and later; add Ghostty with +). Open
+   System Settings, Privacy & Security, and allow Ghostty. Scripts that
    run in Ghostty use the permission of Ghostty (the "responsible process").
 3. Check the permission:
    ```bash
@@ -134,7 +135,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
 
 | Symptom | Cause and fix |
 |---|---|
-| `e2e BLOCKED` exit 3 | Ghostty has no Device Control and Data Access. Grant it, restart Ghostty. |
+| `e2e BLOCKED` exit 3 | Ghostty has no Accessibility permission (see Prerequisites). Grant it, restart Ghostty. |
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |
@@ -179,21 +180,25 @@ the local run is the reference. Making it a push or PR job is a follow-up
 (`mtt-ale.14`); do it only after `windows` passes.
 
 
-## Checklist: mtt-zp3.2 (Device Control and Data Access permission)
+## Checklist: mtt-zp3.2, mtt-zp3.139 (Accessibility permission)
+
+Pane name `<pane>`: Accessibility (macOS 14 to 26), Device Control and Data Access
+(27.0 to 27.2), System & App Protection Override (27.3 and later).
 
 Setup: run `scripts/reset-permissions.sh`.
 
 1. Start the app with `scripts/run.sh`.
 2. A macOS prompt appears. It asks for permission.
-3. Click the menu bar icon. The menu shows
-   `Device Control and Data Access: Not allowed` and
-   `Open Device Control and Data Access Settings…`.
-4. Click `Open Device Control and Data Access Settings…`. System Settings opens
-   at Privacy & Security. Tell us if it opens the wrong page.
-5. Allow MinimAltTab in Device Control and Data Access.
-6. Wait a few seconds. Open the menu again. It shows
-   `Device Control and Data Access: Allowed`. The open-settings item is gone.
-   You did not restart the app.
+3. Click the menu bar icon. The menu shows `<pane>: Not allowed` and
+   `Open <pane> Settings…`.
+4. Click `Open <pane> Settings…`. System Settings opens at Privacy & Security.
+   On 27.3 and later an alert also lists the steps (click `<pane>`, +, choose
+   MinimAltTab, Override System Protections, OK on each warning, Allow System & App Protection
+   Override). Check that the alert is in front of System Settings and that the
+   button names match the sheet. Tell us if it opens the wrong page.
+5. Allow MinimAltTab in `<pane>`.
+6. Wait a few seconds. Open the menu again. It shows `<pane>: Allowed`. The
+   open-settings item is gone. You did not restart the app.
 7. Run `scripts/run.sh` again (rebuild). The menu still shows `Allowed`.
    No new prompt appears.
 
@@ -205,7 +210,7 @@ Setup: run `scripts/reset-permissions.sh`.
 | After a rename of the app bundle | Usually no | Same bundle ID and certificate. The Settings list can show the old name for a while. If the menu says "Not allowed", allow it again. |
 | During a first-start test | Yes, on purpose | `scripts/reset-permissions.sh` clears the permission so you can test the first-start request. |
 | First install of a released version | Yes, once | Releases use the Developer ID certificate. macOS treats it as a different signer. |
-| macOS 27.3 update | Maybe | Apple splits the Device Control and Data Access pane into two. Check the menu status after the update. |
+| macOS 27.3 update | No | Earlier grants stay valid (https://developer.apple.com/news/?id=oqng0zjk). Check that the menu shows `System & App Protection Override: Allowed`. |
 
 ## Checklist: mtt-zp3.4 (window cache)
 

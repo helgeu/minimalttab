@@ -21,13 +21,13 @@ OS callback ──► Event ──► reduce(State, Event) ──► (State, [Ef
 
 | Folder | Kind | Content |
 |---|---|---|
-| `Core/` | pure | `PermissionState`, `Permission`; `SwitcherState`, `SwitcherEvent`, `SwitcherEffect`, `reduce`; `WindowInfo`; `MRUList` (touch, remove, reconcile); `WindowCache.orderedWindows`; window filter; `SwitcherList` (panel model, commit target; the list is `orderedWindows`); `focusPlan`; seeding/merge functions |
+| `Core/` | pure | `PermissionState`, `PermissionPane`, `Permission`; `SwitcherState`, `SwitcherEvent`, `SwitcherEffect`, `reduce`; `WindowInfo`; `MRUList` (touch, remove, reconcile); `WindowCache.orderedWindows`; window filter; `SwitcherList` (panel model, commit target; the list is `orderedWindows`); `focusPlan`; seeding/merge functions |
 | `Shell/Hotkey/` | effect | `CGEventTap` adapter. Maps key events to `SwitcherEvent`. Decides only "swallow or pass". |
 | `Shell/Windows/` | effect | AX enumeration, `AXObserver` setup, AX timeout, window cache store |
 | `Shell/Private/` | effect | The only file that uses `_AXUIElementGetWindow` |
 | `Shell/Focus/` | effect | Unhide, un-minimize, raise, activate |
 | `Shell/UI/` | effect | Status item menu, switcher `NSPanel` |
-| `Shell/System/` | effect | Device Control and Data Access permission (`PermissionMonitor`), `SMAppService` login item |
+| `Shell/System/` | effect | Accessibility permission (`PermissionMonitor`), `SMAppService` login item |
 | `App/` | wiring | App entry point. Builds the store and connects adapters. |
 
 Tests live in `minimalttabTests/` and target `Core/` first.
