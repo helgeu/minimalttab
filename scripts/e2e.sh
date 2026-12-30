@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and MinimAltTab.app (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -104,6 +104,18 @@ start_fixture_front() {
 }
 
 # Post keys. The helper refuses unless the fixture is frontmost.
+# The fixture must be the front app, with any window (a full-screen Space has no known title).
+ensure_fixture_front_any() {
+  for _ in $(seq 1 5); do
+    e2e activate "$FIXTURE_BUNDLE_ID" --pid "$1" >/dev/null || true
+    for _ in $(seq 1 10); do
+      [ "$(e2e front --field pid 2>/dev/null || true)" = "$1" ] && return 0
+      sleep 0.4
+    done
+  done
+  die "fixture is not the front app (pid $1)"
+}
+
 send_keys() {
   e2e keys "$@" --expect-front-pid "$(fixture_pid)" >/dev/null
 }
@@ -595,10 +607,71 @@ scenario_coverage() {
   echo "e2e coverage: PASS"
 }
 
+# Two fixture windows go to full screen (each on its own Space). The probe holds the AX
+# elements from before and reads them after. MinimAltTab runs all the time: its cache must
+# still count every fixture window, and a closed window must drop out (mtt-zp3.121).
+scenario_offspace() {
+  start_instance_ready
+  local app_pid pid gate probe_out probe_pid n count front
+  app_pid="$(recorded_instance)"
+  fx start "Alpha,Beta,Gamma,Delta"
+  pid="$(fixture_pid)"
+  gate="${TMPDIR:?}offspace-gate-$$"
+  rm -rf "$gate"
+  mkdir -p "$gate"
+  probe_out="${TMPDIR:?}offspace-probe-$$.txt"
+  sleep 5
+  MTT_APP_TIMEOUT=150 run_e2e offspace-probe --pid "$pid" --gate "$gate" "Alpha,Beta" Alpha >"$probe_out" &
+  probe_pid=$!
+  panel_count() {
+    local before after
+    before="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+    send_keys opt-down tab esc opt-up
+    for _ in $(seq 1 40); do
+      after="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+      [ "$after" -gt "$before" ] && break
+      sleep 0.25
+    done
+    telemetry_log "$app_pid" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
+      | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p"
+  }
+  wait_gate() {
+    for _ in $(seq 1 300); do
+      [ -e "$gate/phase$1" ] && return 0
+      sleep 0.2
+    done
+    die "offspace: probe did not reach phase $1"
+  }
+  wait_gate 0
+  ensure_fixture_front Gamma "$pid"
+  count="$(panel_count)"
+  soft_eq "${count:-none}" "4" "before full screen: cached fixture windows"
+  touch "$gate/go0"
+  wait_gate 1
+  ensure_fixture_front_any "$pid"
+  count="$(panel_count)"
+  soft_eq "${count:-none}" "4" "two windows in full screen: cached fixture windows still 4"
+  front="$(e2e front --field title 2>/dev/null || true)"
+  echo "  front title after the panel was opened and cancelled with Esc: ${front:-none}"
+  touch "$gate/go1"
+  wait_gate 2
+  ensure_fixture_front_any "$pid"
+  count="$(panel_count)"
+  soft_eq "${count:-none}" "3" "after closing Alpha: cached fixture windows"
+  touch "$gate/go2"
+  wait "$probe_pid" || die "offspace: probe failed"
+  echo "probe reads (held AXUIElements, codes):"
+  cat "$probe_out"
+  rm -rf "$gate" "$probe_out"
+  n="$FAILURES"
+  [ "$n" = 0 ] || die "offspace: $n assertion(s) failed"
+  echo "e2e offspace: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

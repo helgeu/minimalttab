@@ -54,9 +54,11 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
   private func makeWindow(title: String, index: Int, key: Bool) -> NSWindow {
     let window = FixtureWindow(
       contentRect: NSRect(x: 100 + index * 40, y: 300 - index * 40, width: 360, height: 200),
-      styleMask: [.titled, .closable, .miniaturizable],
+      styleMask: [.titled, .closable, .miniaturizable, .resizable],
       backing: .buffered, defer: false)
     window.title = title
+    // Apple: NSWindow.CollectionBehavior.fullScreenPrimary lets toggleFullScreen(_:) work.
+    window.collectionBehavior.insert(.fullScreenPrimary)
     window.isReleasedWhenClosed = false
     let scroll = makeTextView()
     window.contentView = scroll
@@ -103,6 +105,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     case "minimize": target?.miniaturize(nil)
     case "unminimize": target?.deminiaturize(nil)
     case "close": target?.close()
+    case "fullscreen": target?.toggleFullScreen(nil)
     case "dialog": openDialog()
     case "open":
       if let title, target == nil {
