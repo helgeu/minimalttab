@@ -246,3 +246,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First review found the wrong button name
 - Slowed us: Owner checklist waited for the GUI slot
 - Change: none
+
+## 2026-12-30 mtt-zp3.77: Switcher lists only windows that were active, not all open windows
+- Went wrong: first design dropped windows whose role read failed after retries (review MAJOR); e2e waited for the permission move off the terminal
+- Slowed us: e2e focus steals from owner activity and a foreign MinimAltTab instance
+- Change: none
