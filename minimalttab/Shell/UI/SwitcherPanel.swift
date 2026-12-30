@@ -28,7 +28,7 @@ final class SwitcherPanel {
     effect.layer?.cornerRadius = 14
     effect.layer?.masksToBounds = true
     stack.orientation = .vertical
-    stack.spacing = 2
+    stack.spacing = CGFloat(PanelMetrics.rowSpacing)
     stack.translatesAutoresizingMaskIntoConstraints = false
     effect.addSubview(stack)
     NSLayoutConstraint.activate([
@@ -43,10 +43,10 @@ final class SwitcherPanel {
   func show(_ model: PanelModel, on screen: NSScreen?) {
     guard !model.rows.isEmpty else { return }
     render(model)
-    let height = Self.height(of: model)
     let visible =
       (screen ?? NSScreen.screens.first)?.visibleFrame
       ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+    let height = min(Self.height(of: model), visible.height)
     let frame = NSRect(
       x: visible.midX - Self.width / 2, y: visible.midY - height / 2, width: Self.width,
       height: height)
@@ -57,7 +57,8 @@ final class SwitcherPanel {
   func update(_ model: PanelModel) {
     guard panel.isVisible, !model.rows.isEmpty else { return }
     let frame = panel.frame
-    let height = Self.height(of: model)
+    let visible = panel.screen?.visibleFrame.height ?? .greatestFiniteMagnitude
+    let height = min(Self.height(of: model), visible)
     if abs(frame.height - height) > 0.5 {
       panel.setFrame(
         NSRect(x: frame.minX, y: frame.midY - height / 2, width: frame.width, height: height),
