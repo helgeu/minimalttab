@@ -441,10 +441,46 @@ scenario_telemetry() {
   echo "e2e telemetry: PASS"
 }
 
+# Windows that open while the app is busy (role reads fail with -25204) and are never
+# focused must still be in the cache and the panel.
+scenario_panel() {
+  start_instance_ready
+  local app_pid pid lines count
+  app_pid="$(recorded_instance)"
+  fx start "Alpha,Beta"
+  pid="$(fixture_pid)"
+  sleep 5
+  fx minimize Beta
+  sleep 2
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 1
+  fx busy on
+  fx open Gamma
+  fx open Delta
+  fx open Epsilon
+  sleep 3
+  fx busy off
+  sleep 10
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 0.3
+  send_keys opt-down tab opt-up
+  for _ in $(seq 1 40); do
+    telemetry_log "$app_pid" | grep -q 'evt=cache.snapshot' && break
+    sleep 0.25
+  done
+  lines="$(telemetry_log "$app_pid" | grep -E 'evt=(cache.snapshot|panel.shown) ' | tail -n 2)"
+  echo "$lines"
+  count="$(echo "$lines" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
+    | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p")"
+  soft_eq "${count:-none}" "5" "cached fixture windows (Alpha, Beta minimized, 3 opened while busy, never focused)"
+  [ "$FAILURES" = 0 ] || die "panel: $FAILURES assertion(s) failed"
+  echo "e2e panel: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

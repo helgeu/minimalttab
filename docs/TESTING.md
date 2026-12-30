@@ -50,6 +50,7 @@ scripts/e2e.sh smoke      # fixture, activate, keys, modifiers, minimize, dump s
 scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
 scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
+scripts/e2e.sh panel      # running app lists windows that were never focused
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
@@ -87,6 +88,7 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
 | `hotkey` | Starts MinimAltTab and waits for the log `event tap created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
 | `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
+| `panel` | Starts MinimAltTab and the fixture with Alpha and Beta. Minimizes Beta and fronts Alpha. Then `fixture.sh busy on` and `open` of Gamma, Delta and Epsilon: these new windows keep their AX role reads slow for 1.2 s, so MinimAltTab gets -25204 on the role read while the window list read works. After `busy off`, it fronts Alpha, presses Option+Tab and reads `cache.snapshot`. The fixture must have 5 cached windows (`per_app=<pid>:5`). With the old `AppWorker` it has 2. The run fails when the fixture is not frontmost (another app took focus); run it again. |
 | `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`), and `evt=ax.read`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
@@ -193,21 +195,25 @@ the local run is the reference. Making it a push or PR job is a follow-up
 (`mtt-ale.14`); do it only after `windows` passes.
 
 
-## Checklist: mtt-zp3.2 (Device Control and Data Access permission)
+## Checklist: mtt-zp3.2, mtt-zp3.139 (Accessibility permission)
+
+Pane name `<pane>`: Accessibility (macOS 14 to 26), Device Control and Data Access
+(27.0 to 27.2), System & App Protection Override (27.3 and later).
 
 Setup: run `scripts/reset-permissions.sh`.
 
 1. Start the app with `scripts/run.sh`.
 2. A macOS prompt appears. It asks for permission.
-3. Click the menu bar icon. The menu shows
-   `Device Control and Data Access: Not allowed` and
-   `Open Device Control and Data Access Settings…`.
-4. Click `Open Device Control and Data Access Settings…`. System Settings opens
-   at Privacy & Security. Tell us if it opens the wrong page.
-5. Allow MinimAltTab in Device Control and Data Access.
-6. Wait a few seconds. Open the menu again. It shows
-   `Device Control and Data Access: Allowed`. The open-settings item is gone.
-   You did not restart the app.
+3. Click the menu bar icon. The menu shows `<pane>: Not allowed` and
+   `Open <pane> Settings…`.
+4. Click `Open <pane> Settings…`. System Settings opens at Privacy & Security.
+   On 27.3 and later an alert also lists the steps (click `<pane>`, +, choose
+   MinimAltTab, Override System Protections, OK on each warning, Allow System & App Protection
+   Override). Check that the alert is in front of System Settings and that the
+   button names match the sheet. Tell us if it opens the wrong page.
+5. Allow MinimAltTab in `<pane>`.
+6. Wait a few seconds. Open the menu again. It shows `<pane>: Allowed`. The
+   open-settings item is gone. You did not restart the app.
 7. Run `scripts/run.sh` again (rebuild). The menu still shows `Allowed`.
    No new prompt appears.
 
@@ -219,7 +225,7 @@ Setup: run `scripts/reset-permissions.sh`.
 | After a rename of the app bundle | Usually no | Same bundle ID and certificate. The Settings list can show the old name for a while. If the menu says "Not allowed", allow it again. |
 | During a first-start test | Yes, on purpose | `scripts/reset-permissions.sh` clears the permission so you can test the first-start request. |
 | First install of a released version | Yes, once | Releases use the Developer ID certificate. macOS treats it as a different signer. |
-| macOS 27.3 update | Maybe | Apple splits the Device Control and Data Access pane into two. Check the menu status after the update. |
+| macOS 27.3 update | No | Earlier grants stay valid (https://developer.apple.com/news/?id=oqng0zjk). Check that the menu shows `System & App Protection Override: Allowed`. |
 
 ## Checklist: mtt-zp3.4 (window cache)
 
