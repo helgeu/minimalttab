@@ -129,9 +129,11 @@ and open the app. Then remove MinimAltTab from the permission list, add it again
 listeners there. This is a macOS rule.
 
 **A window is missing.** The list holds only standard windows. Dialogs, panels, and
-tool windows are not in it. Some apps tell macOS only about the windows of the current Space. Then a window on another
-Space, or in a full-screen Space, is missing. This can differ per app. macOS has no public
-way around it. After you visit that Space the window can appear, but it can drop out again.
+tool windows are not in it. Some apps tell macOS only about the windows of the current Space. MinimAltTab remembers
+a window that it has seen. It keeps the window while macOS still answers for it and the app has
+not closed it, also when the app stops listing it (for example after a full-screen window
+opens a new Space). A window that MinimAltTab never saw on the current Space can be missing.
+This can differ per app. macOS has no public way to list such windows.
 
 **Why is there no App Store version?** The App Sandbox blocks the window API that the
 app needs.

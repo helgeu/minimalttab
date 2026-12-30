@@ -228,7 +228,7 @@ start_instance() {
 # macOS gives the System & App Protection Override permission to the "responsible"
 # app. A process that a terminal starts counts as the terminal, so the terminal
 # would need the permission. LaunchServices (`open`) starts an app as its own
-# responsible app. So mtte2e.app and MinimAltTab.app hold the permission, and
+# responsible app. So mtte2e.app and "MinimAltTab Dev.app" hold the permission, and
 # the terminal holds none. `open` does not pass the exit code of the app, so the
 # app writes it to the file of `--result-file`.
 # Usage: run_as_app <app> <args...>
