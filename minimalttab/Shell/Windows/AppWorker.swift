@@ -27,6 +27,8 @@ final class AppWorker: @unchecked Sendable {
   private var retained: Unmanaged<AppWorker>?
 
   private var known: [(element: AXUIElement, id: UInt64)] = []
+  private var destroyed: [AXUIElement] = []
+  private var failingSince: [UInt64: Int] = [:]
   private var counter: UInt64 = 0
   private var refreshPending = false
   private var failures = 0
@@ -90,6 +92,16 @@ final class AppWorker: @unchecked Sendable {
         refresh()
       }
     }
+  }
+
+  /// Safe from any thread. Records a window that the app reports as destroyed, then refreshes.
+  func noteDestroyed(_ element: AXUIElement) {
+    nonisolated(unsafe) let gone = element
+    queue.async { [self] in
+      guard !stopped else { return }
+      destroyed.append(gone)
+    }
+    requestRefresh()
   }
 
   /// Safe from any thread. Reads the focused window of the app and delivers its
@@ -183,7 +195,7 @@ final class AppWorker: @unchecked Sendable {
       retryLater(result)
       return
     }
-    let entries = elements.map { element -> (element: AXUIElement, id: UInt64) in
+    var entries = elements.map { element -> (element: AXUIElement, id: UInt64) in
       if let match = known.first(where: { CFEqual($0.element, element) }) { return match }
       counter += 1
       AXUIElementSetMessagingTimeout(element, Self.timeout)
@@ -192,7 +204,9 @@ final class AppWorker: @unchecked Sendable {
       subscriptionRounds.reset()
       return (element, id)
     }
+    entries += offSpaceEntries(listed: entries)
     known = entries
+    destroyed = destroyed.filter { gone in entries.contains { CFEqual($0.element, gone) } }
     windowSubscriptions = windowSubscriptions.filter { id, _ in entries.contains { $0.id == id } }
     resubscribe()
     let resolution = WindowReadRetry.resolve(
@@ -218,6 +232,30 @@ final class AppWorker: @unchecked Sendable {
     }
     report(.readSucceeded(windows: resolution.windows.count))
     deliver(pid, resolution.windows)
+  }
+
+  /// Known windows that the new list omits. The app may omit a window on another Space.
+  /// Keep one while its element answers a role read and the app has not destroyed it.
+  private func offSpaceEntries(
+    listed: [(element: AXUIElement, id: UInt64)]
+  ) -> [(element: AXUIElement, id: UInt64)] {
+    let missing = known.filter { old in !listed.contains { CFEqual($0.element, old.element) } }
+    let now = Self.nowMilliseconds()
+    let probes = missing.map { entry -> KnownWindowProbe in
+      var role: CFTypeRef?
+      let code = AXUIElementCopyAttributeValue(entry.element, kAXRoleAttribute as CFString, &role)
+      return KnownWindowProbe(
+        id: entry.id, destroyed: destroyed.contains { CFEqual($0, entry.element) },
+        readCode: code.rawValue, failingSinceMilliseconds: failingSince[entry.id])
+    }
+    let decisions = OffSpaceKeep.decide(probes, nowMilliseconds: now)
+    failingSince = decisions.reduce(into: [:]) { result, decision in
+      if decision.keep, let since = decision.failingSinceMilliseconds {
+        result[decision.id] = since
+      }
+    }
+    let keep = Set(decisions.filter(\.keep).map(\.id))
+    return missing.filter { keep.contains($0.id) }
   }
 
   private static func nowMilliseconds() -> Int {
@@ -323,6 +361,8 @@ private func appObserverCallback(
   let worker = Unmanaged<AppWorker>.fromOpaque(refcon).takeUnretainedValue()
   if notification as String == kAXFocusedWindowChangedNotification {
     worker.requestFocusRead()
+  } else if notification as String == kAXUIElementDestroyedNotification {
+    worker.noteDestroyed(element)
   } else {
     worker.requestRefresh()
   }

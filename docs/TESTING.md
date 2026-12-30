@@ -16,13 +16,13 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
 
 1. A GUI session. Someone must be logged in. The scenarios bring the fixture
    window to the front for a few seconds.
-2. **`mtte2e.app` and `MinimAltTab.app` hold the permission, not the terminal.**
+2. **`mtte2e.app` and `MinimAltTab Dev.app` hold the permission, not the terminal.**
    On macOS 27.3 the pane is System Settings, Privacy & Security, **System &
    App Protection Override** (it was Device Control and Data Access on 27.0 to
    27.2). Click +, pick the app, choose **Override System Protections** (not
    Choose Apps: it blocks key events and window reads), confirm, enter the
    password. Do this once for `build/Build/Products/Debug/mtte2e.app` and once
-   for `MinimAltTab.app`. The terminal (Ghostty) needs no grant. Remove Ghostty
+   for `build/Build/Products/Debug/MinimAltTab Dev.app`. The terminal (Ghostty) needs no grant. Remove Ghostty
    from System & App Protection Override (and from Device Control and Data
    Access if it is still listed). Source:
    https://support.apple.com/en-us/149699
@@ -51,6 +51,7 @@ scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
 scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
 scripts/e2e.sh panel      # running app lists windows that were never focused
+scripts/e2e.sh offspace   # 2 fixture windows in full screen (own Spaces): held AX elements still answer, cache keeps them, a closed window drops
 scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
@@ -61,7 +62,7 @@ scripts/stop.sh                        # stop the instance this worktree started
 
 Each run builds the app and the harness first. Output on success ends with
 `e2e <scenario>: PASS`. A failure prints `e2e FAIL: ...` and exits 1. A missing
-permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
+permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). The owner's installed release does not block e2e.
 
 ## What the harness has
 
@@ -131,6 +132,16 @@ Scenarios filter by `processID`, so lines of other instances never count.
 
 ## Safety rules
 
+0. **The installed release can run.** `running_instances` in `scripts/lib.sh`
+   lists only Debug builds (executable path ends in `/Debug/MinimAltTab Dev.app/...`).
+   The owner keeps the release running. Both apps have an event tap on Option+Tab.
+   The tap order is not measured (no release ran during the tests); a newer head-insert tap should see events first and swallow
+   Option+Tab before the release does. If a hotkey check fails and a release
+   runs, `e2e.sh` prints a note with its PID. Then ask the owner to quit it.
+   Never stop it yourself.
+   The fixture is brought to the front with up to 5 activations (`ensure_fixture_front`);
+   it fails with a clear message when it stays behind another app.
+
 1. **Key guard.** `mtte2e keys` needs `--expect-front-pid <pid>`. It checks that
    the frontmost app has that PID right before it posts. If the PID differs, it
    stops with an error and posts no key. The e2e scripts pass the PID of the fixture that they
@@ -151,6 +162,19 @@ Scenarios filter by `processID`, so lines of other instances never count.
    If a lock stays and its owner is alive but stuck, read the owner in
    `${TMPDIR}minimalttab-run.lock/owner` and ask who runs it. Delete the lock
    only after the owner process has ended.
+   **Owner test window.** When the owner tests by hand, the orchestrator tells
+   the owner when to test and starts `scripts/owner-window.sh --minutes N
+   [--start <worktree>]` through an agent (N is 1 to 60). It takes the lock
+   (waits for a holder and prints who), keeps a live process as owner, writes
+   the end time to `${TMPDIR}minimalttab-run.lock/window-end`, and with
+   `--start` runs the worktree `run.sh` under the lock. Start it detached:
+   `nohup scripts/owner-window.sh --minutes 10 >"$TMPDIR/owner-window.log" 2>&1 &`.
+   End it early with `scripts/owner-window.sh --end` (it stops the holder by
+   its recorded PID). It also ends on timeout and on Ctrl-C; then it stops the
+   instance that it started and releases the lock. A caller of `e2e.sh`,
+   `run.sh`, `fixture.sh` or `stop.sh` prints "owner test window active until
+   HH:MM" and waits until the window ends (plus `MTT_LOCK_MARGIN`, default
+   30 s) instead of giving up after 60 s. Tests: `scripts/tests/owner-window.test.sh`.
 4. **Foreign instance.** If a MinimAltTab runs that this worktree did not start
    (for example the owner's test instance), `run.sh` and the `hotkey` scenario
    refuse to start (exit 4). Leave it running. A human quits it from the menu bar.
@@ -162,7 +186,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
 
 | Symptom | Cause and fix |
 |---|---|
-| `e2e BLOCKED` exit 3 | The named app (`mtte2e.app` or `MinimAltTab.app`) has no System & App Protection Override. Add it once (see Prerequisites). Do not grant the terminal. |
+| `e2e BLOCKED` exit 3 | The named app (`mtte2e.app` or `MinimAltTab Dev.app`) has no System & App Protection Override. Add it once (see Prerequisites). Do not grant the terminal. |
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |

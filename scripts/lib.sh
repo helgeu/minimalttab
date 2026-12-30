@@ -3,7 +3,7 @@
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
-export APP="$ROOT/build/Build/Products/Debug/MinimAltTab.app"
+export APP="$ROOT/build/Build/Products/Debug/MinimAltTab Dev.app"
 
 export CURRENT_STEP="startup"
 step() { CURRENT_STEP="$*"; echo "==> $*"; }
@@ -44,7 +44,7 @@ export E2E_TOOL="$E2E_APP/Contents/MacOS/mtte2e"
 
 RUN_LOCK_DIR="${TMPDIR:?TMPDIR must be set}/minimalttab-run.lock"
 export INSTANCE_FILE="$ROOT/build/instance.pid"
-export APP_BINARY="$APP/Contents/MacOS/MinimAltTab"
+export APP_BINARY="$APP/Contents/MacOS/MinimAltTab Dev"
 export FIXTURE_PID_FILE="$ROOT/build/fixture.pid"
 
 pid_alive() {
@@ -53,6 +53,18 @@ pid_alive() {
 
 lock_owner() {
   cat "$RUN_LOCK_DIR/owner" 2>/dev/null || true
+}
+
+# Usage: format_hhmm <epoch>. BSD date (macOS) takes -r; GNU date (CI) takes -d @.
+format_hhmm() {
+  date -r "$1" +%H:%M 2>/dev/null || date -d "@$1" +%H:%M
+}
+
+# Prints the end time (epoch seconds) of an owner test window when the lock
+# owner "<pid> <script>" ($1) is owner-window.sh; prints nothing otherwise.
+window_end_epoch() {
+  [ "${1#* }" = "owner-window.sh" ] || return 0
+  cat "$RUN_LOCK_DIR/window-end" 2>/dev/null || true
 }
 
 # Usage: acquire_run_lock [wait-seconds]. Releases on EXIT through release_run_lock.
@@ -77,10 +89,22 @@ acquire_run_lock() {
       fi
     fi
     if [ "$announced" = 0 ]; then
-      echo "run lock: held by '$owner'; waiting up to ${wait_s}s" >&2
+      window_end="$(window_end_epoch "$owner")"
+      if [ -n "$window_end" ]; then
+        echo "run lock: owner test window active until $(format_hhmm "$window_end"); waiting for it to end" >&2
+      else
+        echo "run lock: held by '$owner'; waiting up to ${wait_s}s" >&2
+      fi
       announced=1
     fi
-    if [ "$waited" -ge "$wait_s" ]; then
+    window_end="$(window_end_epoch "$owner")"
+    if [ -n "$window_end" ]; then
+      # An owner test window ends at a known time: wait for it, plus a margin.
+      if [ "$(date +%s)" -ge $((window_end + ${MTT_LOCK_MARGIN:-30})) ]; then
+        echo "run lock: owner test window ended at $(format_hhmm "$window_end") but '$owner' still holds the lock; giving up" >&2
+        return 1
+      fi
+    elif [ "$waited" -ge "$wait_s" ]; then
       echo "run lock: still held by '$owner' after ${wait_s}s; giving up" >&2
       return 1
     fi
@@ -99,9 +123,33 @@ release_run_lock() {
   LOCK_OWNED=
 }
 
-# PIDs of running MinimAltTab processes (read only; never used to kill).
+# True when the executable path belongs to a Debug build (any worktree). The
+# Debug build is named `MinimAltTab Dev`; the installed release is `MinimAltTab`.
+is_debug_binary() {
+  case "${1:-}" in
+    *"/Debug/MinimAltTab Dev.app/Contents/MacOS/MinimAltTab Dev") return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# PIDs of running MinimAltTab processes: Debug builds only (read only; never
+# used to kill). The installed release is not listed; see release_instances.
 running_instances() {
-  pgrep -x MinimAltTab 2>/dev/null || true
+  local pid
+  for pid in $(pgrep -x "MinimAltTab Dev" 2>/dev/null || true); do
+    is_debug_binary "$(ps -p "$pid" -o comm= 2>/dev/null)" && echo "$pid"
+  done
+  return 0
+}
+
+# PIDs of running MinimAltTab processes that are not Debug builds (the owner's
+# release). e2e leaves them alone. Their event tap sees Option+Tab too.
+release_instances() {
+  local pid
+  for pid in $(pgrep -x MinimAltTab 2>/dev/null || true); do
+    is_debug_binary "$(ps -p "$pid" -o comm= 2>/dev/null)" || echo "$pid"
+  done
+  return 0
 }
 
 recorded_instance() {
@@ -180,7 +228,7 @@ start_instance() {
 # macOS gives the System & App Protection Override permission to the "responsible"
 # app. A process that a terminal starts counts as the terminal, so the terminal
 # would need the permission. LaunchServices (`open`) starts an app as its own
-# responsible app. So mtte2e.app and MinimAltTab.app hold the permission, and
+# responsible app. So mtte2e.app and "MinimAltTab Dev.app" hold the permission, and
 # the terminal holds none. `open` does not pass the exit code of the app, so the
 # app writes it to the file of `--result-file`.
 # Usage: run_as_app <app> <args...>
@@ -257,7 +305,7 @@ run_e2e() {
   run_as_app "$E2E_APP" "$@"
 }
 
-# MinimAltTab.app in dump mode (Debug build).
+# "MinimAltTab Dev.app" in dump mode (Debug build).
 run_dump() {
   run_as_app "$APP" --dump-windows "$@"
 }

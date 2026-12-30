@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
-# mtte2e.app and MinimAltTab.app (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage]   (default: smoke)
+# mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -14,6 +14,9 @@ SCENARIO_START=""
 
 die() {
   echo "e2e FAIL: $*" >&2
+  if [ -n "$(release_instances)" ]; then
+    echo "note: a non-Debug MinimAltTab runs (pid $(release_instances | tr '\n' ' ')). Its event tap also sees Option+Tab. If this failure is about hotkeys, run again after the owner quits it." >&2
+  fi
   exit 1
 }
 
@@ -57,7 +60,7 @@ require_permission() {
     smoke | record) return 0 ;;
   esac
   if ! run_dump --settle 0 >/dev/null 2>&1; then
-    echo "e2e BLOCKED: MinimAltTab.app has no System & App Protection Override permission." >&2
+    echo "e2e BLOCKED: MinimAltTab Dev.app has no System & App Protection Override permission." >&2
     echo "App: $APP" >&2
     permission_help
     exit 3
@@ -76,21 +79,43 @@ e2e() {
   run_e2e "$@"
 }
 
+# Bring the fixture window to the front. Retries the activation (another app,
+# for example the terminal, can take focus back). Fails after 5 tries.
+# Usage: ensure_fixture_front <title> <pid>
+ensure_fixture_front() {
+  local title="$1" pid="$2" attempt
+  for attempt in 1 2 3 4 5; do
+    e2e activate "$FIXTURE_BUNDLE_ID" "$title" --pid "$pid" >/dev/null || true
+    for _ in $(seq 1 20); do
+      [ "$(e2e front --field pid 2>/dev/null || true)" = "$pid" ] && return 0
+      sleep 0.1
+    done
+  done
+  die "fixture (pid $pid) did not become frontmost after 5 activations (front pid: $(e2e front --field pid 2>/dev/null || echo unknown))"
+}
+
 # Start the fixture, bring it to the front, and wait until it is frontmost.
 start_fixture_front() {
   local titles="$1" first="${1%%,*}" pid
   fx start "$titles"
   pid="$(fixture_pid)"
   sleep 1
-  e2e activate "$FIXTURE_BUNDLE_ID" "$first" --pid "$pid" >/dev/null
-  for _ in $(seq 1 50); do
-    [ "$(e2e front --field pid 2>/dev/null || true)" = "$pid" ] && return 0
-    sleep 0.1
-  done
-  die "fixture (pid $pid) did not become frontmost"
+  ensure_fixture_front "$first" "$pid"
 }
 
 # Post keys. The helper refuses unless the fixture is frontmost.
+# The fixture must be the front app, with any window (a full-screen Space has no known title).
+ensure_fixture_front_any() {
+  for _ in $(seq 1 5); do
+    e2e activate "$FIXTURE_BUNDLE_ID" --pid "$1" >/dev/null || true
+    for _ in $(seq 1 10); do
+      [ "$(e2e front --field pid 2>/dev/null || true)" = "$1" ] && return 0
+      sleep 0.4
+    done
+  done
+  die "fixture is not the front app (pid $1)"
+}
+
 send_keys() {
   e2e keys "$@" --expect-front-pid "$(fixture_pid)" >/dev/null
 }
@@ -98,14 +123,10 @@ send_keys() {
 # Like send_keys, but it first brings the fixture window back to the front. A
 # commit of Option+Tab can focus another window, and the keys check the front app.
 send_keys_refocus() {
-  local pid
+  local pid title="$1"
   pid="$(fixture_pid)"
-  e2e activate "$FIXTURE_BUNDLE_ID" "$1" --pid "$pid" >/dev/null
   shift
-  for _ in $(seq 1 50); do
-    [ "$(e2e front --field pid 2>/dev/null || true)" = "$pid" ] && break
-    sleep 0.1
-  done
+  ensure_fixture_front "$title" "$pid"
   send_keys "$@"
 }
 
@@ -125,12 +146,22 @@ hotkey_log() {
     | sed -E 's/.*evt=hotkey.effect kind=([a-z]+)( step=(-?[0-9]+))?.*/\1\2/' || true
 }
 
+# Wait until the hotkey log has at least <count> lines, then until it stops
+# changing (two equal reads 0.5 s apart). `log show` lags behind the events, so
+# a single read right at <count> can miss late lines or see a stale mix.
 wait_for_log_count() {
-  local pid="$1" count="$2"
+  local pid="$1" count="$2" now prev=""
   for _ in $(seq 1 40); do
-    [ "$(hotkey_log "$pid" | wc -l | tr -d ' ')" -ge "$count" ] && return 0
+    now="$(hotkey_log "$pid")"
+    if [ "$(printf '%s\n' "$now" | grep -c .)" -ge "$count" ]; then
+      [ "$now" = "$prev" ] && return 0
+      prev="$now"
+      sleep 0.5
+      continue
+    fi
     sleep 0.25
   done
+  echo "  note: hotkey log has fewer than $count lines after 10 s" >&2
 }
 
 scenario_smoke() {
@@ -169,7 +200,7 @@ scenario_hotkey() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab Dev.app has no System & App Protection Override permission? ($APP)"
 
   start_fixture_front "Alpha"
   fx clear-text
@@ -253,7 +284,7 @@ start_instance_ready() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab Dev.app has no System & App Protection Override permission? ($APP)"
 }
 
 scenario_switch() {
@@ -576,10 +607,71 @@ scenario_coverage() {
   echo "e2e coverage: PASS"
 }
 
+# Two fixture windows go to full screen (each on its own Space). The probe holds the AX
+# elements from before and reads them after. MinimAltTab runs all the time: its cache must
+# still count every fixture window, and a closed window must drop out (mtt-zp3.121).
+scenario_offspace() {
+  start_instance_ready
+  local app_pid pid gate probe_out probe_pid n count front
+  app_pid="$(recorded_instance)"
+  fx start "Alpha,Beta,Gamma,Delta"
+  pid="$(fixture_pid)"
+  gate="${TMPDIR:?}offspace-gate-$$"
+  rm -rf "$gate"
+  mkdir -p "$gate"
+  probe_out="${TMPDIR:?}offspace-probe-$$.txt"
+  sleep 5
+  MTT_APP_TIMEOUT=150 run_e2e offspace-probe --pid "$pid" --gate "$gate" "Alpha,Beta" Alpha >"$probe_out" &
+  probe_pid=$!
+  panel_count() {
+    local before after
+    before="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+    send_keys opt-down tab esc opt-up
+    for _ in $(seq 1 40); do
+      after="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+      [ "$after" -gt "$before" ] && break
+      sleep 0.25
+    done
+    telemetry_log "$app_pid" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
+      | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p"
+  }
+  wait_gate() {
+    for _ in $(seq 1 300); do
+      [ -e "$gate/phase$1" ] && return 0
+      sleep 0.2
+    done
+    die "offspace: probe did not reach phase $1"
+  }
+  wait_gate 0
+  ensure_fixture_front Gamma "$pid"
+  count="$(panel_count)"
+  soft_eq "${count:-none}" "4" "before full screen: cached fixture windows"
+  touch "$gate/go0"
+  wait_gate 1
+  ensure_fixture_front_any "$pid"
+  count="$(panel_count)"
+  soft_eq "${count:-none}" "4" "two windows in full screen: cached fixture windows still 4"
+  front="$(e2e front --field title 2>/dev/null || true)"
+  echo "  front title after the panel was opened and cancelled with Esc: ${front:-none}"
+  touch "$gate/go1"
+  wait_gate 2
+  ensure_fixture_front_any "$pid"
+  count="$(panel_count)"
+  soft_eq "${count:-none}" "3" "after closing Alpha: cached fixture windows"
+  touch "$gate/go2"
+  wait "$probe_pid" || die "offspace: probe failed"
+  echo "probe reads (held AXUIElements, codes):"
+  cat "$probe_out"
+  rm -rf "$gate" "$probe_out"
+  n="$FAILURES"
+  [ "$n" = 0 ] || die "offspace: $n assertion(s) failed"
+  echo "e2e offspace: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

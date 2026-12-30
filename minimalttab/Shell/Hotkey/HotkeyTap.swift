@@ -55,6 +55,12 @@ final class HotkeyTap {
     report(.stopped)
   }
 
+  /// Closes the panel without a commit, for example on screen lock or user switch.
+  func interrupt(_ reason: SystemInterruption) {
+    swallowedTabDown = false
+    apply(reason.event)
+  }
+
   /// Returns true when the event must not reach other apps.
   fileprivate func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags) -> Bool {
     switch type {

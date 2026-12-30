@@ -18,6 +18,7 @@ switches to the selected window.
 | Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. Command or Control closes the panel without a switch. |
 | Item | App icon + window title. If the title is empty, use the app name. |
 | Windows | Standard windows of all Spaces that the app reports (the cache does not filter by Space; some apps report only the current Space, see the README FAQ), minimized windows, windows of hidden apps, full-screen windows (no filter, same limit). |
+| Off-Space windows | The cache keeps a known window that the app stops listing, while a role read on its element succeeds and no destroyed notification arrived (max 64 per app). Reason: the owner has 18 Brave windows, 2 in full screen, and the panel showed 2 (mtt-zp3.121); AX lists fewer windows once a window moves to another Space. Rejected: private Space API (owner rule "missing windows agree": no private API); only a documented limit (loses windows the app already told us about); polling CG (CG off-screen entries include ghosts). |
 | Order | MRU (most recently used first). Start-up order comes from `CGWindowList` z-order. |
 | Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
 | Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |

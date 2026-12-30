@@ -36,15 +36,32 @@ enum PanelMetrics {
   static let chrome = height(rows: 0, indicators: 2)
 
   /// Rows that fit in `heightShare` of the display, at least `PanelModel.maxRows`.
+  /// On a display too short for that many rows, the cap drops to the rows that fit the
+  /// whole visible height, so the panel frame stays on the screen (never below 1).
   /// Nil height (no screen info) gives `PanelModel.maxRows`.
   static func maxRows(
     screenVisibleHeight: Double?, rowHeight: Double = rowHeight + rowSpacing,
     chrome: Double = chrome
   ) -> Int {
     guard let screenVisibleHeight, rowHeight > 0 else { return PanelModel.maxRows }
-    let fit = Int(((screenVisibleHeight * heightShare - chrome) / rowHeight).rounded(.down))
-    return max(fit, PanelModel.maxRows)
+    func rows(fitting height: Double) -> Int {
+      Int(((height - chrome) / rowHeight).rounded(.down))
+    }
+    let floor = max(1, min(PanelModel.maxRows, rows(fitting: screenVisibleHeight)))
+    return max(rows(fitting: screenVisibleHeight * heightShare), floor)
   }
+}
+
+/// System events that must close the panel without a commit.
+/// Sources (Apple docs, NSWorkspace notifications): `sessionDidResignActiveNotification`
+/// (user switch), `screensDidSleepNotification` (display sleep, which follows the
+/// screen lock when a lock-on-sleep setting is on) and `willSleepNotification`.
+enum SystemInterruption: CaseIterable, Sendable {
+  case sessionResigned
+  case screensSleep
+  case systemSleep
+
+  var event: SwitcherEvent { .reset }
 }
 
 enum SwitcherList {

@@ -21,7 +21,8 @@ final class PermissionMonitor {
     privacyAndSecurityURL,
   ]
 
-  private(set) var state: PermissionState
+  private var tracker: PermissionTracker
+  var state: PermissionState { tracker.state }
   private var timer: Timer?
   private let onChange: @MainActor (PermissionState) -> Void
   private let onOpenFailed: @MainActor () -> Void
@@ -30,7 +31,7 @@ final class PermissionMonitor {
     onChange: @escaping @MainActor (PermissionState) -> Void,
     onOpenFailed: @escaping @MainActor () -> Void = {}
   ) {
-    state = PermissionState(isTrusted: AXIsProcessTrusted())
+    tracker = PermissionTracker(initial: PermissionState(isTrusted: AXIsProcessTrusted()))
     self.onChange = onChange
     self.onOpenFailed = onOpenFailed
   }
@@ -74,25 +75,22 @@ final class PermissionMonitor {
     }
   }
 
-  private func refresh() {
-    let new = PermissionState(isTrusted: AXIsProcessTrusted())
-    guard new != state else { return }
-    state = new
+  /// Checks the permission now. Call it when the menu opens.
+  func refresh() {
+    guard let new = tracker.observe(isTrusted: AXIsProcessTrusted()) else { return }
     onChange(new)
     updatePolling()
   }
 
-  // Polling stops when allowed. It does not restart if the permission is
-  // removed later. A restart of the app shows the new state.
+  // The poll runs for the whole life of the app, so a revoke shows up. The interval
+  // changes with the state; the timer restarts when it changes.
   private func updatePolling() {
-    if Permission.shouldPoll(for: state) {
-      guard timer == nil else { return }
-      timer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
-        MainActor.assumeIsolated { self?.refresh() }
-      }
-    } else {
-      timer?.invalidate()
-      timer = nil
+    timer?.invalidate()
+    timer = nil
+    guard Permission.shouldPoll(for: state) else { return }
+    let interval = Permission.pollInterval(for: state)
+    timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
+      MainActor.assumeIsolated { self?.refresh() }
     }
   }
 }

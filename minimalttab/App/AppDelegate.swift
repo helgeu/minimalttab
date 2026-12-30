@@ -50,16 +50,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.rebuildMenu(self?.permission ?? .notAllowed) }
     }
+    observeInterruptions()
     let monitor = PermissionMonitor(
       onChange: SystemObserver.permissionChanged(by: sink) { [weak self] state in
         self?.rebuildMenu(state)
-        self?.updateHotkey(state)
+        self?.updateServices(state)
       },
       onOpenFailed: SystemObserver.settingsOpenFailed(by: sink))
     self.monitor = monitor
     rebuildMenu(monitor.state)
-    updateHotkey(monitor.state)
+    updateServices(monitor.state)
     monitor.start()
+  }
+
+  private func observeInterruptions() {
+    let center = NSWorkspace.shared.notificationCenter
+    let names: [(Notification.Name, SystemInterruption)] = [
+      (NSWorkspace.sessionDidResignActiveNotification, .sessionResigned),
+      (NSWorkspace.screensDidSleepNotification, .screensSleep),
+      (NSWorkspace.willSleepNotification, .systemSleep),
+    ]
+    for (name, reason) in names {
+      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.hotkey.interrupt(reason) }
+      }
+    }
   }
 
   @objc func openPermissionSettings() {
@@ -105,14 +120,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   }
 
   func menuWillOpen(_ menu: NSMenu) {
+    monitor?.refresh()
     applyLoginStatus(loginItem.status, to: menu)
     #if DEBUG
       debugWindows.reload()
     #endif
   }
 
-  private func updateHotkey(_ state: PermissionState) {
-    if state == .allowed { hotkey.start() } else { hotkey.stop() }
+  private func updateServices(_ state: PermissionState) {
+    if Permission.runsServices(for: state) {
+      hotkey.start()
+      windowCache.start()
+    } else {
+      hotkey.stop()
+      windowCache.stop()
+    }
   }
 
   private func rebuildMenu(_ state: PermissionState) {
@@ -134,6 +156,5 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     #if DEBUG
       if let menu = statusItem?.menu { debugWindows.attach(to: menu) }
     #endif
-    if state == .allowed { windowCache.start() }
   }
 }

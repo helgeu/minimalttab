@@ -45,6 +45,21 @@ final class WindowCacheStore {
     seedWhenReady()
   }
 
+  /// Stops every worker and forgets the cache. Call it when the permission is revoked.
+  /// `start` builds the cache again after a new grant.
+  func stop() {
+    guard started else { return }
+    started = false
+    for token in tokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
+    tokens = []
+    for worker in workers.values { worker.stop() }
+    workers = [:]
+    cache = WindowCache()
+    focusedWindowCenter = nil
+    awaitingFirstRead = []
+    seeded = false
+  }
+
   private func observe(
     _ center: NotificationCenter, _ name: Notification.Name,
     _ handler: @escaping @MainActor (WindowCacheStore, NSRunningApplication) -> Void
