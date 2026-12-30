@@ -298,9 +298,8 @@ read -r -d '' EXPECT_STORE_SCRIPT <<'TCL' || true
 set timeout $env(MTT_EXPECT_TIMEOUT)
 gets stdin pw
 # expect(1): stty_init holds stty arguments applied to the new pty at spawn, so echo is off before
-# notarytool prints its prompt. log_user 0 stops expect from copying pty output to stdout.
+# notarytool prints its prompt.
 set stty_init -echo
-log_user 0
 spawn xcrun notarytool store-credentials $env(MTT_PROFILE) --apple-id $env(MTT_APPLE_ID) --team-id $env(MTT_TEAM_ID)
 expect {
   -nocase -re "password" { send -- "$pw\r" }

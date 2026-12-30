@@ -135,6 +135,7 @@ if [[ " $* " == *" store-credentials "* ]]; then
   IFS= read -r -s pw </dev/tty
   printf '%s\n' "$pw" >"$STUB_LOG/notarytool.pw"
   echo
+  [ -z "${STUB_STORE_ERR:-}" ] || echo "$STUB_STORE_ERR"
   if [ "${STUB_PROMPT:-}" = "reprompt" ]; then
     printf 'App-specific password for me@example.com: '
     sleep 5
@@ -389,6 +390,10 @@ expect_rc 1 "notary failure"
 expect_out "notarytool rejected the credentials" "wrong password message"
 expect_out "run again with --skip-cert" "notary failure"
 if grep -qF -- "$APP_PW" "$LOG/argv.log"; then fail "password in argv on a failing run"; fi
+STUB_STORE_RC=1 STUB_STORE_ERR="Error: HTTP status code: 401. Invalid credentials." STUB_DROP_CER=a.cer run notaryerr "$input"
+expect_rc 1 "notary error text"
+expect_out "HTTP status code: 401" "notarytool error line must reach the output"
+if grep -qF -- "$APP_PW" "$TMP/notaryerr/out"; then fail "password in output on a failing run"; fi
 STUB_PROMPT=none STUB_DROP_CER=a.cer run noprompt "$input"
 expect_rc 1 "no prompt"
 expect_out "no usable password prompt (exit 4)" "no prompt"
