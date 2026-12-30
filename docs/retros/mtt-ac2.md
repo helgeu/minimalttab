@@ -6,3 +6,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First fix hid notarytool error text (log_user 0).
 - Slowed us: The flake failed gates on several PRs before it was raised to P1.
 - Change: none
+
+## 2026-12-30 mtt-ac2.5: Release log leaks the signing identity through the icon script phase environment dump
+- Went wrong: The icon script phase from PR #89 dumped its environment into the release log, and the mask missed the shell-escaped identity.
+- Slowed us: The 0.2.0 release run was deleted.
+- Change: Script phases set showEnvVars false, a guard test, extra masks.
