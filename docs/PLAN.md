@@ -22,13 +22,13 @@ switches to the selected window.
 | Order | MRU (most recently used first). Start-up order comes from `CGWindowList` z-order. |
 | Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
 | Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |
-| App shell | Menu bar app (`LSUIElement`), no Dock icon. Menu: Device Control and Data Access status, Launch at login, Quit. |
+| App shell | Menu bar app (`LSUIElement`), no Dock icon. Menu: About MinimAltTab, version line, permission pane name (it differs by macOS version), Show panel on (submenu), Launch at login, Quit. |
 | Language | Swift 6, strict concurrency, `@MainActor` for UI and AX. |
-| Testing | Unit tests run automatically. Behaviour is checked by hand by the owner. See `docs/TESTING.md`. |
+| Testing | Unit tests run automatically. Agents check behaviour with e2e scripts; the owner checks only feel. See `docs/TESTING.md`. |
 | Style | Functional core, imperative shell. See `docs/ARCHITECTURE.md`. |
 | Project | `project.yml` + xcodegen. The `.xcodeproj` is generated and not committed. |
 | Signing (dev) | Apple Development certificate. Team ID lives in git-ignored `Local.xcconfig`. |
-| Distribution | Developer ID + notarization. dmg on GitHub Releases. Homebrew tap deferred. No Mac App Store (the sandbox blocks the AX window API). |
+| Distribution | Developer ID + notarization. dmg on GitHub Releases. Own Homebrew tap after 0.1.0 (`mtt-zp3.152`). No Mac App Store (the sandbox blocks the AX window API). |
 | Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release step `mtt-zp3.9` uses the computed version and builds the dmg (`release.yml`). Tagging and publishing are a separate step, `scripts/publish.sh --run <id>`, that tags the built commit `vX.Y.Z` and creates the GitHub release (2026-12-30; see below). |
 | Tag and publish | 2026-12-30: `scripts/publish.sh` tags and publishes; `release.yml` does not. Reason: tagging and a public release cannot be undone cleanly. A separate command lets the owner check the notarized artifact first, keeps the workflow at `contents: read` (no write token next to the signing secrets), and works with the manual flow used for v0.1.0. The script takes a successful Release run on `main`, checks the checksum, refuses an existing tag or release, and passes `--target <built sha>` to `gh release create`. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
@@ -37,7 +37,7 @@ switches to the selected window.
 | Bundle ID | Release `io.github.helgeu.minimalttab`; Debug `io.github.helgeu.minimalttab.dev` (display name `MinimAltTab Dev`) |
 | Repo | `github.com/helgeu/minimalttab` (public) |
 | Retrospectives | Binding. Incident retro, step check, epic retro by a fresh agent; action items as `process` issues that the owner approves. See `docs/ai/RETRO.md`. |
-| Merge modes | 2026-12-29: merging runs in fast mode now. It switches to strict mode from the first stable release (`mtt-zp3.9`). See "Merge modes". |
+| Merge modes | 2026-12-29: merging runs in fast mode now. 0.1.0 shipped, but the mode stays fast until the macOS runner is reliable (`mtt-ale.25`). See "Merge modes". |
 | Homebrew tap name | `helgeu/homebrew-tap`. Homebrew requires the repo name `homebrew-<name>` ([docs](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap)). The name `tap` gives `brew install helgeu/tap/minimalttab`, can hold future apps, and is common for personal taps. Rejected: `homebrew-minimalttab` (longer, repeats the app name, fits one app only). Owner confirmed 2026-12-30 ("keep"). |
 | Display setting per setup | 2026-12-30: the "Show panel on" choice is stored per display setup. The setup key is the sorted UUIDs of the connected displays (`CGDisplayCreateUUIDFromDisplayID`, Core Graphics). An unknown setup uses Active display. A setup whose choice is Active has no stored entry. The memory keeps the last 20 setups (newest set first). The menu item "Forget other setups" removes all but the current one. Reason: the owner's MacBook Pro meets different displays in different places, and a display UUID from the office is useless at home. Rejected: one global choice (wrong at the next desk); key by display count (two different monitor pairs would share a choice); keep every setup forever (unbounded growth); migrate the old single choice (it was global, so it fits no particular setup; one reset to Active is cheaper than a wrong guess). |
 | Focus from background apps | 2026-12-30: a focused-window change in an app that is not frontmost does not change the MRU order or the focus centre. Reason: the user did not focus that window. The change is only a side effect of the app (for example a dialog). The app is read again when it becomes frontmost. Rejected: update MRU for background changes (a background app would jump to the top of the list without a user action). |
@@ -62,14 +62,14 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 0. `mtt-zp3.12` Git hygiene: portable hooks, gitleaks, `.gitignore`, push protection
 1. `mtt-zp3.1` Scaffold: project, scripts, CI
 1a. `mtt-zp3.17` Test harness v2: fixture app, `--dump-windows`, e2e robot with guards and run lock
-2. `mtt-zp3.2` Device Control and Data Access permission + manual test routine
+2. `mtt-zp3.2` Accessibility permission (pane name varies by macOS version) + manual test routine
 3. `mtt-zp3.3` Hotkey + pure state machine
 4. `mtt-zp3.4` Window cache
 5. `mtt-zp3.5` Start-up MRU order (private API)
 6. `mtt-zp3.6` MRU tracking
 7. `mtt-zp3.7` Switcher panel
 8. `mtt-zp3.8` Focus the selected window
-9. `mtt-zp3.9` Release pipeline (signed, notarized, Homebrew)
+9. `mtt-zp3.9` Release pipeline (signed, notarized; Homebrew moved to `mtt-zp3.152`)
 10. `mtt-zp3.10` Launch at login
 11. `mtt-zp3.11` Daily-driver hardening
 12. `mtt-zp3.14` CI: verify tool checksums, pin shellcheck, generate project once
@@ -101,7 +101,7 @@ Start parallel agents only after `mtt-zp3.15` (the process rules) is merged.
 | Mode | Required checks | Branch state | Other |
 |---|---|---|---|
 | fast (now) | `lint`, `pr-title` | A branch may be behind `main`. The review stays valid; `merge.sh` does not update the branch. | The Mac `check` runs on PRs as optional, and on `main` after each merge. Run `scripts/check.sh` locally before every push. |
-| strict (from the first stable release, `mtt-zp3.9`) | `check`, `lint`, `pr-title` | A branch is up to date. `merge.sh` runs `gh pr update-branch` when it is behind. | A fresh review of the new head follows each branch update. |
+| strict (when the runner is reliable, `mtt-ale.25`) | `check`, `lint`, `pr-title` | A branch is up to date. `merge.sh` runs `gh pr update-branch` when it is behind. | A fresh review of the new head follows each branch update. |
 
 The file `.github/merge-mode` holds `fast` or `strict`. `scripts/merge.sh` reads
 it from `origin/main` and applies the matching gate.

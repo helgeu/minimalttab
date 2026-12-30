@@ -41,7 +41,7 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
    ```
    If it prints `false`, `scripts/e2e.sh` stops with exit code 3. It names the
    app and prints the Settings path.
-5. Tools: Xcode, `xcodegen`, `shellcheck`, `gitleaks` (see the README).
+5. Tools: Xcode, `xcodegen`, `shellcheck`, `gitleaks` (see `CONTRIBUTING.md`).
 
 ## Commands
 
@@ -56,6 +56,9 @@ scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows 
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
+scripts/e2e.sh startup    # start-up order of stacked fixture windows
+scripts/e2e.sh record     # record AX state of the fixture into build/records
+scripts/e2e.sh about      # one click on About MinimAltTab puts the panel in front, also after two quick clicks (6 rounds)
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
 scripts/stop.sh                        # stop the instance this worktree started
 ```
@@ -70,7 +73,7 @@ permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) e
   window per name (`--windows "Alpha,Beta"`; titles must be unique). Each window
   has an editable text view. It writes its PID to `build/fixture.pid`. It takes
   commands through a distributed notification: `minimize`, `unminimize`, `hide`,
-  `unhide`, `close`, `clear-text`, `report-text`, `quit`. Every command carries
+  `unhide`, `close`, `open`, `busy`, `dialog`, `clear-text`, `report-text`, `quit`. Every command carries
   the target PID, so fixtures of other worktrees ignore it.
 - **`mtte2e`** (`mtte2e/`): the helper. One JSON object per call. Non-zero exit
   on failure. Add `--field <key>` to print one raw value.
@@ -106,8 +109,8 @@ Spaces and full screen are not scriptable, so no scenario covers a window on ano
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
-Status on 2026-12-28: `smoke` and `hotkey` pass. `windows` fails on `main`
-because the cache drops minimized and hidden windows. A cache fix is in progress.
+Status on 2026-12-30: `smoke` and `windows` pass (PR #89, macOS 27.3.1). The cache fixes
+for minimized and hidden windows are merged.
 The `é` check allows for layouts where Option+E gives `é` at once (for example
 Norwegian). On such layouts the second `e` adds `e`.
 
@@ -215,8 +218,8 @@ launchd session `Aqua`, SIP off):
   ad-hoc signed Debug build (`MTT_ADHOC_SIGN=1`) then has permission. The
   event tap is created.
 - CGEvent posting and the event tap work in the GUI session.
-- Result of the runs with the grant: `smoke` pass, `hotkey` pass, `windows` fail (the known
-  cache bug, the same as local).
+- Result of the runs with the grant: `smoke` pass, `hotkey` pass, `windows` fail (the cache
+  bug of that day, fixed since; `windows` passes locally on 2026-12-30).
 - Spike run 1 (no grant for the app): `smoke` pass, `hotkey` fail with
   `event tap stopped` (no permission): https://github.com/helgeu/minimalttab/actions/runs/52246808859
 - Spike run 2 (system TCC row): `smoke` and `hotkey` pass:
@@ -271,7 +274,7 @@ current Space. Keep one minimized and one app hidden for the steps below.
 1. Click the menu bar icon. Open the submenu `Debug: Windows (N)`.
 2. Compare the list with your real windows on the current Space. Each line is
    `App — title`. Tell us about missing or extra windows. Windows on other
-   Spaces can show too. This is a known limit (mtt-zp3.5 fixes it).
+   Spaces show too. This is intended (see `docs/PLAN.md`).
 3. Minimize a window. Open the menu again. The line shows `[min]`.
 4. Restore it. `[min]` is gone.
 5. Hide an app with Cmd+H. Its lines show `[hidden]`. Show it again. The tag goes.

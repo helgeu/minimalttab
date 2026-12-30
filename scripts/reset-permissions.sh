@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-echo "Reset: Device Control and Data Access (TCC service: Accessibility)"
+echo "Reset: Accessibility permission (TCC service: Accessibility)"
 tccutil reset Accessibility io.github.helgeu.minimalttab.dev

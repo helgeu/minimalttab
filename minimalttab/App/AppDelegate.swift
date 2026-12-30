@@ -63,6 +63,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     monitor.start()
   }
 
+  @objc func showAbout() {
+    AboutPanel.show()
+  }
+
   private func observeInterruptions() {
     let center = NSWorkspace.shared.notificationCenter
     let names: [(Notification.Name, SystemInterruption)] = [
@@ -148,6 +152,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displays: DisplayProvider.connected),
       canForgetSetups: displaySetting.memory.hasOtherSetups(than: key),
       target: self,
+      showAbout: #selector(showAbout),
       openSettings: #selector(openPermissionSettings),
       toggleLogin: #selector(toggleLaunchAtLogin),
       chooseDisplay: #selector(chooseDisplay(_:)),
