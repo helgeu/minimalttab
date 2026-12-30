@@ -281,3 +281,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First version could leave window titles in $TMPDIR on Ctrl-C (review MAJOR).
 - Slowed us: One unexplained coverage failure with 0 windows.
 - Change: none
+
+## 2026-12-30 mtt-zp3.9: Release pipeline: first signed, notarized GitHub release (0.1.0)
+- Went wrong: The release ran into a CI log that showed the signing identity name (fixed by PR #82), and a v-prefix tag mismatch with GitVersion (fixed by PR #85).
+- Slowed us: The macOS CI runner queue, and many review rounds before the owner's functionality-first rule.
+- Change: Functionality-first priority rule (memory owner-rule-2026-12-30-functionality-first).
