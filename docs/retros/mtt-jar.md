@@ -1,0 +1,8 @@
+# Step checks: mtt-jar
+
+One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.md.
+
+## 2026-12-30 mtt-zp3.140: Keep the last good title, minimized and subrole values while an app is busy
+- Went wrong: nothing
+- Slowed us: Run-lock waits with many parallel agents.
+- Change: none
