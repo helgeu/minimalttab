@@ -12,10 +12,12 @@ bad() { echo "FAIL $1"; failed=$((failed + 1)); }
 
 tmp="$(mktemp -d)"
 export TMPDIR="$tmp/"
+# shellcheck source=scripts/lib.sh
+source "$SRC/scripts/lib.sh"
 LOCK="$tmp/minimalttab-run.lock"
 pids=()
 cleanup() {
-  for p in ${pids[@]+"${pids[@]}"}; do kill "$p" 2>/dev/null || true; done
+  for p in ${pids[@]+"${pids[@]}"}; do terminate_pid "$p" 2>/dev/null || true; done
   rm -rf "$tmp"
 }
 trap cleanup EXIT
@@ -52,15 +54,15 @@ if grep -q got "$tmp/out2"; then ok "waiter waits past 1 s and gets the lock aft
 if gone "$LOCK"; then ok "lock released after timeout"; else bad "lock released after timeout"; fi
 wait "$p1" || true
 
-# 3. Release on signal; --start runs run.sh under the held lock and stop.sh at the end.
+# 3. Release on SIGTERM (the INT trap uses the same cleanup); --start runs run.sh under the held lock and stop.sh at the end.
 "$SRC/scripts/owner-window.sh" --minutes 30 --start "$wt" >"$tmp/out3" 2>&1 &
 p3=$!
 pids+=("$p3")
 if wait_for "$tmp/started"; then ok "--start runs run.sh"; else bad "--start runs run.sh"; fi
 if [ "$(cat "$tmp/started")" = 1 ]; then ok "run.sh sees the held lock"; else bad "run.sh sees the held lock"; fi
-kill -INT "$p3"
+terminate_pid "$p3" || true
 wait "$p3" || true
-if gone "$LOCK"; then ok "lock released on SIGINT"; else bad "lock released on SIGINT"; fi
+if gone "$LOCK"; then ok "lock released on SIGTERM"; else bad "lock released on SIGTERM"; fi
 if [ -e "$tmp/stopped" ]; then ok "stop.sh runs at the end"; else bad "stop.sh runs at the end"; fi
 
 # 4. --end stops the holder.
