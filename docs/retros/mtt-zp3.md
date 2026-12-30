@@ -261,3 +261,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Indicator layout was not seen on screen by the implementer; the reviewer rendered it offscreen.
 - Slowed us: First e2e run hit a focus/setup failure.
 - Change: none
+
+## 2026-12-30 mtt-zp3.148: First CI release run on main: signed, notarized, stapled dmg artifact, clean log
+- Went wrong: First run's log showed the identity name; fixed by PR #82
+- Slowed us: nothing
+- Change: none
