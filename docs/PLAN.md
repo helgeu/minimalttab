@@ -27,7 +27,7 @@ switches to the selected window.
 | Project | `project.yml` + xcodegen. The `.xcodeproj` is generated and not committed. |
 | Signing (dev) | Apple Development certificate. Team ID lives in git-ignored `Local.xcconfig`. |
 | Distribution | Developer ID + notarization. dmg on GitHub Releases. Homebrew tap deferred. No Mac App Store (the sandbox blocks the AX window API). |
-| Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release step `mtt-zp3.9` uses the computed version, tags the commit, and publishes. |
+| Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release step `mtt-zp3.9` uses the computed version, tags the commit `vX.Y.Z`, and publishes. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
 | License | MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo. |
 | Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
