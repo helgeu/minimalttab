@@ -69,12 +69,20 @@ targets:
         PRODUCT_NAME: mttFixture
         GENERATE_INFOPLIST_FILE: YES
   mtte2e:
-    type: tool
+    type: application
     platform: macOS
     sources: [mtte2e]
+    info:
+      path: mtte2e/Info.plist
+      properties:
+        CFBundleName: mtte2e
+        LSUIElement: true
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
     settings:
       base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.mtte2e
         PRODUCT_NAME: mtte2e
+        GENERATE_INFOPLIST_FILE: NO
 schemes:
   minimalttab:
     build:

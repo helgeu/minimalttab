@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
-# Needs a GUI session and the Device Control and Data Access permission for the
-# terminal app. Takes the run lock. Acts only on processes that it started.
+# Needs a GUI session and the System & App Protection Override permission for
+# mtte2e.app and MinimAltTab.app (not for the terminal). Takes the run lock. Acts only on processes that it started.
 # Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
@@ -18,6 +18,7 @@ die() {
 }
 
 cleanup() {
+  stop_app_runs >/dev/null 2>&1 || true
   "$ROOT/scripts/fixture.sh" quit >/dev/null 2>&1 || true
   stop_own_instance >/dev/null 2>&1 || true
   release_run_lock
@@ -37,10 +38,27 @@ soft_eq() {
   fi
 }
 
+permission_help() {
+  echo "Open System Settings → Privacy & Security → System & App Protection Override." >&2
+  echo "Click +, pick the app, choose Override System Protections, confirm, enter your password." >&2
+  echo "Do not choose Choose Apps: it blocks key events and window reads." >&2
+  echo "Do not give the permission to the terminal." >&2
+}
+
 require_permission() {
-  if ! "$E2E_TOOL" trusted >/dev/null 2>&1; then
-    echo "e2e BLOCKED: the terminal has no Device Control and Data Access permission." >&2
-    echo "Grant it to Ghostty: System Settings → Privacy & Security → Device Control and Data Access" >&2
+  if ! run_e2e trusted >/dev/null 2>&1; then
+    echo "e2e BLOCKED: mtte2e.app has no System & App Protection Override permission." >&2
+    echo "App: $E2E_APP" >&2
+    permission_help
+    exit 3
+  fi
+  case "$scenario" in
+    smoke | record) return 0 ;;
+  esac
+  if ! run_dump --settle 0 >/dev/null 2>&1; then
+    echo "e2e BLOCKED: MinimAltTab.app has no System & App Protection Override permission." >&2
+    echo "App: $APP" >&2
+    permission_help
     exit 3
   fi
 }
@@ -54,7 +72,7 @@ fx() {
 }
 
 e2e() {
-  "$E2E_TOOL" "$@"
+  run_e2e "$@"
 }
 
 # Start the fixture, bring it to the front, and wait until it is frontmost.
@@ -92,7 +110,9 @@ send_keys_refocus() {
 
 dump_field() {
   local title="$1" field="$2"
-  "$APP_BINARY" --dump-windows | e2e dump-window "$title" --pid "$(fixture_pid)" --field "$field" \
+  local dump="$ROOT/build/dump-field.json"
+  run_dump >"$dump" || { echo "missing"; return 0; }
+  "$E2E_TOOL" dump-window "$title" --pid "$(fixture_pid)" --field "$field" <"$dump" \
     2>/dev/null || echo "missing"
 }
 
@@ -133,7 +153,7 @@ scenario_smoke() {
     "minimized windows"
 
   local dump
-  dump="$("$APP_BINARY" --dump-windows)"
+  dump="$(run_dump)"
   assert_eq "$(echo "$dump" | plutil -extract schemaVersion raw -o - -)" "1" "dump schemaVersion"
   echo "e2e smoke: PASS"
 }
@@ -147,7 +167,7 @@ scenario_hotkey() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: the app has no permission?"
+  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
 
   start_fixture_front "Alpha"
   fx clear-text
@@ -231,7 +251,7 @@ start_instance_ready() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: the app has no permission?"
+  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
 }
 
 scenario_switch() {
@@ -318,7 +338,7 @@ scenario_mru() {
   local pid out="$ROOT/build/mru-dump.json"
   pid="$(fixture_pid)"
   sleep 1
-  "$APP_BINARY" --dump-windows --settle 8 >"$out" &
+  run_dump --settle 8 >"$out" &
   local dump_pid=$!
   sleep 3
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
@@ -330,7 +350,7 @@ scenario_mru() {
   soft_eq "$(plutil -extract mru.0.title raw -o - "$out")" "Beta" "mru[0]"
   soft_eq "$(plutil -extract mru.1.title raw -o - "$out")" "Alpha" "mru[1]"
 
-  "$APP_BINARY" --dump-windows --settle 8 >"$out" &
+  run_dump --settle 8 >"$out" &
   dump_pid=$!
   sleep 3
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
@@ -380,7 +400,7 @@ scenario_startup() {
     e2e activate "$FIXTURE_BUNDLE_ID" "$title" --pid "$pid" >/dev/null
     sleep 1
   done
-  "$APP_BINARY" --dump-windows --settle 5 >"$out" || die "startup: dump failed"
+  run_dump --settle 5 >"$out" || die "startup: dump failed"
   for i in $(seq 0 40); do
     [ "$(plutil -extract "mru.$i.pid" raw -o - "$out" 2>/dev/null || echo end)" = "end" ] && break
     if [ "$(plutil -extract "mru.$i.pid" raw -o - "$out")" = "$pid" ]; then
@@ -464,6 +484,8 @@ case "$scenario" in
 esac
 
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 acquire_run_lock
 SCENARIO_START="$(date '+%Y-%m-%d %H:%M:%S')"
 if [ -n "$(fixture_pid)" ]; then

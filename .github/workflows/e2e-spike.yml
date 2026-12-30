@@ -17,6 +17,7 @@ jobs:
       XCODEGEN_VERSION: 2.44.1
       MTT_ADHOC_SIGN: "1"
       MTT_LOCK_WAIT: "5"
+      MTT_E2E_DIRECT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Select Xcode
@@ -59,7 +60,7 @@ jobs:
           } 2>&1 | tee build/ci/tcc.txt
           sudo killall tccd 2>/dev/null || true
           killall tccd 2>/dev/null || true
-          build/Build/Products/Debug/mtte2e trusted 2>&1 | tee -a build/ci/tcc.txt || true
+          build/Build/Products/Debug/mtte2e.app/Contents/MacOS/mtte2e trusted 2>&1 | tee -a build/ci/tcc.txt || true
       - name: e2e smoke
         id: smoke
         continue-on-error: true
