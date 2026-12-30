@@ -21,3 +21,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: Run-lock waits.
 - Change: none
+
+## 2026-12-30 mtt-zp3.75: Display setting: remember the choice per display setup
+- Went wrong: nothing
+- Slowed us: Owner decision round.
+- Change: none
