@@ -286,3 +286,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The release ran into a CI log that showed the signing identity name (fixed by PR #82), and a v-prefix tag mismatch with GitVersion (fixed by PR #85).
 - Slowed us: The macOS CI runner queue, and many review rounds before the owner's functionality-first rule.
 - Change: Functionality-first priority rule (memory owner-rule-2026-12-30-functionality-first).
+
+## 2026-12-30 mtt-zp3.147: gitleaks flags private-key fixtures in setup-signing.test.sh
+- Went wrong: A squash merge created gitleaks findings that no PR commit showed (follow-up mtt-zp3.149).
+- Slowed us: The gate of every PR failed until the fix.
+- Change: nothing
