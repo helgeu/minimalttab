@@ -306,3 +306,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Nix brew could not run audit locally, so the audit moved to tap CI.
 - Slowed us: macOS runner queue and a GitHub API rate limit in the tap CI.
 - Change: none
+
+## 2026-12-30 mtt-zp3.154: Windows on another Space can be missing from the panel (Ghostty second window)
+- Went wrong: The "real other-Space window" claim could not be confirmed: CG off-screen counts include ghost windows.
+- Slowed us: E2E permission block and two review rounds.
+- Change: none
