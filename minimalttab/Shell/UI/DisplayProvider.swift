@@ -46,20 +46,35 @@ enum DisplayProvider {
   }
 }
 
-/// Stores the display choice in UserDefaults, by display UUID.
+/// Stores the display choice per display setup in UserDefaults (JSON).
 struct PanelDisplaySetting {
-  private static let choiceKey = "panelDisplayChoice"
-  private static let nameKey = "panelDisplayName"
+  private static let memoryKey = "panelDisplayChoices"
   let defaults: UserDefaults
 
-  var choice: DisplayChoice {
-    DisplayChoice(stored: defaults.string(forKey: Self.choiceKey))
+  var memory: DisplayChoiceMemory {
+    get {
+      defaults.data(forKey: Self.memoryKey)
+        .flatMap { try? JSONDecoder().decode(DisplayChoiceMemory.self, from: $0) }
+        ?? DisplayChoiceMemory()
+    }
+    nonmutating set {
+      defaults.set(try? JSONEncoder().encode(newValue), forKey: Self.memoryKey)
+    }
   }
 
-  var lastName: String? { defaults.string(forKey: Self.nameKey) }
+  func choice(for key: String) -> DisplayChoice { memory.choice(for: key) }
 
-  func set(_ choice: DisplayChoice, name: String?) {
-    defaults.set(choice.stored, forKey: Self.choiceKey)
-    defaults.set(name, forKey: Self.nameKey)
+  func lastName(for key: String) -> String? { memory.name(for: key) }
+
+  func set(_ choice: DisplayChoice, name: String?, for key: String) {
+    var current = memory
+    current.set(choice, name: name, for: key)
+    memory = current
+  }
+
+  func forgetOthers(keeping key: String) {
+    var current = memory
+    current.forgetOthers(keeping: key)
+    memory = current
   }
 }

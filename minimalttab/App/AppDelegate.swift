@@ -93,15 +93,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc func chooseDisplay(_ sender: NSMenuItem) {
     let choice = DisplayChoice(stored: sender.representedObject as? String)
+    let key = currentSetupKey
     let name = DisplayProvider.connected.first { .display($0.id) == choice }?.name
-    displaySetting.set(choice, name: name ?? displaySetting.lastName)
+    displaySetting.set(choice, name: name ?? displaySetting.lastName(for: key), for: key)
     rebuildMenu(permission)
+  }
+
+  @objc func forgetOtherSetups() {
+    displaySetting.forgetOthers(keeping: currentSetupKey)
+    rebuildMenu(permission)
+  }
+
+  private var currentSetupKey: String {
+    DisplaySetup.key(DisplayProvider.connected.map(\.id))
   }
 
   private func panelScreen() -> NSScreen? {
     let displays = DisplayProvider.connected
     let target = PanelDisplay.target(
-      choice: displaySetting.choice, connected: displays.map(\.id),
+      choice: displaySetting.choice(for: DisplaySetup.key(displays.map(\.id))),
+      connected: displays.map(\.id),
       main: DisplayProvider.mainID,
       focused: DisplayProvider.displayID(at: windowCache.focusedWindowCenter),
       mouse: DisplayProvider.mouseID)
@@ -128,16 +139,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   private func rebuildMenu(_ state: PermissionState) {
     permission = state
+    let key = currentSetupKey
     statusItem?.menu = makeStatusMenu(
       version: AppInfo.versionString(from: Bundle.main.infoDictionary),
       permission: state, loginStatus: loginItem.status,
       displayEntries: PanelDisplay.menuEntries(
-        choice: displaySetting.choice, lastName: displaySetting.lastName,
+        choice: displaySetting.choice(for: key), lastName: displaySetting.lastName(for: key),
         displays: DisplayProvider.connected),
+      canForgetSetups: displaySetting.memory.hasOtherSetups(than: key),
       target: self,
       openSettings: #selector(openPermissionSettings),
       toggleLogin: #selector(toggleLaunchAtLogin),
-      chooseDisplay: #selector(chooseDisplay(_:)))
+      chooseDisplay: #selector(chooseDisplay(_:)),
+      forgetSetups: #selector(forgetOtherSetups))
     statusItem?.menu?.delegate = self
     #if DEBUG
       if let menu = statusItem?.menu { debugWindows.attach(to: menu) }

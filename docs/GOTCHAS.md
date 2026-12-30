@@ -39,6 +39,9 @@
 - **The panel must not activate the app.** The panel is a `.nonactivatingPanel` with `orderFrontRegardless`. It never becomes key, so the front app keeps focus and the `mtte2e` key guard stays valid.
 - **Focus needs more than `NSRunningApplication.activate()`.** MinimAltTab is not the front app, so a plain `activate()` can be refused. The focus plan also sets the app's `AXFrontmost`, raises the window, and sets it main. Un-minimize is asynchronous: the worker waits until `AXMinimized` is false before the raise.
 
+- **Focus changes of background apps are ignored on purpose.** `WindowCacheStore` drops a focused-window change when the app is not frontmost. A background app that raises a window (a dialog, a notification) is not a user focus, so it must not reorder the MRU list. The app is read again on `didActivateApplication`.
+- **Clear the focus centre on any failed focus read.** `AppWorker.requestFocusRead` delivers `nil` for every failure, not only for "no focused window". Otherwise the old centre stays and "Active display" picks a stale display.
+
 ## Test harness
 
 - **`NSWorkspace.frontmostApplication` can be stale in a CLI tool.** `mtte2e keys` reads the front PID from AX (`kAXFocusedApplicationAttribute`) before each key event.
