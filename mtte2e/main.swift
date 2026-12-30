@@ -151,7 +151,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|ax-record"
+        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record"
     )
   }
   let rest = Array(args.dropFirst())
@@ -234,6 +234,34 @@ func run(_ args: [String]) throws {
       "windows": list.map { ["title": $0.title, "isMinimized": $0.minimized] },
       "titles": list.map(\.title).joined(separator: ","),
       "minimizedTitles": list.filter(\.minimized).map(\.title).joined(separator: ","),
+    ])
+  case "cg-windows":
+    // Needs no permission. Prints counts only, never window titles.
+    let minSide = 50.0
+    let list = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
+    var counts: [pid_t: (on: Int, off: Int)] = [:]
+    for window in list where (window[kCGWindowLayer as String] as? Int) == 0 {
+      guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+        let bounds = window[kCGWindowBounds as String] as? [String: Double],
+        (bounds["Width"] ?? 0) >= minSide, (bounds["Height"] ?? 0) >= minSide
+      else { continue }
+      var entry = counts[pid] ?? (0, 0)
+      if (window[kCGWindowIsOnscreen as String] as? Bool) == true {
+        entry.on += 1
+      } else {
+        entry.off += 1
+      }
+      counts[pid] = entry
+    }
+    let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+    emit([
+      "apps": apps.map { app -> [String: Any] in
+        let entry = counts[app.processIdentifier] ?? (0, 0)
+        return [
+          "pid": Int(app.processIdentifier), "name": app.localizedName ?? "",
+          "onScreen": entry.on, "offScreen": entry.off, "isHidden": app.isHidden,
+        ]
+      }
     ])
   case "ax-record":
     try requireTrusted()
