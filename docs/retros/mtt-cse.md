@@ -7,3 +7,9 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Slowed us: The 0.2.0 release was delayed.
 - Change: Action items mtt-cse.4 to .13 wait for the owner's choice.
 - Retro: docs/retros/2026-12-30.md
+
+## 2026-12-30 mtt-zp3.143: Incident: PR #77 body exposed the signing identity and team ID
+- Went wrong: Signing identity exposures in CI logs and in local agent output.
+- Slowed us: Its retro was never written until mtt-cse.2 came back.
+- Change: Action items mtt-cse.4 to mtt-cse.13 wait for the owner.
+- Retro: docs/retros/2026-12-30.md
