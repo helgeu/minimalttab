@@ -11,13 +11,13 @@ STUBS="$(mktemp -d)"
 trap 'rm -rf "$STUBS"' EXIT
 cat >"$STUBS/pgrep" <<'S'
 #!/usr/bin/env bash
-printf '%s\n' 111 222
+if [ "$2" = "MinimAltTab" ]; then echo 111; else echo 222; fi
 S
 cat >"$STUBS/ps" <<'S'
 #!/usr/bin/env bash
 case "$2" in
   111) echo "/Applications/MinimAltTab.app/Contents/MacOS/MinimAltTab" ;;
-  222) echo "/x/build/Build/Products/Debug/MinimAltTab.app/Contents/MacOS/MinimAltTab" ;;
+  222) echo "/x/build/Build/Products/Debug/MinimAltTab Dev.app/Contents/MacOS/MinimAltTab Dev" ;;
 esac
 S
 chmod +x "$STUBS/pgrep" "$STUBS/ps"

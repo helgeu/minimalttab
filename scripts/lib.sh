@@ -3,7 +3,7 @@
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
-export APP="$ROOT/build/Build/Products/Debug/MinimAltTab.app"
+export APP="$ROOT/build/Build/Products/Debug/MinimAltTab Dev.app"
 
 export CURRENT_STEP="startup"
 step() { CURRENT_STEP="$*"; echo "==> $*"; }
@@ -44,7 +44,7 @@ export E2E_TOOL="$E2E_APP/Contents/MacOS/mtte2e"
 
 RUN_LOCK_DIR="${TMPDIR:?TMPDIR must be set}/minimalttab-run.lock"
 export INSTANCE_FILE="$ROOT/build/instance.pid"
-export APP_BINARY="$APP/Contents/MacOS/MinimAltTab"
+export APP_BINARY="$APP/Contents/MacOS/MinimAltTab Dev"
 export FIXTURE_PID_FILE="$ROOT/build/fixture.pid"
 
 pid_alive() {
@@ -124,10 +124,10 @@ release_run_lock() {
 }
 
 # True when the executable path belongs to a Debug build (any worktree). The
-# Debug build has the bundle ID `.dev`; the installed release does not.
+# Debug build is named `MinimAltTab Dev`; the installed release is `MinimAltTab`.
 is_debug_binary() {
   case "${1:-}" in
-    */Debug/MinimAltTab.app/Contents/MacOS/MinimAltTab) return 0 ;;
+    *"/Debug/MinimAltTab Dev.app/Contents/MacOS/MinimAltTab Dev") return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -136,7 +136,7 @@ is_debug_binary() {
 # used to kill). The installed release is not listed; see release_instances.
 running_instances() {
   local pid
-  for pid in $(pgrep -x MinimAltTab 2>/dev/null || true); do
+  for pid in $(pgrep -x "MinimAltTab Dev" 2>/dev/null || true); do
     is_debug_binary "$(ps -p "$pid" -o comm= 2>/dev/null)" && echo "$pid"
   done
   return 0
@@ -228,7 +228,7 @@ start_instance() {
 # macOS gives the System & App Protection Override permission to the "responsible"
 # app. A process that a terminal starts counts as the terminal, so the terminal
 # would need the permission. LaunchServices (`open`) starts an app as its own
-# responsible app. So mtte2e.app and MinimAltTab.app hold the permission, and
+# responsible app. So mtte2e.app and "MinimAltTab Dev.app" hold the permission, and
 # the terminal holds none. `open` does not pass the exit code of the app, so the
 # app writes it to the file of `--result-file`.
 # Usage: run_as_app <app> <args...>
@@ -305,7 +305,7 @@ run_e2e() {
   run_as_app "$E2E_APP" "$@"
 }
 
-# MinimAltTab.app in dump mode (Debug build).
+# "MinimAltTab Dev.app" in dump mode (Debug build).
 run_dump() {
   run_as_app "$APP" --dump-windows "$@"
 }

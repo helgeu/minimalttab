@@ -46,6 +46,7 @@ targets:
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab.dev
           MTT_DISPLAY_NAME: MinimAltTab Dev
+          PRODUCT_NAME: MinimAltTab Dev
         Release:
           CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
           OTHER_CODE_SIGN_FLAGS: --timestamp
@@ -61,9 +62,13 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab.tests
         PRODUCT_NAME: minimalttabTests
-        TEST_HOST: $(BUILT_PRODUCTS_DIR)/MinimAltTab.app/Contents/MacOS/MinimAltTab
         BUNDLE_LOADER: $(TEST_HOST)
         GENERATE_INFOPLIST_FILE: YES
+      configs:
+        Debug:
+          TEST_HOST: $(BUILT_PRODUCTS_DIR)/MinimAltTab Dev.app/Contents/MacOS/MinimAltTab Dev
+        Release:
+          TEST_HOST: $(BUILT_PRODUCTS_DIR)/MinimAltTab.app/Contents/MacOS/MinimAltTab
   mttFixture:
     type: application
     platform: macOS

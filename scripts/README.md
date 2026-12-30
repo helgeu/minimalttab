@@ -12,7 +12,7 @@
 | `check.sh` | The gate: gen, format check, build, test, gitleaks, shellcheck. The last line is `CHECK: PASS <sha7>` or `CHECK: FAIL <step> <sha7>`; the same line goes to `<git-dir>/check-result`. `review-post.sh` needs PASS for the PR head before APPROVE. Tests: `scripts/tests/check-result.test.sh`. |
 | `close.sh` | Close a beads issue and record the step check. `close.sh <id> --reason <r> --went-wrong <t> --slowed <t> --change <t> [--retro <path>] [--dry-run]`. Write "nothing" for an empty answer; when all three are "nothing" it writes no entry. It appends three lines to `docs/retros/<epic-id>.md` (the parent id) in the fixed worktree `.worktrees/retros` (created through `worktree.sh` when missing) on branch `docs/retros-<epic-id>`, commits with `Agent-Role: orchestrator`, pushes, and opens a draft PR `docs: step checks for <epic-id>` when none is open. The epic retro reviews and merges that PR. The calling checkout stays clean. An issue with label `process` and a title that starts "Incident:" closes only with `--retro docs/retros/<file>.md`: the file must exist in `.worktrees/retros` or the main checkout and contain the issue id. `--dry-run` prints the git and gh commands and changes nothing. Then it runs `bd close`. |
 | `compare-windows.sh` | Read-only diagnostic. Table per regular app: CoreGraphics windows (on/off-screen), dump count, verdict (ok, missing, extra), `ax.*` errors from the log. No titles. Takes the run lock. Use it when a window seems missing from the panel. |
-| `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`, `switch`, `coverage`, ...). Needs a GUI session and System & App Protection Override for `mtte2e.app` and `MinimAltTab.app` (not the terminal). Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
+| `e2e.sh` | Run end-to-end scenarios (`smoke`, `hotkey`, `windows`, `switch`, `coverage`, ...). Needs a GUI session and System & App Protection Override for `mtte2e.app` and `MinimAltTab Dev.app` (not the terminal). Takes the run lock. Not in `check.sh`. See `docs/TESTING.md`. |
 | `fixture.sh` | Takes the run lock (the GUI lock). Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close <title>`, `hide`, `unhide`, `quit`. |
 | `format.sh` | Format Swift files in place. `--check` only lints (strict). |
 | `gen.sh` | Generate `minimalttab.xcodeproj` from `project.yml`. |
@@ -57,7 +57,7 @@ Set `CODE_SIGNING_ALLOWED=NO` to build without signing (CI does this).
 - `minimalttab --dump-windows` (Debug only) prints the window cache and MRU as
   JSON. Schema: `WindowDump` in `minimalttab/Core/WindowDump.swift`
   (`schemaVersion`, `windows`, `mru`). `windows` is the real cache. `mru` is empty until the MRU step.
-- Permission: `mtte2e.app` and `MinimAltTab.app` need System & App Protection Override; the terminal needs none.
+- Permission: `mtte2e.app` and `MinimAltTab Dev.app` need System & App Protection Override; the terminal needs none.
   `lib.sh` starts them through LaunchServices (`run_as_app`). Check with `source scripts/lib.sh; run_e2e trusted`. `e2e.sh` exits with
   code 3 and a message when the permission is missing.
 - Add a scenario: write a `scenario_<name>` function in `e2e.sh` and add the

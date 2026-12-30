@@ -28,7 +28,7 @@ acquire_run_lock
 
 run_e2e cg-windows >"$work/cg.json" || { echo "compare-windows: cg-windows failed" >&2; exit 1; }
 run_dump --settle 3 >"$work/dump.json" \
-  || { echo "compare-windows: dump failed (permission for MinimAltTab.app?)" >&2; exit 1; }
+  || { echo "compare-windows: dump failed (permission for MinimAltTab Dev.app?)" >&2; exit 1; }
 /usr/bin/log show --style compact --info --debug --last "${minutes}m" \
   --predicate 'subsystem == "io.github.helgeu.minimalttab" AND category == "ax"' 2>/dev/null \
   | grep -E 'evt=ax\.[a-z_.]*failed|evt=ax\.unresponsive' \
