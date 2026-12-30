@@ -51,6 +51,7 @@ scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
 scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
 scripts/e2e.sh panel      # running app lists windows that were never focused
+scripts/e2e.sh offspace   # 2 fixture windows in full screen (own Spaces): held AX elements still answer, cache keeps them, a closed window drops
 scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
@@ -164,6 +165,19 @@ Scenarios filter by `processID`, so lines of other instances never count.
    If a lock stays and its owner is alive but stuck, read the owner in
    `${TMPDIR}minimalttab-run.lock/owner` and ask who runs it. Delete the lock
    only after the owner process has ended.
+   **Owner test window.** When the owner tests by hand, the orchestrator tells
+   the owner when to test and starts `scripts/owner-window.sh --minutes N
+   [--start <worktree>]` through an agent (N is 1 to 60). It takes the lock
+   (waits for a holder and prints who), keeps a live process as owner, writes
+   the end time to `${TMPDIR}minimalttab-run.lock/window-end`, and with
+   `--start` runs the worktree `run.sh` under the lock. Start it detached:
+   `nohup scripts/owner-window.sh --minutes 10 >"$TMPDIR/owner-window.log" 2>&1 &`.
+   End it early with `scripts/owner-window.sh --end` (it stops the holder by
+   its recorded PID). It also ends on timeout and on Ctrl-C; then it stops the
+   instance that it started and releases the lock. A caller of `e2e.sh`,
+   `run.sh`, `fixture.sh` or `stop.sh` prints "owner test window active until
+   HH:MM" and waits until the window ends (plus `MTT_LOCK_MARGIN`, default
+   30 s) instead of giving up after 60 s. Tests: `scripts/tests/owner-window.test.sh`.
 4. **Foreign instance.** If a MinimAltTab runs that this worktree did not start
    (for example the owner's test instance), `run.sh` and the `hotkey` scenario
    refuse to start (exit 4). Leave it running. A human quits it from the menu bar.

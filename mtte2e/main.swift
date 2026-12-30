@@ -283,6 +283,8 @@ func run(_ args: [String]) throws {
       "appHidden": target.isHidden,
       "windows": windows,
     ])
+  case "offspace-probe":
+    try offspaceProbe(rest)
   case "activate":
     try requireTrusted()
     guard let bundleID = rest.first else {
@@ -358,6 +360,102 @@ func run(_ args: [String]) throws {
   default:
     throw Failure(message: "unknown command: \(command)")
   }
+}
+
+/// Holds the AX elements of fixture windows, puts some in full screen (each on its own Space),
+/// and reads the held elements again. Phases pause on gate files so the script can look
+/// at MinimAltTab in between: the probe writes `<gate>/phaseN` and waits for `<gate>/goN`.
+/// Usage: offspace-probe --pid P --gate DIR <fullscreenTitles> <closeTitle>
+func offspaceProbe(_ args: [String]) throws {
+  try requireTrusted()
+  guard let pid = requestedPid, let gateIndex = args.firstIndex(of: "--gate"),
+    gateIndex + 1 < args.count
+  else { throw Failure(message: "usage: offspace-probe --pid P --gate DIR <titles> <closeTitle>") }
+  let gate = args[gateIndex + 1]
+  let plain = args.enumerated().filter { $0.offset != gateIndex && $0.offset != gateIndex + 1 }
+    .map(\.element)
+  guard plain.count == 2 else { throw Failure(message: "need <titles> and <closeTitle>") }
+  let fullTitles = plain[0].split(separator: ",").map(String.init)
+  let closeTitle = plain[1]
+  let held: [(title: String, element: AXUIElement)] = axWindows(pid: pid).map {
+    ((axValue($0, kAXTitleAttribute) as String?) ?? "", $0)
+  }
+  func post(_ action: String, _ title: String) {
+    DistributedNotificationCenter.default().postNotificationName(
+      Notification.Name("io.github.helgeu.mttFixture.command"), object: nil,
+      userInfo: ["action": action, "title": title, "pid": String(pid)],
+      deliverImmediately: true)
+  }
+  func report(_ phase: String) -> [String: Any] {
+    var listed: CFTypeRef?
+    let listCode = AXUIElementCopyAttributeValue(
+      AXUIElementCreateApplication(pid), kAXWindowsAttribute as CFString, &listed)
+    let titles = ((listed as? [AXUIElement]) ?? []).map {
+      (axValue($0, kAXTitleAttribute) as String?) ?? ""
+    }
+    var reads: [String: String] = [:]
+    for entry in held {
+      var role: CFTypeRef?
+      var title: CFTypeRef?
+      let roleCode = AXUIElementCopyAttributeValue(
+        entry.element, kAXRoleAttribute as CFString, &role)
+      let titleCode = AXUIElementCopyAttributeValue(
+        entry.element, kAXTitleAttribute as CFString, &title)
+      let roleText = (role as? String) ?? "-"
+      let titleText = (title as? String) ?? "-"
+      reads[entry.title] =
+        "role=\(roleCode.rawValue)/\(roleText) title=\(titleCode.rawValue)/\(titleText)"
+    }
+    return [
+      "phase": phase, "listCode": Int(listCode.rawValue), "listed": titles.joined(separator: ","),
+      "held": reads,
+    ]
+  }
+  func output(_ object: [String: Any]) {
+    if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+      let text = String(data: data, encoding: .utf8)
+    {
+      print(text)
+      fflush(stdout)
+    }
+  }
+  func gateWait(_ number: Int) throws {
+    try? FileManager.default.createDirectory(atPath: gate, withIntermediateDirectories: true)
+    try "x".write(toFile: "\(gate)/phase\(number)", atomically: true, encoding: .utf8)
+    for _ in 0..<300 {
+      if FileManager.default.fileExists(atPath: "\(gate)/go\(number)") { return }
+      usleep(100_000)
+    }
+    throw Failure(message: "gate go\(number) timed out")
+  }
+  output(report("before"))
+  try gateWait(0)
+  for title in fullTitles {
+    post("fullscreen", title)
+    sleep(4)
+  }
+  output(report("after-fullscreen"))
+  try gateWait(1)
+  if let target = held.first(where: { $0.title == fullTitles[0] }) {
+    let raise = AXUIElementPerformAction(target.element, kAXRaiseAction as CFString)
+    let main = AXUIElementSetAttributeValue(
+      target.element, kAXMainAttribute as CFString, kCFBooleanTrue)
+    sleep(3)
+    let appElement = AXUIElementCreateApplication(pid)
+    var focused: CFTypeRef?
+    let focusCode = AXUIElementCopyAttributeValue(
+      appElement, kAXFocusedWindowAttribute as CFString, &focused)
+    let focusedTitle = focused.flatMap { axValue($0 as! AXUIElement, kAXTitleAttribute) as String? }
+    output([
+      "phase": "after-raise-of-held-\(target.title)", "raiseCode": Int(raise.rawValue),
+      "mainCode": Int(main.rawValue), "focusedCode": Int(focusCode.rawValue),
+      "focusedTitle": focusedTitle ?? "-",
+    ])
+  }
+  post("close", closeTitle)
+  sleep(3)
+  output(report("after-close"))
+  try gateWait(2)
 }
 
 var arguments = Array(CommandLine.arguments.dropFirst())
