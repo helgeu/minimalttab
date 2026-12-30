@@ -63,7 +63,7 @@ scripts/stop.sh                        # stop the instance this worktree started
 
 Each run builds the app and the harness first. Output on success ends with
 `e2e <scenario>: PASS`. A failure prints `e2e FAIL: ...` and exits 1. A missing
-permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
+permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). The owner's installed release does not block e2e.
 
 ## What the harness has
 
@@ -132,6 +132,16 @@ In zsh, `log` is a shell builtin. Always type `/usr/bin/log`. Scripts do that.
 Scenarios filter by `processID`, so lines of other instances never count.
 
 ## Safety rules
+
+0. **The installed release can run.** `running_instances` in `scripts/lib.sh`
+   lists only Debug builds (executable path ends in `/Debug/MinimAltTab.app/...`).
+   The owner keeps the release running. Both apps have an event tap on Option+Tab.
+   The tap order is not measured (no release ran during the tests); a newer head-insert tap should see events first and swallow
+   Option+Tab before the release does. If a hotkey check fails and a release
+   runs, `e2e.sh` prints a note with its PID. Then ask the owner to quit it.
+   Never stop it yourself.
+   The fixture is brought to the front with up to 5 activations (`ensure_fixture_front`);
+   it fails with a clear message when it stays behind another app.
 
 1. **Key guard.** `mtte2e keys` needs `--expect-front-pid <pid>`. It checks that
    the frontmost app has that PID right before it posts. If the PID differs, it
