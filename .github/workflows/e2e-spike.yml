@@ -50,7 +50,7 @@ jobs:
         run: |
           USERDB="$HOME/Library/Application Support/com.apple.TCC/TCC.db"
           SYSDB="/Library/Application Support/com.apple.TCC/TCC.db"
-          INSERT="INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags, last_modified) VALUES ('kTCCServiceAccessibility','io.github.helgeu.minimalttab',0,2,0,1,0,strftime('%s','now'));"
+          INSERT="INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags, last_modified) VALUES ('kTCCServiceAccessibility','io.github.helgeu.minimalttab.dev',0,2,0,1,0,strftime('%s','now'));"
           {
             ls -la "$HOME/Library/Application Support/com.apple.TCC" "/Library/Application Support/com.apple.TCC" || true
             sudo sqlite3 "$SYSDB" ".schema access" || true
