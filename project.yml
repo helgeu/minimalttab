@@ -34,18 +34,24 @@ targets:
     info:
       path: minimalttab/Info.plist
       properties:
-        CFBundleName: MinimAltTab
-        CFBundleDisplayName: MinimAltTab
+        CFBundleName: $(MTT_DISPLAY_NAME)
+        CFBundleDisplayName: $(MTT_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab
         PRODUCT_NAME: MinimAltTab
         PRODUCT_MODULE_NAME: minimalttab
         GENERATE_INFOPLIST_FILE: NO
+      configs:
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab.dev
+          MTT_DISPLAY_NAME: MinimAltTab Dev
+        Release:
+          PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab
+          MTT_DISPLAY_NAME: MinimAltTab
   minimalttabTests:
     type: bundle.unit-test
     platform: macOS
