@@ -26,7 +26,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSWorkspace.shared.runningApplications
           .filter { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }
           .map(\.processIdentifier)
-      }))
+      },
+      windowServerCounts: WindowStackOrder.layerZeroCountsByPid))
   private let displaySetting = PanelDisplaySetting(defaults: .standard)
 
   func applicationDidFinishLaunching(_ notification: Notification) {

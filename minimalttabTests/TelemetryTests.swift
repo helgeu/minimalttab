@@ -13,6 +13,7 @@ final class TelemetryTests: XCTestCase {
         total: Count(5), apps: Count(2),
         perApp: [PidCount(pid: Pid(7), count: Count(3)), PidCount(pid: Pid(9), count: Count(2))],
         untracked: [Pid(11), Pid(12)]),
+      .cacheGap(gaps: [PidGap(pid: Pid(7), windowServer: Count(3), cached: Count(2))]),
       .appLaunched(pid: Pid(7), app: name),
       .appTerminated(pid: Pid(7), total: Count(2)),
       .axRead(pid: Pid(7), app: name, windows: Count(3), ms: Milliseconds(41)),
@@ -31,7 +32,8 @@ final class TelemetryTests: XCTestCase {
   /// sample list above must grow with it.
   private func exhaustive(_ event: TelemetryEvent) {
     switch event {
-    case .cacheStarted, .cacheSnapshot, .appLaunched, .appTerminated, .axRead, .axReadFailed,
+    case .cacheStarted, .cacheSnapshot, .cacheGap, .appLaunched, .appTerminated, .axRead,
+      .axReadFailed,
       .axRoleReadFailed, .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown:
       break
     }
@@ -127,6 +129,16 @@ final class TelemetryTests: XCTestCase {
     XCTAssertEqual(
       event.message,
       "evt=cache.snapshot total=3 apps=2 per_app=7:2,11:1 untracked=9,12")
+  }
+
+  func testGapListsAppsWithMoreWindowServerWindowsThanCached() {
+    let event = CacheSnapshot.gapEvent(
+      cache: cache(), windowServerCounts: [7: 3, 9: 0, 11: 5, 99: 4])
+    XCTAssertEqual(event?.message, "evt=cache.gap gaps=7:3/2")
+  }
+
+  func testNoGapWhenCacheHoldsAllWindows() {
+    XCTAssertNil(CacheSnapshot.gapEvent(cache: cache(), windowServerCounts: [7: 2, 9: 0]))
   }
 
   // MARK: decorators

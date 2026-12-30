@@ -112,7 +112,10 @@ and open the app. Then remove MinimAltTab from the permission list, add it again
 listeners there. This is a macOS rule.
 
 **A window is missing.** The list holds only standard windows. Dialogs, panels, and
-tool windows are not in it.
+tool windows are not in it. A window on another Space, or in a full-screen Space, is
+also missing when its app does not give it to the Accessibility API. This differs
+per app (seen with Ghostty and Brave). macOS has no public way around it. Switch to
+that Space first; the window is listed again after the app reports it.
 
 **Why is there no App Store version?** The App Sandbox blocks the window API that the
 app needs.

@@ -166,6 +166,7 @@ Copy diagnostics.
 | `app.started` | notice | `version`, `build`, `macos` | App launch |
 | `cache.started` | notice | `apps` | Window cache start |
 | `cache.snapshot` | notice | `total`, `apps`, `per_app` (`pid:count` list), `untracked` (pid list) | Cache content when the panel opens (Q1). `untracked` lists running regular apps (activation policy `.regular`) with zero cached windows or no cache entry |
+| `cache.gap` | notice | `gaps` (`pid:windowServer/cached` list) | Only when the panel opens and an app with a cache entry has more layer 0 windows (at least 50x50) in CoreGraphics, on any Space, than cached windows. A hint, not proof: browser pop-ups count too. It shows apps whose AX window list omits windows of other Spaces or of a full-screen Space (mtt-zp3.154, mtt-zp3.121) |
 | `app.launched` | info | `pid`, `app` | Workspace launch event |
 | `app.terminated` | info | `pid`, `total` | Workspace terminate event |
 | `ax.read` | notice | `pid`, `app`, `windows`, `ms` | One AX window read finished |

@@ -43,6 +43,13 @@ struct PidCount: Equatable, Sendable {
   let count: Count
 }
 
+/// An app with more window-server windows than cached windows.
+struct PidGap: Equatable, Sendable {
+  let pid: Pid
+  let windowServer: Count
+  let cached: Count
+}
+
 /// An app display name. It has no `init(String)`: only a running-app record makes one.
 /// It keeps UTF-8 bytes, not a `String`, so no event carries a `String` value.
 struct AppName: Equatable, Sendable {
