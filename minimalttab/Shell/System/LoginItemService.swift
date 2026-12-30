@@ -1,5 +1,4 @@
 import ServiceManagement
-import os
 
 @MainActor
 protocol LoginItemService {
@@ -30,7 +29,6 @@ struct MainAppLoginItem: LoginItemService {
 /// Runs the toggle. Returns a plain-language message when the change fails.
 @MainActor
 func performLoginItemToggle(_ service: LoginItemService) -> String? {
-  let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "login")
   let action = LaunchAtLogin.action(for: service.status)
   do {
     switch action {
@@ -40,7 +38,6 @@ func performLoginItemToggle(_ service: LoginItemService) -> String? {
     }
     return nil
   } catch {
-    log.error("login item change failed: \(error.localizedDescription, privacy: .public)")
     return LaunchAtLogin.errorMessage(for: action, detail: error.localizedDescription)
   }
 }

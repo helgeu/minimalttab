@@ -5,6 +5,9 @@ struct WindowCacheObserver {
   var launched: (RunningAppRecord) -> Void
   var terminated: (_ pid: Int32, _ total: Int) -> Void
   var workerReport: (RunningAppRecord) -> AppWorkerReport
+  var changed: (_ total: Int) -> Void = { _ in }
+  var focused: (_ pid: Int32) -> Void = { _ in }
+  var seeded: (_ onScreen: Int, _ numbers: WindowNumberSupport) -> Void = { _, _ in }
 
   static let silent = WindowCacheObserver(
     started: { _ in }, launched: { _ in }, terminated: { _, _ in }, workerReport: { _ in { _ in } })
@@ -30,6 +33,18 @@ struct WindowCacheObserver {
           recording(signal)
           inner(signal)
         }
+      },
+      changed: {
+        sink.event(.cacheChange(total: Count($0)))
+        changed($0)
+      },
+      focused: {
+        sink.event(.focusObserved(pid: Pid($0)))
+        focused($0)
+      },
+      seeded: {
+        sink.event(.cacheSeeded(onScreen: Count($0), numbers: $1))
+        seeded($0, $1)
       })
   }
 }

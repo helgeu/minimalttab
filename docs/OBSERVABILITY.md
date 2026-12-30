@@ -136,7 +136,7 @@ let tap = HotkeyTap(onEvent: handle).observed(by: sink)
 |---|---|
 | AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.role.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, interval `ax.read` |
 | Window cache (`WindowCacheStore`) | `cache.started`, `app.launched`, `app.terminated` |
-| Hotkey tap (`HotkeyTap`) | `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
+| Hotkey tap (`HotkeyTap`) | `hotkey.effect`, `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
 | Switcher panel (`SwitcherController`) | `cache.snapshot`, `panel.shown` (issue 1); intervals `list`, `render`, `switch` end (issue 2) |
 | Focus (`WindowFocuser`) | `focus`, `focus.target.gone` |
 | Permission, login item | `permission.changed`, `settings.open.failed`, `login.item.failed` |
@@ -167,8 +167,8 @@ Copy diagnostics.
 | `cache.started` | notice | `apps` | Window cache start |
 | `cache.snapshot` | notice | `total`, `apps`, `per_app` (`pid:count` list), `untracked` (pid list) | Cache content when the panel opens (Q1). `untracked` lists running regular apps (activation policy `.regular`) with zero cached windows or no cache entry |
 | `cache.gap` | debug | `gaps` (`pid:windowServer/cached` list) | Only when the panel opens and an app with a cache entry has more layer 0 windows (at least 50x50) in CoreGraphics, on any Space, than cached windows. A hint, not proof: browser pop-ups, duplicates of minimized windows and ghost windows count too, so many apps with one window show a gap. It also flags ghost off-screen windows. Read it as a hint. It shows apps whose AX window list omits windows of other Spaces or of a full-screen Space (mtt-zp3.154, mtt-zp3.121) |
-| `app.launched` | info | `pid`, `app` | Workspace launch event |
-| `app.terminated` | info | `pid`, `total` | Workspace terminate event |
+| `app.launched` | notice | `pid`, `app` | Workspace launch event |
+| `app.terminated` | notice | `pid`, `total` | Workspace terminate event |
 | `ax.read` | notice | `pid`, `app`, `windows`, `ms` | One AX window read finished |
 | `ax.read.failed` | notice | `pid`, `app`, `code`, `attempt` | AX read returned an error |
 | `ax.role.failed` | notice | `pid`, `app`, `window`, `code`, `count` | The role read of one window failed while the window list read worked. The first failure of a window logs at once. Later ones log at most once per minute; `count` is the number of failures since the last line. The worker keeps the last good role, or holds a new window back and reads again (mtt-zp3.77) |
@@ -179,15 +179,19 @@ Copy diagnostics.
 | `tap.failed` | error | none | Event tap creation failed |
 | `tap.disabled` | error | `reason` (`timeout`, `user_input`) | macOS disabled the tap (Q3) |
 | `tap.stopped` | notice | none | Event tap removed |
+| `hotkey.effect` | notice | `kind` (`show`, `select`, `commit`, `hide`), `step` (not for `hide`) | The tap sent one effect to the switcher |
 | `panel.shown` | notice | `raw`, `listed`, `step`, `visible` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1). `visible`: rows drawn; the rest show as "↑/↓ N more" |
 | `focus` | notice | `pid`, `steps` | Focus plan run |
 | `focus.target.gone` | notice | `pid` | Window closed before focus |
 | `permission.changed` | notice | `allowed` | Permission state change |
 | `settings.open.failed` | error | none | System Settings did not open |
 | `login.item.failed` | error | `code` (`ErrorCode`) | SMAppService change failed |
+| `cache.seeded` | notice | `on_screen`, `numbers` (`available`, `missing`) | Start-up order seeded once |
 
-`debug` lines in the current code (per-change cache updates) stay at `debug`
-level with names `cache.change` and `focus.observed`. The fold ignores them.
+`debug` lines (per-change cache updates) have the names `cache.change` (`total`)
+and `focus.observed` (`pid`). The fold ignores them. `app.launched` and
+`app.terminated` are `notice`, not `info`: macOS does not keep `info` lines on
+disk, so the start-up launches were missing from `log show` (`mtt-zp3.110.4`).
 
 ## Signposts
 
@@ -200,6 +204,9 @@ them in the Points of Interest track.
 | `list` | Start of the ordered list build | List ready | `switch` |
 | `render` | Start of panel layout | Panel visible | `switch` |
 | `ax.read` | AX read for one app starts | Read ends | none |
+
+`list` and `render` have no explicit parent ID. Instruments nests them under
+`switch` by time only: they begin and end inside the open `switch` interval.
 
 Note: the switcher builds the list from the window cache, not from a live AX
 read. So the child of `switch` is `list`, not `ax.list`. AX reads have their
