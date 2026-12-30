@@ -16,3 +16,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: Run-lock waits.
 - Change: none
+
+## 2026-12-30 mtt-zp3.11: Daily-driver hardening
+- Went wrong: nothing
+- Slowed us: Run-lock waits.
+- Change: none
