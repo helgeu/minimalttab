@@ -51,21 +51,23 @@ stub security "$LOG; echo '  1) 22E2B12E334F4D252860DF95B2F14DB3FF053887 \"Devel
 stub xcodebuild "$LOG
 if [ \"\$1\" = -exportArchive ]; then
   while [ \$# -gt 0 ]; do
-    if [ \"\$1\" = -exportPath ]; then mkdir -p \"\$2/MinimAltTab.app\"; fi
+    if [ \"\$1\" = -exportPath ]; then mkdir -p \"\$2/MinimAltTab.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app\"; touch \"\$2/MinimAltTab.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate\"; fi
     if [ \"\$1\" = -exportOptionsPlist ]; then cp \"\$2\" \"\$STUB_LOG.plist\"; fi
     shift
   done
 fi"
+# plutil stub: every Sparkle key exists; the booleans have the wanted values.
+stub plutil "case \"\$2\" in SUEnableSystemProfiling|SUAllowsAutomaticUpdates) echo false ;; SUFeedURL|SUPublicEDKey) echo ;; *) echo true ;; esac"
 stub ditto "$LOG; cp -R \"\$1\" \"\$2\""
 stub hdiutil "$LOG
 case \"\$1\" in
   create) while [ \$# -gt 0 ]; do last=\$1; shift; done; echo dmg >\"\$last\" ;;
-  attach) while [ \$# -gt 0 ]; do if [ \"\$1\" = -mountpoint ]; then mkdir -p \"\$2/MinimAltTab.app\"; fi; shift; done ;;
+  attach) while [ \$# -gt 0 ]; do if [ \"\$1\" = -mountpoint ]; then mkdir -p \"\$2/MinimAltTab.app/Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app\"; touch \"\$2/MinimAltTab.app/Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate\"; fi; shift; done ;;
 esac"
 stub codesign "$LOG
 if [ -n \"\${STUB_FAIL_MNT:-}\" ] && [[ \"\$*\" == */mnt/* ]]; then exit 1; fi
 case \"\$*\" in
-  *-dvv*) printf 'CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nTimestamp=Dec 29, 2026\n' ;;
+  *-dvv*) printf 'CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nAuthority=Developer ID Application: Jane Doe (ABCDE12345)\nTimestamp=Dec 29, 2026\n' ;;
 esac"
 stub spctl "$LOG"
 stub xcrun "$LOG

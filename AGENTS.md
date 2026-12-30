@@ -1,6 +1,6 @@
 # MinimAltTab — agent guide
 
-A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo.
+A minimal macOS window switcher (Option+Tab) in Swift. Menu bar app, MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo (exception: Sparkle 2, see Hard rules).
 
 ## Read first
 
@@ -22,7 +22,10 @@ Write every rule in positive form: say what to do and how ("use `$TMPDIR` for
 scratch files"), not what to avoid.
 
 - **Clean-room.** All code, structure, and assets are original work; sources:
-  Apple documentation and this repo.
+  Apple documentation and this repo. One declared exception: Sparkle 2, a
+  third-party MIT binary (owner: "allow sparkle", 2026-12-30). Write our own
+  code from Sparkle's API reference and copy no Sparkle sample code. Sparkle's
+  LICENSE ships in the app (`minimalttab/Resources/Acknowledgements.txt`).
 - **Separate review.** A new reviewer session reviews the code. The agent that
   wrote it hands over.
 - **One issue, one branch, one PR.** Branch from up-to-date `main`. Squash-merge.

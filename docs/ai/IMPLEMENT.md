@@ -19,7 +19,8 @@ reviews your work.
 ## While you work
 
 - **Clean-room rule.** All code, structure, and assets are original work;
-  sources: Apple documentation and this repo.
+  sources: Apple documentation and this repo. Exception: Sparkle 2 (MIT binary);
+  copy no Sparkle sample code.
 - **Scope.** Change only what the issue needs. Put new ideas in a new beads
   issue (`bd create ... --parent mtt-ale`).
 - **Functional style.** Pure logic goes in `Core/` and has tests. Write the
