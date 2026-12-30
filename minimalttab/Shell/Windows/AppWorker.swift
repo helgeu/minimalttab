@@ -101,18 +101,19 @@ final class AppWorker: @unchecked Sendable {
       var value: CFTypeRef?
       let result = AXUIElementCopyAttributeValue(
         app, kAXFocusedWindowAttribute as CFString, &value)
-      if result == .noValue {
-        deliverFocus(pid, nil, nil)
-        return
-      }
       guard
         result == .success,
         let focused = value, CFGetTypeID(focused) == AXUIElementGetTypeID()
-      else { return }
+      else {
+        deliverFocus(pid, nil, nil)
+        return
+      }
       let element = focused as! AXUIElement
       if known.first(where: { CFEqual($0.element, element) }) == nil { refresh() }
       if let match = known.first(where: { CFEqual($0.element, element) }) {
         deliverFocus(pid, match.id, center(of: element))
+      } else {
+        deliverFocus(pid, nil, nil)
       }
     }
   }

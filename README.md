@@ -78,7 +78,7 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 
 Click the menu bar item.
 
-- **Show panel on**: Active display, Main display, or one named display.
+- **Show panel on**: Active display, Main display, or one named display. The choice is remembered per set of connected displays (the last 20 sets). A new set starts with Active display. "Forget other setups" clears the others.
 - **Launch at login**: starts MinimAltTab when you log in. macOS can ask you to approve
   it in System Settings, General, Login Items & Extensions.
 - **Quit MinimAltTab** (Command+Q).

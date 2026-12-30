@@ -49,6 +49,7 @@ enum PanelDisplay {
   static let activeTitle = "Active display"
   static let mainTitle = "Main display"
   static let notConnectedSuffix = " (not connected)"
+  static let forgetTitle = "Forget other setups"
 
   /// Picks the display for the panel.
   /// - active: display of the focused window, else the mouse display, else the main display.
@@ -89,5 +90,46 @@ enum PanelDisplay {
           isChecked: true))
     }
     return entries
+  }
+}
+
+/// Identifies a display setup: the sorted UUIDs of the connected displays.
+enum DisplaySetup {
+  static func key(_ displays: [DisplayID]) -> String {
+    Set(displays.map(\.uuid)).sorted().joined(separator: ",")
+  }
+}
+
+/// The display choice of each display setup. Newest first, at most `limit` setups.
+/// A setup with the default choice (`.active`) has no entry: it needs no memory.
+struct DisplayChoiceMemory: Codable, Equatable, Sendable {
+  struct Entry: Codable, Equatable, Sendable {
+    let key: String
+    let choice: String
+    let name: String?
+  }
+
+  static let limit = 20
+  private(set) var entries: [Entry] = []
+
+  func choice(for key: String) -> DisplayChoice {
+    DisplayChoice(stored: entries.first { $0.key == key }?.choice)
+  }
+
+  func name(for key: String) -> String? {
+    entries.first { $0.key == key }?.name
+  }
+
+  func hasOtherSetups(than key: String) -> Bool { entries.contains { $0.key != key } }
+
+  mutating func set(_ choice: DisplayChoice, name: String?, for key: String) {
+    entries.removeAll { $0.key == key }
+    guard choice != .active else { return }
+    entries.insert(Entry(key: key, choice: choice.stored, name: name), at: 0)
+    if entries.count > Self.limit { entries.removeLast(entries.count - Self.limit) }
+  }
+
+  mutating func forgetOthers(keeping key: String) {
+    entries.removeAll { $0.key != key }
   }
 }
