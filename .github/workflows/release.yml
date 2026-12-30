@@ -1,0 +1,125 @@
+name: Release
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: release
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      XCODEGEN_VERSION: 2.44.1
+    steps:
+      - name: Require main
+        run: |
+          set -euo pipefail
+          if [ "$REF" != "refs/heads/main" ]; then
+            echo "error: release runs only on refs/heads/main (got $REF)" >&2
+            exit 1
+          fi
+        env:
+          REF: ${{ github.ref }}
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode_27.3.app
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bin"
+          gh release download "$XCODEGEN_VERSION" -R yonaskolb/XcodeGen -p xcodegen.zip -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
+          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/bin/." "$RUNNER_TEMP/bin/"
+          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/share" "$RUNNER_TEMP/share"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: gittools/actions/gitversion/setup@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
+        with:
+          versionSpec: 7.0.x
+      - id: gitversion
+        uses: gittools/actions/gitversion/execute@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
+      - name: Import signing certificate
+        run: |
+          set -euo pipefail
+          keychain="$RUNNER_TEMP/minimalttab-release.keychain-db"
+          p12="$RUNNER_TEMP/signing.p12"
+          kc_password="$(uuidgen)$(uuidgen)"
+          echo "::add-mask::$kc_password"
+          echo "KEYCHAIN_PATH=$keychain" >> "$GITHUB_ENV"
+          echo "P12_PATH=$p12" >> "$GITHUB_ENV"
+          printf '%s' "$MACOS_CERT_P12_BASE64" | base64 --decode > "$p12"
+          security create-keychain -p "$kc_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$kc_password" "$keychain"
+          security import "$p12" -k "$keychain" -P "$MACOS_CERT_P12_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$kc_password" "$keychain" > /dev/null
+          existing="$(security list-keychains -d user | tr -d '"')"
+          # shellcheck disable=SC2086 # keychain paths from the runner hold no spaces
+          security list-keychains -d user -s "$keychain" $existing
+          rm -f "$p12"
+          count="$(security find-identity -v -p codesigning "$keychain" | grep -c 'Developer ID Application' || true)"
+          if [ "$count" -lt 1 ]; then
+            echo "error: no valid Developer ID Application identity in the temporary keychain" >&2
+            exit 1
+          fi
+          echo "Developer ID Application identities: $count"
+        env:
+          MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
+          MACOS_CERT_P12_PASSWORD: ${{ secrets.MACOS_CERT_P12_PASSWORD }}
+      - name: Store notary credentials
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$APPLE_ID"
+          echo "::add-mask::$APPLE_TEAM_ID"
+          xcrun notarytool store-credentials minimalttab-notary \
+            --apple-id "$APPLE_ID" --team-id "$APPLE_TEAM_ID" \
+            --password "$NOTARY_APP_PASSWORD" --keychain "$KEYCHAIN_PATH" > /dev/null
+        env:
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          NOTARY_APP_PASSWORD: ${{ secrets.NOTARY_APP_PASSWORD }}
+      - name: Build, sign, notarize, staple
+        run: |
+          set -euo pipefail
+          scripts/release.sh --version "$VERSION" --build "$(git rev-list --count HEAD)" --keychain "$KEYCHAIN_PATH"
+          # release.sh checks the app inside the dmg; check the dmg itself again.
+          dmg="build/release/MinimAltTab-$VERSION.dmg"
+          codesign -vvv --strict "$dmg"
+          xcrun stapler validate "$dmg"
+          (cd build/release && shasum -a 256 -c "MinimAltTab-$VERSION.dmg.sha256")
+        env:
+          VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
+      - name: Upload artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MinimAltTab-${{ steps.gitversion.outputs.majorMinorPatch }}
+          path: |
+            build/release/MinimAltTab-${{ steps.gitversion.outputs.majorMinorPatch }}.dmg
+            build/release/MinimAltTab-${{ steps.gitversion.outputs.majorMinorPatch }}.dmg.sha256
+            build/release/notary-log.json
+          if-no-files-found: error
+          retention-days: 7
+      - name: Upload notary log on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-failure-diagnostics
+          path: build/release/notary-log.json
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove keychain and certificate
+        if: always()
+        run: |
+          set -u
+          if [ -n "${KEYCHAIN_PATH:-}" ]; then security delete-keychain "$KEYCHAIN_PATH" || true; fi
+          rm -f "${P12_PATH:-}"
