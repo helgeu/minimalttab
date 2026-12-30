@@ -67,6 +67,12 @@ jobs:
           # shellcheck disable=SC2086 # keychain paths from the runner hold no spaces
           security list-keychains -d user -s "$keychain" $existing
           rm -f "$p12"
+          count="$(security find-identity -v -p codesigning "$keychain" | grep -c 'Developer ID Application' || true)"
+          if [ "$count" -lt 1 ]; then
+            echo "error: no valid Developer ID Application identity in the temporary keychain" >&2
+            exit 1
+          fi
+          echo "Developer ID Application identities: $count"
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           MACOS_CERT_P12_PASSWORD: ${{ secrets.MACOS_CERT_P12_PASSWORD }}
@@ -102,6 +108,14 @@ jobs:
             build/release/MinimAltTab-${{ steps.gitversion.outputs.majorMinorPatch }}.dmg.sha256
             build/release/notary-log.json
           if-no-files-found: error
+          retention-days: 7
+      - name: Upload notary log on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-failure-diagnostics
+          path: build/release/notary-log.json
+          if-no-files-found: ignore
           retention-days: 7
       - name: Remove keychain and certificate
         if: always()
