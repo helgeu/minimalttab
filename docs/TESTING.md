@@ -134,8 +134,8 @@ Scenarios filter by `processID`, so lines of other instances never count.
 0. **The installed release can run.** `running_instances` in `scripts/lib.sh`
    lists only Debug builds (executable path ends in `/Debug/MinimAltTab.app/...`).
    The owner keeps the release running. Both apps have an event tap on Option+Tab.
-   The newer tap sees events first, so the Debug build (started later) swallows
-   Option+Tab before the release sees it. If a hotkey check fails and a release
+   The tap order is not measured (no release ran during the tests); a newer head-insert tap should see events first and swallow
+   Option+Tab before the release does. If a hotkey check fails and a release
    runs, `e2e.sh` prints a note with its PID. Then ask the owner to quit it.
    Never stop it yourself.
    The fixture is brought to the front with up to 5 activations (`ensure_fixture_front`);
