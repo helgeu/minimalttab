@@ -12,7 +12,7 @@ You need macOS 14 or later. The app runs on Apple silicon and on Intel Macs.
 1. Open the [latest release](https://github.com/helgeu/minimalttab/releases/latest).
 2. Download `MinimAltTab-X.Y.Z.dmg`.
 3. Optional: download `MinimAltTab-X.Y.Z.dmg.sha256` to the same folder. Run
-   `shasum -a 256 -c MinimAltTab-X.Y.Z.dmg.sha256`. The output must say `OK`.
+   `cd ~/Downloads` and then `shasum -a 256 -c MinimAltTab-X.Y.Z.dmg.sha256`. The output must say `OK`.
 4. Open the dmg. Drag `MinimAltTab` to the `Applications` shortcut.
 5. Eject the dmg. Open `MinimAltTab` from Applications.
 
@@ -22,7 +22,7 @@ You need macOS 14 or later. The app runs on Apple silicon and on Intel Macs.
 
 MinimAltTab needs one permission. It reads the window list of every app. It raises the
 window that you choose. It reads the Option+Tab key press. The menu bar item shows the
-state. If the state is Not allowed, click `Open ... Settings` in the menu.
+state. Click the menu bar item to see it. If the state is Not allowed, click `Open ... Settings` in the menu.
 
 The name of the setting depends on your macOS version:
 
@@ -53,13 +53,16 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 | Key | Action |
 |---|---|
 | Option+Tab | Open the panel. Select the next window. |
+| Option+Shift+Tab | Open the panel. Select the previous window. |
 | Tab (Option held) | Select the next window. |
 | Shift+Tab (Option held) | Select the previous window. |
 | Release Option | Go to the selected window. |
 | Command or Control (panel open) | Close the panel. No change. |
 
 - The most recent window is first. The list wraps around.
-- The panel shows up to 12 rows. It scrolls with the selection.
+- The panel grows to fit the screen, up to 80% of the display height, and at least 12
+  rows. If more windows exist, the panel shows `↑ N more` and `↓ N more` lines for
+  the windows above and below the visible rows. The rows scroll with the selection.
 - A row shows the app icon and the window title. If the title is empty, it shows the
   app name. A row can end with `(minimized)` or `(hidden)`.
 - A minimized window is restored when you choose it.
@@ -88,21 +91,21 @@ same developer. If the menu says Not allowed, remove MinimAltTab from the list a
 
 ## Uninstall
 
-1. Quit MinimAltTab from the menu. Turn off Launch at login first.
+1. Turn off Launch at login in the menu. Then quit MinimAltTab from the menu.
 2. Delete `MinimAltTab` from Applications.
 3. Optional: remove the permission and the settings:
 
-```bash
-tccutil reset Accessibility io.github.helgeu.minimalttab
-defaults delete io.github.helgeu.minimalttab
-```
+   ```bash
+   tccutil reset Accessibility io.github.helgeu.minimalttab
+   defaults delete io.github.helgeu.minimalttab
+   ```
 
 ## Troubleshooting and FAQ
 
 **The menu says Not allowed.** Follow "First run". Use the setting name for your macOS version.
 
 **The menu says Allowed, but Option+Tab does nothing.** MinimAltTab turns its key
-listener on again when macOS stops it. Wait a few seconds. If it still does nothing, quit
+listener on again when macOS stops it. If it still does nothing, quit
 and open the app. Then remove MinimAltTab from the permission list, add it again, and open the app.
 
 **Option+Tab does nothing in a password field.** macOS secure input blocks all key

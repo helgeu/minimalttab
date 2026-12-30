@@ -178,7 +178,7 @@ Copy diagnostics.
 | `tap.failed` | error | none | Event tap creation failed |
 | `tap.disabled` | error | `reason` (`timeout`, `user_input`) | macOS disabled the tap (Q3) |
 | `tap.stopped` | notice | none | Event tap removed |
-| `panel.shown` | notice | `raw`, `listed`, `step` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1) |
+| `panel.shown` | notice | `raw`, `listed`, `step`, `visible` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1). `visible`: rows drawn; the rest show as "↑/↓ N more" |
 | `focus` | notice | `pid`, `steps` | Focus plan run |
 | `focus.target.gone` | notice | `pid` | Window closed before focus |
 | `permission.changed` | notice | `allowed` | Permission state change |
