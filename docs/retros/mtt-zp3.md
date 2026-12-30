@@ -301,3 +301,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: none beyond the child issues
 - Slowed us: Child .110.2 waited until after 0.1.0.
 - Change: none
+
+## 2026-12-30 mtt-zp3.152: Homebrew: own tap helgeu/homebrew-tap with a minimalttab cask
+- Went wrong: Nix brew could not run audit locally, so the audit moved to tap CI.
+- Slowed us: macOS runner queue and a GitHub API rate limit in the tap CI.
+- Change: none
