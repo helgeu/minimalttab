@@ -32,10 +32,19 @@ targets:
     platform: macOS
     sources:
       - path: minimalttab
-        excludes: ["AppIcon.icon"]
+        excludes: ["AppIcon.icon", "AppIconLegacy.icns"]
       - path: minimalttab/AppIcon.icon
         type: file
         buildPhase: resources
+    postBuildScripts:
+      - name: Replace fallback icon (macOS 14 and 15)
+        script: |
+          cp -f "$SRCROOT/minimalttab/AppIconLegacy.icns" "$TARGET_BUILD_DIR/$UNLOCALIZED_RESOURCES_FOLDER_PATH/AppIcon.icns"
+        inputFiles:
+          - $(SRCROOT)/minimalttab/AppIconLegacy.icns
+        outputFiles:
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns
+        basedOnDependencyAnalysis: true
     info:
       path: minimalttab/Info.plist
       properties:

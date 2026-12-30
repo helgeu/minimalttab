@@ -107,8 +107,8 @@ Spaces and full screen are not scriptable, so no scenario covers a window on ano
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
-Status on 2026-12-28: `smoke` and `hotkey` pass. `windows` fails on `main`
-because the cache drops minimized and hidden windows. A cache fix is in progress.
+Status on 2026-12-30: `smoke` and `windows` pass (PR #89, macOS 27.3.1). The cache fixes
+for minimized and hidden windows are merged.
 The `é` check allows for layouts where Option+E gives `é` at once (for example
 Norwegian). On such layouts the second `e` adds `e`.
 
@@ -193,8 +193,8 @@ launchd session `Aqua`, SIP off):
   ad-hoc signed Debug build (`MTT_ADHOC_SIGN=1`) then has permission. The
   event tap is created.
 - CGEvent posting and the event tap work in the GUI session.
-- Result of the runs with the grant: `smoke` pass, `hotkey` pass, `windows` fail (the known
-  cache bug, the same as local).
+- Result of the runs with the grant: `smoke` pass, `hotkey` pass, `windows` fail (the cache
+  bug of that day, fixed since; `windows` passes locally on 2026-12-30).
 - Spike run 1 (no grant for the app): `smoke` pass, `hotkey` fail with
   `event tap stopped` (no permission): https://github.com/helgeu/minimalttab/actions/runs/52246808859
 - Spike run 2 (system TCC row): `smoke` and `hotkey` pass:
