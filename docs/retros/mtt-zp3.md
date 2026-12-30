@@ -236,3 +236,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The dry-run output printed the team ID because the redaction missed the plain 10-character form (third exposure, local only); bd update --claim needed --force.
 - Slowed us: nothing
 - Change: release.sh --dry-run itself prints the team ID; the mtt-zp3.143 retro decides the fix.
+
+## 2026-12-30 mtt-zp3.72: Panel display setting: active display or a chosen display, with fallbacks
+- Went wrong: nothing
+- Slowed us: The owner check waited about a day for an answer.
+- Change: nothing
