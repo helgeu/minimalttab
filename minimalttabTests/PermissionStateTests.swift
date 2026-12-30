@@ -65,8 +65,31 @@ final class PermissionStateTests: XCTestCase {
     XCTAssertFalse(text.contains("Bypass"))
   }
 
-  func testPollsOnlyWhenNotAllowed() {
+  func testPollsInEveryStateSoARevokeShows() {
     XCTAssertTrue(Permission.shouldPoll(for: .notAllowed))
-    XCTAssertFalse(Permission.shouldPoll(for: .allowed))
+    XCTAssertTrue(Permission.shouldPoll(for: .allowed))
+    XCTAssertLessThan(
+      Permission.pollInterval(for: .notAllowed), Permission.pollInterval(for: .allowed))
+  }
+
+  func testServicesRunOnlyWhenAllowed() {
+    XCTAssertTrue(Permission.runsServices(for: .allowed))
+    XCTAssertFalse(Permission.runsServices(for: .notAllowed))
+  }
+
+  func testTrackerReportsOnlyChanges() {
+    var tracker = PermissionTracker(initial: .allowed)
+    XCTAssertNil(tracker.observe(isTrusted: true))
+    XCTAssertEqual(tracker.observe(isTrusted: false), .notAllowed)
+    XCTAssertNil(tracker.observe(isTrusted: false))
+    XCTAssertEqual(tracker.observe(isTrusted: true), .allowed)
+    XCTAssertEqual(tracker.state, .allowed)
+  }
+
+  func testTrackerFollowsAFakeSourceThroughRevokeAndRegrant() {
+    var tracker = PermissionTracker(initial: .notAllowed)
+    let source = [false, true, true, false, false, true]
+    let changes = source.compactMap { tracker.observe(isTrusted: $0) }
+    XCTAssertEqual(changes, [.allowed, .notAllowed, .allowed])
   }
 }

@@ -56,8 +56,19 @@ enum Permission {
     state == .notAllowed
   }
 
+  /// Polling never stops. A revoke while the app runs shows up at the next poll.
   static func shouldPoll(for state: PermissionState) -> Bool {
-    state == .notAllowed
+    true
+  }
+
+  /// Seconds between checks. Fast while waiting for a grant; slow once allowed.
+  static func pollInterval(for state: PermissionState) -> Double {
+    state == .notAllowed ? 2 : 5
+  }
+
+  /// What must run in each state. Hotkey and window cache run only when allowed.
+  static func runsServices(for state: PermissionState) -> Bool {
+    state == .allowed
   }
 
   static func noPermissionMessage(pane: PermissionPane) -> String {
@@ -78,5 +89,22 @@ enum Permission {
     4. Click OK next to each warning, click Allow System & App Protection Override, then enter your password.
     Do not use the Accessibility list. It is only for apps that Apple lists as assistive tools.
     """
+  }
+}
+
+/// Remembers the last state. Reports a state only when it changes.
+struct PermissionTracker: Equatable, Sendable {
+  private(set) var state: PermissionState
+
+  init(initial: PermissionState) {
+    state = initial
+  }
+
+  /// Returns the new state when it differs from the last one; nil otherwise.
+  mutating func observe(isTrusted: Bool) -> PermissionState? {
+    let new = PermissionState(isTrusted: isTrusted)
+    guard new != state else { return nil }
+    state = new
+    return new
   }
 }
