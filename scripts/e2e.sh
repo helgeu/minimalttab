@@ -449,6 +449,32 @@ signpost_log() {
     | grep -E 'begin\]|end\]' || true
 }
 
+# One click on "About MinimAltTab" must show the panel in front of the active app,
+# every time. Five rounds: the fixture is frontmost, one click, then the top window
+# is ours at 0.3 s and still ours at 2 s (the panel drops from floating to normal).
+scenario_about() {
+  start_instance_ready
+  local app_pid pid round top0 top2
+  app_pid="$(recorded_instance)"
+  start_fixture_front "Alpha"
+  pid="$(fixture_pid)"
+  for round in 1 2 3 4 5; do
+    ensure_fixture_front Alpha "$pid"
+    e2e menu-item "About MinimAltTab" --pid "$app_pid" >/dev/null || die "round $round: menu click failed"
+    sleep 0.3
+    top0="$(e2e top-window --field pid)"
+    sleep 1.7
+    top2="$(e2e top-window --field pid)"
+    echo "round $round: top pid at 0.3 s=$top0, at 2 s=$top2 (app $app_pid, fixture $pid, front $(e2e front --field pid))"
+    assert_eq "$top0" "$app_pid" "round $round: About panel on top at 0.3 s"
+    assert_eq "$top2" "$app_pid" "round $round: About panel on top at 2 s"
+    e2e close-windows --pid "$app_pid" >/dev/null || true
+    sleep 0.5
+  done
+  [ "$FAILURES" -eq 0 ] || die "about: $FAILURES failed checks"
+  echo "e2e about: PASS"
+}
+
 scenario_telemetry() {
   start_instance_ready
   local app_pid lines
@@ -597,8 +623,8 @@ scenario_coverage() {
 
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | about) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, about)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

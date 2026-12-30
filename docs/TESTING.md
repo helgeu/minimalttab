@@ -57,6 +57,7 @@ scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/e2e.sh startup    # start-up order of stacked fixture windows
 scripts/e2e.sh record     # record AX state of the fixture into build/records
+scripts/e2e.sh about      # one click on About MinimAltTab puts the panel in front (5 rounds)
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
 scripts/stop.sh                        # stop the instance this worktree started
 ```

@@ -151,7 +151,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record"
+        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|top-window|close-windows"
     )
   }
   let rest = Array(args.dropFirst())
@@ -303,6 +303,55 @@ func run(_ args: [String]) throws {
     }
     usleep(300_000)
     emit(["activated": bundleID, "warnings": warnings])
+  case "menu-item":
+    // Press the status item of --pid, then the menu item with the given title.
+    try requireTrusted()
+    guard let pid = requestedPid, let title = rest.first else {
+      throw Failure(message: "usage: menu-item <title> --pid <pid>")
+    }
+    let axApp = AXUIElementCreateApplication(pid)
+    guard let bar: AXUIElement = axValue(axApp, "AXExtrasMenuBar"),
+      let extras: [AXUIElement] = axValue(bar, kAXChildrenAttribute), let item = extras.first
+    else { throw Failure(message: "no status item for pid \(pid)") }
+    guard AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else {
+      throw Failure(message: "could not press the status item")
+    }
+    var target: AXUIElement?
+    for _ in 0..<20 where target == nil {
+      usleep(50_000)
+      let menus: [AXUIElement] = axValue(item, kAXChildrenAttribute) ?? []
+      let entries: [AXUIElement] = menus.flatMap { axValue($0, kAXChildrenAttribute) ?? [] }
+      target = entries.first { (axValue($0, kAXTitleAttribute) as String?) == title }
+    }
+    guard let entry = target else { throw Failure(message: "menu item not found: \(title)") }
+    guard AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else {
+      throw Failure(message: "could not press \(title)")
+    }
+    emit(["pressed": title])
+  case "top-window":
+    // The frontmost on-screen window of layer 0 to 8, as CoreGraphics lists it.
+    let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
+    let list = (all as? [[String: Any]]) ?? []
+    let top = list.first { window in
+      let layer = (window[kCGWindowLayer as String] as? Int) ?? -1
+      let bounds = (window[kCGWindowBounds as String] as? [String: Double]) ?? [:]
+      let big = (bounds["Width"] ?? 0) >= 50 && (bounds["Height"] ?? 0) >= 50
+      return (0...8).contains(layer) && big
+    }
+    emit([
+      "pid": (top?[kCGWindowOwnerPID as String] as? Int) ?? -1,
+      "layer": (top?[kCGWindowLayer as String] as? Int) ?? -1,
+      "owner": (top?[kCGWindowOwnerName as String] as? String) ?? "",
+    ])
+  case "close-windows":
+    try requireTrusted()
+    guard let pid = requestedPid else { throw Failure(message: "usage: close-windows --pid <pid>") }
+    var closed = 0
+    for window in axWindows(pid: pid) {
+      guard let button: AXUIElement = axValue(window, kAXCloseButtonAttribute) else { continue }
+      if AXUIElementPerformAction(button, kAXPressAction as CFString) == .success { closed += 1 }
+    }
+    emit(["closed": closed])
   default:
     throw Failure(message: "unknown command: \(command)")
   }
