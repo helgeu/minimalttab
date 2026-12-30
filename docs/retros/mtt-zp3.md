@@ -251,3 +251,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: first design dropped windows whose role read failed after retries (review MAJOR); e2e waited for the permission move off the terminal
 - Slowed us: e2e focus steals from owner activity and a foreign MinimAltTab instance
 - Change: none
+
+## 2026-12-30 mtt-zp3.138: e2e: run the driver and MinimAltTab as their own apps so the terminal needs no System & App Protection Override
+- Went wrong: the implementer pasted codesign output with the owner's identity and team ID into the PR body (incident mtt-zp3.143)
+- Slowed us: e2e waited for the owner's grant
+- Change: none
