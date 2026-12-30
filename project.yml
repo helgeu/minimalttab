@@ -42,6 +42,7 @@ targets:
         outputFiles:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns
         basedOnDependencyAnalysis: true
+        showEnvVars: false
     info:
       path: minimalttab/Info.plist
       properties:
