@@ -42,7 +42,7 @@ Tests live in `minimalttabTests/` and target `Core/` first.
   function parameters). Protocols mark the core/shell seams.
 - Effects are data (`enum SwitcherEffect`). The core never runs them.
 - All UI and AX work is `@MainActor`. C callbacks hop to the main actor at once.
-- Log with `os.Logger` (subsystem `io.github.helgeu.minimalttab`). Use it instead of `print`.
+- Record telemetry only in decorators built at the composition root. See `docs/OBSERVABILITY.md`. Use no `print`. `Logger(` and `OSSignposter(` appear only in `Shell/Telemetry/`; `scripts/check-guards.sh` enforces it.
 - Unwrap optionals safely (`guard let`, `if let`, `??`). Force unwraps are for tests only.
 
 ## Testing

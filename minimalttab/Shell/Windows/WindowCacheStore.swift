@@ -84,7 +84,10 @@ final class WindowCacheStore {
             guard let self else { return }
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
             self.focusedWindowCenter = center
-            if let id { self.dispatch(.windowFocused(pid: pid, id: id)) }
+            if let id {
+              self.observer.focused(pid)
+              self.dispatch(.windowFocused(pid: pid, id: id))
+            }
           }
         }
       },
@@ -111,6 +114,7 @@ final class WindowCacheStore {
     seeded = true
     awaitingFirstRead = []
     let order = WindowStackOrder.onScreenFrontToBack()
+    observer.seeded(order.count, WindowNumber.isAvailable ? .available : .missing)
     dispatch(.seeded(frontToBack: order))
   }
 
@@ -120,7 +124,9 @@ final class WindowCacheStore {
       awaitingFirstRead.remove(pid)
     default: break
     }
+    let before = cache
     cache = apply(cache, change)
+    if cache != before { observer.changed(cache.windows.count) }
     seedWhenReady()
   }
 }

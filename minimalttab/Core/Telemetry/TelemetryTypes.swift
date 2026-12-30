@@ -52,10 +52,10 @@ struct AppName: Equatable, Sendable {
     utf8 = Array(app.displayName.utf8)
   }
 
-  /// The name with every character that breaks the line format replaced by `_`.
+  /// The name with every character that breaks the line or list format replaced by `_`.
   var token: String {
     let text = String(decoding: utf8, as: UTF8.self)
-    return String(text.map { $0.isWhitespace || $0 == "=" || $0.isNewline ? "_" : $0 })
+    return String(text.map { $0.isWhitespace || $0 == "=" || $0 == "," || $0.isNewline ? "_" : $0 })
   }
 }
 
@@ -80,4 +80,66 @@ enum IntervalName: String, CaseIterable, Sendable {
   case list = "list"
   case render = "render"
   case axRead = "ax.read"
+}
+
+enum TapDisabledReason: String, CaseIterable, Sendable {
+  case timeout
+  case userInput = "user_input"
+}
+
+enum SwitchOutcome: String, CaseIterable, Sendable {
+  case shown
+  case cancelled
+  case superseded
+}
+
+enum WindowNumberSupport: String, CaseIterable, Sendable {
+  case available
+  case missing
+}
+
+/// Dotted version numbers, for example `1.2.3`.
+struct AppVersion: Equatable, Sendable {
+  let parts: [Int]
+
+  init(parts: [Int]) { self.parts = parts }
+
+  /// Reads the digits of each dot-separated part. Other text gives no part.
+  init(_ text: String?) {
+    parts = (text ?? "").split(separator: ".").compactMap { Int($0.prefix { $0.isNumber }) }
+  }
+
+  var token: String { parts.isEmpty ? "0" : parts.map(String.init).joined(separator: ".") }
+}
+
+/// An error as domain enum plus code. It never keeps the message text.
+struct ErrorCode: Equatable, Sendable {
+  enum Domain: String, CaseIterable, Sendable {
+    case cocoa, posix, mach, osstatus
+    case serviceManagement = "servicemanagement"
+    case other
+  }
+
+  let domain: Domain
+  let code: Int
+
+  init(domain: Domain, code: Int) {
+    self.domain = domain
+    self.code = code
+  }
+
+  init(_ error: Error) {
+    let ns = error as NSError
+    switch ns.domain {
+    case NSCocoaErrorDomain: domain = .cocoa
+    case NSPOSIXErrorDomain: domain = .posix
+    case NSMachErrorDomain: domain = .mach
+    case NSOSStatusErrorDomain: domain = .osstatus
+    case "SMAppServiceErrorDomain": domain = .serviceManagement
+    default: domain = .other
+    }
+    code = ns.code
+  }
+
+  var token: String { "\(domain.rawValue):\(code)" }
 }

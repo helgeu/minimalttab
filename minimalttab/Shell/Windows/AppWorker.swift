@@ -141,7 +141,10 @@ final class AppWorker: @unchecked Sendable {
   ) {
     queue.async { [self] in
       defer { done() }
-      guard let window = known.first(where: { $0.id == id })?.element else { return }
+      guard let window = known.first(where: { $0.id == id })?.element else {
+        report(.focusTargetGone)
+        return
+      }
       for step in steps { run(step, on: window) }
     }
   }
