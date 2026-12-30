@@ -14,6 +14,9 @@ SCENARIO_START=""
 
 die() {
   echo "e2e FAIL: $*" >&2
+  if [ -n "$(release_instances)" ]; then
+    echo "note: a non-Debug MinimAltTab runs (pid $(release_instances | tr '\n' ' ')). Its event tap also sees Option+Tab. If this failure is about hotkeys, run again after the owner quits it." >&2
+  fi
   exit 1
 }
 
@@ -76,18 +79,28 @@ e2e() {
   run_e2e "$@"
 }
 
+# Bring the fixture window to the front. Retries the activation (another app,
+# for example the terminal, can take focus back). Fails after 5 tries.
+# Usage: ensure_fixture_front <title> <pid>
+ensure_fixture_front() {
+  local title="$1" pid="$2" attempt
+  for attempt in 1 2 3 4 5; do
+    e2e activate "$FIXTURE_BUNDLE_ID" "$title" --pid "$pid" >/dev/null || true
+    for _ in $(seq 1 20); do
+      [ "$(e2e front --field pid 2>/dev/null || true)" = "$pid" ] && return 0
+      sleep 0.1
+    done
+  done
+  die "fixture (pid $pid) did not become frontmost after 5 activations (front pid: $(e2e front --field pid 2>/dev/null || echo unknown))"
+}
+
 # Start the fixture, bring it to the front, and wait until it is frontmost.
 start_fixture_front() {
   local titles="$1" first="${1%%,*}" pid
   fx start "$titles"
   pid="$(fixture_pid)"
   sleep 1
-  e2e activate "$FIXTURE_BUNDLE_ID" "$first" --pid "$pid" >/dev/null
-  for _ in $(seq 1 50); do
-    [ "$(e2e front --field pid 2>/dev/null || true)" = "$pid" ] && return 0
-    sleep 0.1
-  done
-  die "fixture (pid $pid) did not become frontmost"
+  ensure_fixture_front "$first" "$pid"
 }
 
 # Post keys. The helper refuses unless the fixture is frontmost.
@@ -98,14 +111,10 @@ send_keys() {
 # Like send_keys, but it first brings the fixture window back to the front. A
 # commit of Option+Tab can focus another window, and the keys check the front app.
 send_keys_refocus() {
-  local pid
+  local pid title="$1"
   pid="$(fixture_pid)"
-  e2e activate "$FIXTURE_BUNDLE_ID" "$1" --pid "$pid" >/dev/null
   shift
-  for _ in $(seq 1 50); do
-    [ "$(e2e front --field pid 2>/dev/null || true)" = "$pid" ] && break
-    sleep 0.1
-  done
+  ensure_fixture_front "$title" "$pid"
   send_keys "$@"
 }
 
@@ -125,12 +134,22 @@ hotkey_log() {
     | sed -E 's/.*evt=hotkey.effect kind=([a-z]+)( step=(-?[0-9]+))?.*/\1\2/' || true
 }
 
+# Wait until the hotkey log has at least <count> lines, then until it stops
+# changing (two equal reads 0.5 s apart). `log show` lags behind the events, so
+# a single read right at <count> can miss late lines or see a stale mix.
 wait_for_log_count() {
-  local pid="$1" count="$2"
+  local pid="$1" count="$2" now prev=""
   for _ in $(seq 1 40); do
-    [ "$(hotkey_log "$pid" | wc -l | tr -d ' ')" -ge "$count" ] && return 0
+    now="$(hotkey_log "$pid")"
+    if [ "$(printf '%s\n' "$now" | grep -c .)" -ge "$count" ]; then
+      [ "$now" = "$prev" ] && return 0
+      prev="$now"
+      sleep 0.5
+      continue
+    fi
     sleep 0.25
   done
+  echo "  note: hotkey log has fewer than $count lines after 10 s" >&2
 }
 
 scenario_smoke() {
