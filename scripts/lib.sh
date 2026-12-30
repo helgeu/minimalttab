@@ -118,9 +118,33 @@ release_run_lock() {
   LOCK_OWNED=
 }
 
-# PIDs of running MinimAltTab processes (read only; never used to kill).
+# True when the executable path belongs to a Debug build (any worktree). The
+# Debug build has the bundle ID `.dev`; the installed release does not.
+is_debug_binary() {
+  case "${1:-}" in
+    */Debug/MinimAltTab.app/Contents/MacOS/MinimAltTab) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+# PIDs of running MinimAltTab processes: Debug builds only (read only; never
+# used to kill). The installed release is not listed; see release_instances.
 running_instances() {
-  pgrep -x MinimAltTab 2>/dev/null || true
+  local pid
+  for pid in $(pgrep -x MinimAltTab 2>/dev/null || true); do
+    is_debug_binary "$(ps -p "$pid" -o comm= 2>/dev/null)" && echo "$pid"
+  done
+  return 0
+}
+
+# PIDs of running MinimAltTab processes that are not Debug builds (the owner's
+# release). e2e leaves them alone. Their event tap sees Option+Tab too.
+release_instances() {
+  local pid
+  for pid in $(pgrep -x MinimAltTab 2>/dev/null || true); do
+    is_debug_binary "$(ps -p "$pid" -o comm= 2>/dev/null)" || echo "$pid"
+  done
+  return 0
 }
 
 recorded_instance() {
