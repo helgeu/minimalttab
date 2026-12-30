@@ -90,7 +90,7 @@ run() {
 
 cleanup() {
   if [ "$MOUNTED" -eq 1 ]; then hdiutil detach "$MNT" -force -quiet || true; MOUNTED=0; fi
-  if [ -n "$WORK" ]; then rm -rf "$WORK"; fi
+  if [ "${WORK:0:1}" = "/" ]; then rm -rf "$WORK"; fi
 }
 
 # ---- Steps -------------------------------------------------------------------
@@ -235,14 +235,19 @@ release_main() {
   echo "release: done: $final_dmg"
 }
 
-# $1 = checked dmg, $2 = final dmg path, $3 = app, $4 = 1 to write the .sha256.
+# $1 = checked dmg, $2 = final dmg path, $3 = app, $4 = 1 for a notarized build:
+# write the app and the .sha256. An unnotarized build leaves an earlier notarized app alone.
 publish() {
   if [ "$DRY" -eq 1 ]; then
-    echo "+ (publish) move dmg and app to $OUT${4:+; write .sha256 when notarized}"
+    if [ "$4" -eq 1 ]; then echo "+ (publish) move dmg and app to $OUT; write .sha256"
+    else echo "+ (publish) move dmg to $OUT"; fi
     return 0
   fi
-  rm -rf "${OUT:?}/$APP_NAME" "$2" "$2.sha256"
-  ditto "$3" "$OUT/$APP_NAME"
+  rm -rf "$2" "$2.sha256"
+  if [ "$4" -eq 1 ]; then
+    rm -rf "${OUT:?}/$APP_NAME"
+    ditto "$3" "$OUT/$APP_NAME"
+  fi
   mv -f "$1" "$2"
   if [ "$4" -eq 1 ]; then
     (cd "$(dirname "$2")" && shasum -a 256 "$(basename "$2")" >"$(basename "$2").sha256")
