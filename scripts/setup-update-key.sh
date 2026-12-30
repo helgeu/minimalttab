@@ -97,12 +97,13 @@ preflight() {
 
 # Print the public key; make the key first when none exists. Never prints the private key.
 ensure_key() {
-  local pub=""
+  local pub="" gen=""
   if pub="$("$GENERATE_KEYS" -p 2>/dev/null)" && [ -n "$pub" ]; then
     echo "An update key already exists in your keychain; it is reused." >&2
   else
     info "No key yet: generating one in the login keychain" >&2
-    "$GENERATE_KEYS" >/dev/null || die "generate_keys failed (allow keychain access when asked)"
+    # Sparkle prints its errors on stdout ("User canceled ..."). Default mode prints only the public key.
+    gen="$("$GENERATE_KEYS" 2>&1)" || die "generate_keys failed (allow keychain access when asked): $gen"
     pub="$("$GENERATE_KEYS" -p)" || die "generate_keys -p found no key after generation"
   fi
   printf '%s\n' "$pub"

@@ -8,6 +8,10 @@ TMP="$(mktemp -d "${TMPDIR:-/tmp}/setup-update-key-test.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 fails=0
 
+# GNU stat first (Linux CI), BSD stat second (macOS). GNU "stat -f" is "filesystem status" and
+# prints text on stdout even for a bad format, so BSD must not go first.
+mode_of() { stat -Lc %a "$1" 2>/dev/null || stat -f %Lp "$1"; }
+
 fail() {
   echo "FAIL: $*" >&2
   fails=$((fails + 1))
@@ -17,7 +21,7 @@ PRIV="STUB-PRIVATE-SEED-s3cr3tXYZ"
 PUB="STUBPUBLICKEYabc123="
 
 mkdir -p "$TMP/bin"
-for t in bash env cat grep tr head find mktemp rm dirname basename ls mkdir chmod stat touch; do
+for t in bash env cat grep tr head find mktemp rm dirname basename ls mkdir chmod stat touch sleep; do
   ln -sf "$(command -v "$t")" "$TMP/bin/$t"
 done
 cat >"$TMP/generate_keys" <<'EOF2'
@@ -35,6 +39,7 @@ case "${1:-}" in
     echo "$2" >"$STUB_LOG/exported.path"
     ;;
   "")
+    [ -z "${STUB_GEN_FAIL:-}" ] || { echo "ERROR: User canceled the authorization request"; exit 1; }
     touch "$STUB_LOG/keychain"
     echo "A key has been generated and saved in your keychain. <string>$STUB_PUB</string>"
     ;;
@@ -44,7 +49,11 @@ cat >"$TMP/bin/gh" <<'EOF2'
 #!/usr/bin/env bash
 echo "gh $*" >>"$STUB_LOG/argv.log"
 if [ "${1:-}" = "secret" ] && [ "${2:-}" = "set" ]; then
-  f="$(/usr/sbin/lsof -p $$ -a -d 0 -Fn 2>/dev/null | grep '^n' | head -n 1)"; stat -f %Lp "${f#n}" >"$STUB_LOG/secret.mode" 2>/dev/null || true
+  # The exported key file is the stdin of this stub; generate_keys -x logged its path.
+  p="$(cat "$STUB_LOG/exported.path")"
+  { stat -Lc %a "$p" 2>/dev/null || stat -f %Lp "$p"; } >"$STUB_LOG/secret.mode"
+  echo $PPID >"$STUB_LOG/script.pid"
+  [ -z "${STUB_GH_SLEEP:-}" ] || sleep "$STUB_GH_SLEEP"
   cat >"$STUB_LOG/secret.$3"
   [ -z "${STUB_GH_FAIL:-}" ] || { echo "gh: boom" >&2; exit 1; }
 fi
@@ -52,6 +61,8 @@ fi
 exit 0
 EOF2
 chmod +x "$TMP/generate_keys" "$TMP/bin/gh"
+
+prepare_keychain() { mkdir -p "$TMP/$1/log" && touch "$TMP/$1/log/keychain"; }
 
 # run <name> <args...>: sets rc, out; $WORK is the TMPDIR of the script.
 run() {
@@ -126,8 +137,38 @@ expect_no_tmp fresh
 expect_out "$PUB" "public key shown"
 [ "$(grep -c -F "$PUB" "$TMP/fresh/out")" -ge 1 ] || fail "public key missing"
 
+# ---- generate_keys failure text reaches the owner ----
+STUB_GEN_FAIL=1 run genfail
+expect_rc 1 "generate_keys failure"
+expect_out "User canceled the authorization request" "generate_keys error text"
+expect_no_tmp genfail
+
+# ---- signals: exit 130 and no temp dir ----
+# check-guards.sh allows only terminate_pid (SIGTERM). INT and HUP share one trap line, so a
+# static check covers them.
+# shellcheck source=scripts/lib.sh
+source "$HERE/../lib.sh"
+prepare_keychain sig
+LOG="$TMP/sig/log"
+WORK="$TMP/sig/tmp"
+mkdir -p "$WORK"
+env PATH="$TMP/bin" TMPDIR="$WORK" STUB_LOG="$LOG" STUB_PUB="$PUB" STUB_PRIV="$PRIV" STUB_GH_SLEEP=2 \
+  MTT_GENERATE_KEYS="$TMP/generate_keys" "$SCRIPT" >"$TMP/sig/out" 2>&1 </dev/null &
+bg=$!
+tries=0
+until [ -f "$LOG/script.pid" ] || [ "$tries" -ge 50 ]; do
+  sleep 0.1
+  tries=$((tries + 1))
+done
+[ -f "$LOG/script.pid" ] || fail "signal: script did not reach gh"
+terminate_pid "$(cat "$LOG/script.pid")" || true
+rc=0
+wait "$bg" || rc=$?
+[ "$rc" -eq 130 ] || fail "signal: exit $rc, want 130"
+expect_no_tmp "signal"
+grep -q "^  trap 'exit 130' INT TERM HUP$" "$SCRIPT" || fail "trap line must name INT TERM HUP"
+
 # ---- existing key: reused, never regenerated ----
-prepare_keychain() { mkdir -p "$TMP/$1/log" && touch "$TMP/$1/log/keychain"; }
 prepare_keychain reuse
 run reuse
 expect_rc 0 "reuse run"
@@ -158,7 +199,7 @@ prepare_keychain backup
 run backup --backup "$TMP/backup.key"
 expect_rc 0 "backup"
 [ "$(cat "$TMP/backup.key")" = "$PRIV" ] || fail "backup content wrong"
-[ "$(stat -f %Lp "$TMP/backup.key")" = "600" ] || fail "backup mode is not 600"
+[ "$(mode_of "$TMP/backup.key")" = "600" ] || fail "backup mode is not 600"
 if grep -q 'gh secret' "$LOG/argv.log"; then fail "backup set a secret"; fi
 expect_no_private backup
 expect_out "$PUB" "backup shows the public key"
