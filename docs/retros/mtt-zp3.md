@@ -241,3 +241,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: The owner check waited about a day for an answer.
 - Change: nothing
+
+## 2026-12-30 mtt-zp3.139: Permission text and settings link for macOS 14 to 27.3 (System & App Protection Override)
+- Went wrong: First review found the wrong button name
+- Slowed us: Owner checklist waited for the GUI slot
+- Change: none
