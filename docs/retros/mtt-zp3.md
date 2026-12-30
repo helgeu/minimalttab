@@ -311,3 +311,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The "real other-Space window" claim could not be confirmed: CG off-screen counts include ghost windows.
 - Slowed us: E2E permission block and two review rounds.
 - Change: none
+
+## 2026-12-30 mtt-zp3.121: Brave in fullscreen video: no Brave windows listed at all
+- Went wrong: The "real other-Space window" claim could not be confirmed: CG off-screen counts include ghost windows.
+- Slowed us: E2E permission block and two review rounds.
+- Change: none
