@@ -652,7 +652,7 @@ scenario_offspace() {
   count="$(panel_count)"
   soft_eq "${count:-none}" "4" "two windows in full screen: cached fixture windows still 4"
   front="$(e2e front --field title 2>/dev/null || true)"
-  echo "  front title after Option+Tab commit: ${front:-none}"
+  echo "  front title after the panel was opened and cancelled with Esc: ${front:-none}"
   touch "$gate/go1"
   wait_gate 2
   ensure_fixture_front_any "$pid"

@@ -28,6 +28,7 @@ final class AppWorker: @unchecked Sendable {
 
   private var known: [(element: AXUIElement, id: UInt64)] = []
   private var destroyed: [AXUIElement] = []
+  private var failingSince: [UInt64: Int] = [:]
   private var counter: UInt64 = 0
   private var refreshPending = false
   private var failures = 0
@@ -237,14 +238,21 @@ final class AppWorker: @unchecked Sendable {
     listed: [(element: AXUIElement, id: UInt64)]
   ) -> [(element: AXUIElement, id: UInt64)] {
     let missing = known.filter { old in !listed.contains { CFEqual($0.element, old.element) } }
+    let now = Self.nowMilliseconds()
     let probes = missing.map { entry -> KnownWindowProbe in
       var role: CFTypeRef?
       let code = AXUIElementCopyAttributeValue(entry.element, kAXRoleAttribute as CFString, &role)
       return KnownWindowProbe(
         id: entry.id, destroyed: destroyed.contains { CFEqual($0, entry.element) },
-        readCode: code.rawValue)
+        readCode: code.rawValue, failingSinceMilliseconds: failingSince[entry.id])
     }
-    let keep = Set(OffSpaceKeep.kept(probes))
+    let decisions = OffSpaceKeep.decide(probes, nowMilliseconds: now)
+    failingSince = decisions.reduce(into: [:]) { result, decision in
+      if decision.keep, let since = decision.failingSinceMilliseconds {
+        result[decision.id] = since
+      }
+    }
+    let keep = Set(decisions.filter(\.keep).map(\.id))
     return missing.filter { keep.contains($0.id) }
   }
 
