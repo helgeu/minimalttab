@@ -7,16 +7,16 @@ and the decisions.
 ## Goal
 
 A small, reliable macOS menu bar app for daily window switching.
-Option+Tab shows the windows on the current Space, most recent first, and
+Option+Tab shows the windows of all Spaces, most recent first, and
 switches to the selected window.
 
 ## Decisions
 
 | Area | Decision |
 |---|---|
-| Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. No cancel key. |
+| Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. Command or Control closes the panel without a switch. |
 | Item | App icon + window title. If the title is empty, use the app name. |
-| Windows | Current Space, minimized windows, windows of hidden apps. No fullscreen windows in v1. |
+| Windows | Standard windows of all Spaces (the cache does not filter by Space), minimized windows, windows of hidden apps, full-screen windows (no filter). |
 | Order | MRU (most recently used first). Start-up order comes from `CGWindowList` z-order. |
 | Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
 | Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |
@@ -26,7 +26,7 @@ switches to the selected window.
 | Style | Functional core, imperative shell. See `docs/ARCHITECTURE.md`. |
 | Project | `project.yml` + xcodegen. The `.xcodeproj` is generated and not committed. |
 | Signing (dev) | Apple Development certificate. Team ID lives in git-ignored `Local.xcconfig`. |
-| Distribution | Developer ID + notarization. GitHub Releases + Homebrew tap `helgeu/homebrew-tap`. No Mac App Store (the sandbox blocks the AX window API). |
+| Distribution | Developer ID + notarization. dmg on GitHub Releases. Homebrew tap deferred. No Mac App Store (the sandbox blocks the AX window API). |
 | Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release step `mtt-zp3.9` uses the computed version, tags the commit, and publishes. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
 | License | MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo. |
