@@ -35,7 +35,7 @@ scratch files"), not what to avoid.
 - **Naming.** Display name is `MinimAltTab` (app bundle, menu, dialogs, README and docs prose,
   user-facing script messages). Technical names stay lowercase `minimalttab` (bundle ID, repo,
   targets, folders, Swift module, Logger subsystem, beads prefix). The Debug build adds the
-  suffix `.dev` to the bundle ID and shows `MinimAltTab Dev` as its name (see `docs/GOTCHAS.md`).
+  suffix `.dev` to the bundle ID and is named `MinimAltTab Dev` (file `MinimAltTab Dev.app`) (see `docs/GOTCHAS.md`).
 - **Own processes only.** Act only on processes that you started. Stop a
   process by its recorded PID, not by app name. Start and stop MinimAltTab and run e2e through
   the scripts; they take the run lock (`docs/TESTING.md`).

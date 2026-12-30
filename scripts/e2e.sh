@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
-# mtte2e.app and MinimAltTab.app (not for the terminal). Takes the run lock. Acts only on processes that it started.
+# mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
 # Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
@@ -60,7 +60,7 @@ require_permission() {
     smoke | record) return 0 ;;
   esac
   if ! run_dump --settle 0 >/dev/null 2>&1; then
-    echo "e2e BLOCKED: MinimAltTab.app has no System & App Protection Override permission." >&2
+    echo "e2e BLOCKED: MinimAltTab Dev.app has no System & App Protection Override permission." >&2
     echo "App: $APP" >&2
     permission_help
     exit 3
@@ -188,7 +188,7 @@ scenario_hotkey() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab Dev.app has no System & App Protection Override permission? ($APP)"
 
   start_fixture_front "Alpha"
   fx clear-text
@@ -272,7 +272,7 @@ start_instance_ready() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab Dev.app has no System & App Protection Override permission? ($APP)"
 }
 
 scenario_switch() {
