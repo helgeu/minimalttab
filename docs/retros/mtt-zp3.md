@@ -266,3 +266,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First run's log showed the identity name; fixed by PR #82
 - Slowed us: nothing
 - Change: none
+
+## 2026-12-30 mtt-zp3.133: Publish the GitHub release with the GitVersion tag
+- Went wrong: Tag v0.1.0 has a v prefix but GitVersion.yml tag-prefix is empty, so GitVersion may ignore it; first CDN request for the dmg cached a 404 for about 3 minutes
+- Slowed us: CI runner queue
+- Change: Decide: add tag 0.1.0 or set tag-prefix to [vV]?
