@@ -326,3 +326,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: A round icon is impossible on macOS 26+ (system squircle). About needed two clicks; the owner caught it, and e2e `about` now covers it.
 - Slowed us: Several manual main merges and the e2e permission loss.
 - Change: none
+
+## 2026-12-30 mtt-zp3.159: Release 0.2.0
+- Went wrong: First 0.2.0 run leaked the identity name in an xcodebuild env dump; fixed by PR #103; run deleted
+- Slowed us: one extra build and PR
+- Change: none
