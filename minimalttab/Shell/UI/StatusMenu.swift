@@ -3,9 +3,9 @@ import AppKit
 @MainActor
 func makeStatusMenu(
   version: String, permission: PermissionState, loginStatus: LoginItemStatus,
-  displayEntries: [DisplayMenuEntry],
+  displayEntries: [DisplayMenuEntry], canForgetSetups: Bool,
   target: AnyObject, showAbout: Selector, openSettings: Selector, toggleLogin: Selector,
-  chooseDisplay: Selector
+  chooseDisplay: Selector, forgetSetups: Selector
 ) -> NSMenu {
   let menu = NSMenu()
   let title = NSMenuItem(title: "MinimAltTab \(version)", action: nil, keyEquivalent: "")
@@ -28,6 +28,7 @@ func makeStatusMenu(
   menu.addItem(.separator())
   let displays = NSMenuItem(title: PanelDisplay.menuTitle, action: nil, keyEquivalent: "")
   let submenu = NSMenu(title: PanelDisplay.menuTitle)
+  submenu.autoenablesItems = false
   for entry in displayEntries {
     let item = NSMenuItem(title: entry.title, action: chooseDisplay, keyEquivalent: "")
     item.target = target
@@ -35,6 +36,11 @@ func makeStatusMenu(
     item.state = entry.isChecked ? .on : .off
     submenu.addItem(item)
   }
+  submenu.addItem(.separator())
+  let forget = NSMenuItem(title: PanelDisplay.forgetTitle, action: forgetSetups, keyEquivalent: "")
+  forget.target = target
+  forget.isEnabled = canForgetSetups
+  submenu.addItem(forget)
   displays.submenu = submenu
   menu.addItem(displays)
   menu.addItem(.separator())

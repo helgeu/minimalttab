@@ -107,25 +107,27 @@ final class AppWorker: @unchecked Sendable {
   /// Safe from any thread. Reads the focused window of the app and delivers its
   /// id and the center of its frame (global display coordinates, top-left origin).
   /// It reads a few attributes. It does not read the whole window list, unless
-  /// the focused window is new. An app with no focused window delivers nil.
+  /// the focused window is new. Any failed read (no focused
+  /// window or an AX error) delivers nil, so the stored focus centre never goes stale.
   func requestFocusRead() {
     queue.async { [self] in
       guard !stopped else { return }
       var value: CFTypeRef?
       let result = AXUIElementCopyAttributeValue(
         app, kAXFocusedWindowAttribute as CFString, &value)
-      if result == .noValue {
-        deliverFocus(pid, nil, nil)
-        return
-      }
       guard
         result == .success,
         let focused = value, CFGetTypeID(focused) == AXUIElementGetTypeID()
-      else { return }
+      else {
+        deliverFocus(pid, nil, nil)
+        return
+      }
       let element = focused as! AXUIElement
       if known.first(where: { CFEqual($0.element, element) }) == nil { refresh() }
       if let match = known.first(where: { CFEqual($0.element, element) }) {
         deliverFocus(pid, match.id, center(of: element))
+      } else {
+        deliverFocus(pid, nil, nil)
       }
     }
   }
