@@ -256,3 +256,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: the implementer pasted codesign output with the owner's identity and team ID into the PR body (incident mtt-zp3.143)
 - Slowed us: e2e waited for the owner's grant
 - Change: none
+
+## 2026-12-30 mtt-zp3.155: Panel hides windows past row 12; older apps look missing
+- Went wrong: Indicator layout was not seen on screen by the implementer; the reviewer rendered it offscreen.
+- Slowed us: First e2e run hit a focus/setup failure.
+- Change: none
