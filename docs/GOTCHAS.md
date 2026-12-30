@@ -7,6 +7,7 @@
 - **`bd init` copies the global git hook.** It copies the global pre-commit hook (with fixed Nix store paths) into `.beads/hooks/pre-commit` and sets `core.hooksPath=.beads/hooks`. Fix: this repo uses its own `.githooks/`. Run `scripts/install-hooks.sh` after you clone. If a `bd` command changes `core.hooksPath` again, run the script again.
 - **`swift-format` comes with Xcode.** Call it as `xcrun swift-format`. Use that copy.
 - **macOS has no `timeout` and no `python`.** Use `python3`.
+- **Same bundle ID plus a different signature breaks the permission.** macOS stores the Accessibility-type permission per bundle ID with a code requirement. A Developer ID release in `/Applications` and an Apple Development Debug build had the same ID, so every Debug build and e2e run was BLOCKED (2026-12-30, mtt-zp3.158). Debug builds now use `io.github.helgeu.minimalttab.dev` and the name `MinimAltTab Dev`. The Logger subsystem stays `io.github.helgeu.minimalttab`: no script matches it against the bundle ID (e2e filters by `processID`). The owner grants the permission once to the `.dev` app; it then covers every worktree build with the same signing identity.
 
 ## Git hooks and secrets
 
