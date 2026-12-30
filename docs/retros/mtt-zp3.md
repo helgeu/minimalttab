@@ -276,3 +276,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: CI runner queue
 - Change: none
+
+## 2026-12-30 mtt-zp3.153: Window coverage: compare-windows.sh diagnostic + e2e coverage scenario
+- Went wrong: First version could leave window titles in $TMPDIR on Ctrl-C (review MAJOR).
+- Slowed us: One unexplained coverage failure with 0 windows.
+- Change: none
