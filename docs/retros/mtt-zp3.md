@@ -291,3 +291,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: A squash merge created gitleaks findings that no PR commit showed (follow-up mtt-zp3.149).
 - Slowed us: The gate of every PR failed until the fix.
 - Change: nothing
+
+## 2026-12-30 mtt-zp3.158: Debug builds share the release bundle ID, so installing the release breaks e2e permission
+- Went wrong: Installing the Developer ID release replaced the permission entry for the shared bundle ID and blocked all e2e.
+- Slowed us: Two agents blocked before the cause was found.
+- Change: Debug builds use a separate bundle ID.
