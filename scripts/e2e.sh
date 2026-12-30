@@ -462,25 +462,31 @@ signpost_log() {
 }
 
 # One click on "About MinimAltTab" must show the panel in front of the active app,
-# every time. Five rounds: the fixture is frontmost, one click, then the top window
-# is ours at 0.3 s and still ours at 2 s (the panel drops from floating to normal).
+# every time. Six rounds: the fixture is frontmost, one click (two quick clicks in round 6),
+# then the top window is ours at 0.3 s and at 2 s, at layer 0 (the panel level is back to normal).
 scenario_about() {
   start_instance_ready
-  local app_pid pid round top0 top2
+  local app_pid pid round top0 top2 layer2
   app_pid="$(recorded_instance)"
   start_fixture_front "Alpha"
   pid="$(fixture_pid)"
-  for round in 1 2 3 4 5; do
+  for round in 1 2 3 4 5 6; do
     ensure_fixture_front Alpha "$pid"
     e2e menu-item "About MinimAltTab" --pid "$app_pid" >/dev/null || die "round $round: menu click failed"
+    if [ "$round" = 6 ]; then
+      # Two clicks in quick succession, as a user can do.
+      e2e menu-item "About MinimAltTab" --pid "$app_pid" >/dev/null || die "round $round: second click failed"
+    fi
     sleep 0.3
     top0="$(e2e top-window --field pid)"
     sleep 1.7
     top2="$(e2e top-window --field pid)"
-    echo "round $round: top pid at 0.3 s=$top0, at 2 s=$top2 (app $app_pid, fixture $pid, front $(e2e front --field pid))"
+    layer2="$(e2e top-window --field layer)"
+    echo "round $round: top pid at 0.3 s=$top0, at 2 s=$top2, layer at 2 s=$layer2 (app $app_pid, fixture $pid)"
     assert_eq "$top0" "$app_pid" "round $round: About panel on top at 0.3 s"
     assert_eq "$top2" "$app_pid" "round $round: About panel on top at 2 s"
-    e2e close-windows --pid "$app_pid" >/dev/null || true
+    assert_eq "$layer2" "0" "round $round: panel level back to normal at 2 s"
+    e2e close-windows --pid "$app_pid" >/dev/null || die "round $round: close-windows failed"
     sleep 0.5
   done
   [ "$FAILURES" -eq 0 ] || die "about: $FAILURES failed checks"

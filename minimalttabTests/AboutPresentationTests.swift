@@ -54,4 +54,19 @@ final class AboutPresentationTests: XCTestCase {
     XCTAssertNil(AboutPresentation.pickPanel(from: hidden))
     XCTAssertNil(AboutPresentation.pickPanel(from: []))
   }
+
+  func testPanelLevelIsNormalAfterTwoOpensWithinTheDelay() {
+    var level = AboutPanelLevel()
+    level.lift()
+    level.lift()
+    XCTAssertEqual(level.current, .floating)
+    level.restore()
+    XCTAssertEqual(level.current, .normal)
+  }
+
+  func testPanelLevelRestoreWithoutAnOpenIsNormal() {
+    var level = AboutPanelLevel()
+    level.restore()
+    XCTAssertEqual(level.current, .normal)
+  }
 }

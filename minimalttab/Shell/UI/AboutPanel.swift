@@ -2,13 +2,15 @@ import AppKit
 
 @MainActor
 enum AboutPanel {
+  private static var level = AboutPanelLevel()
+  private static var restoreTask: Task<Void, Never>?
+
   /// A menu bar app is not active when its menu item fires. `activate()` is only a request
   /// (cooperative activation, macOS 14) and may land late or not at all, so the panel is
   /// also lifted above other apps' windows for a moment (`AboutPresentation.steps`).
   static func show() {
     let info = Bundle.main.infoDictionary
     var panel: NSWindow?
-    var level = NSWindow.Level.normal
     for step in AboutPresentation.steps {
       switch step {
       case .requestActivation:
@@ -20,20 +22,21 @@ enum AboutPanel {
           .credits: credits(AppInfo.aboutLinks),
         ])
         panel = aboutWindow()
-        level = panel?.level ?? .normal
       case .liftAboveOtherApps:
+        restoreTask?.cancel()
+        level.lift()
         panel?.level = .floating
       case .makeKey:
         panel?.makeKeyAndOrderFront(nil)
       case .orderFrontRegardless:
         panel?.orderFrontRegardless()
       case .restoreLevel:
-        if let panel {
-          let restore = level
-          Task { @MainActor in
-            try? await Task.sleep(for: .seconds(AboutPresentation.restoreDelay))
-            panel.level = restore
-          }
+        guard let panel else { break }
+        restoreTask = Task { @MainActor in
+          try? await Task.sleep(for: .seconds(AboutPresentation.restoreDelay))
+          guard !Task.isCancelled else { return }
+          level.restore()
+          panel.level = .normal
         }
       }
     }
