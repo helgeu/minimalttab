@@ -18,6 +18,10 @@ struct WindowCache: Equatable, Sendable {
   /// Subrole of each window id from the last time it was visible. It also holds
   /// windows that the rules drop, such as a real dialog.
   var visibleSubroles: [UInt64: VisibleSubrole] = [:]
+  /// True after the start-up seed ran.
+  var isSeeded = false
+  /// Windows the user focused before the seed ran, most recent first.
+  var focusedBeforeSeed: [UInt64] = []
 }
 
 enum WindowChange: Equatable, Sendable {
@@ -76,11 +80,19 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
     guard cache.windows.contains(where: { $0.id == id && $0.pid == pid }) else { return cache }
     var next = cache
     next.mru = cache.mru.touching(id)
+    if !cache.isSeeded {
+      next.focusedBeforeSeed = MRUList(order: [id] + cache.focusedBeforeSeed).order
+    }
     return next
 
   case .seeded(let frontToBack):
+    guard !cache.isSeeded else { return cache }
     var next = cache
-    next.mru = StartupOrder.seeded(cache.mru, windows: cache.windows, frontToBack: frontToBack)
+    next.mru = StartupOrder.seeded(
+      cache.mru, windows: cache.windows, frontToBack: frontToBack,
+      focusedBefore: cache.focusedBeforeSeed)
+    next.isSeeded = true
+    next.focusedBeforeSeed = []
     return next
   }
 }

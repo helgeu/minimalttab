@@ -156,4 +156,54 @@ final class RoleLogLimiterTests: XCTestCase {
     _ = limiter.lines(for: [], nowSeconds: 5)
     XCTAssertEqual(limiter.lines(for: [failure], nowSeconds: 6).map(\.count), [1])
   }
+
+  private func attributeRead(
+    title: String, minimized: Bool, subrole: String?, codes: Int32
+  ) -> WindowRoleRead {
+    WindowRoleRead(
+      info: WindowInfo(
+        id: 1, windowID: nil, pid: 1, bundleID: nil, appName: "", title: title,
+        isMinimized: minimized, isAppHidden: false, role: "AXWindow", subrole: subrole),
+      roleCode: 0, titleCode: codes, minimizedCode: codes, subroleCode: codes)
+  }
+
+  func testFailedReadsKeepTheLastGoodAttributes() {
+    let kept = KeptAttributes(title: "Doc", isMinimized: true, subrole: "AXStandardWindow")
+    let result = WindowReadRetry.resolve(
+      reads: [attributeRead(title: "", minimized: false, subrole: nil, codes: -25204)],
+      lastKnown: [:], lastAttributes: [1: kept])
+    XCTAssertEqual(result.windows.first?.title, "Doc")
+    XCTAssertEqual(result.windows.first?.isMinimized, true)
+    XCTAssertEqual(result.windows.first?.subrole, "AXStandardWindow")
+    XCTAssertEqual(result.attributes[1], kept)
+  }
+
+  func testGoodReadsReplaceTheKeptAttributes() {
+    let kept = KeptAttributes(title: "Old", isMinimized: true, subrole: "AXDialog")
+    let result = WindowReadRetry.resolve(
+      reads: [attributeRead(title: "New", minimized: false, subrole: nil, codes: 0)],
+      lastKnown: [:], lastAttributes: [1: kept])
+    XCTAssertEqual(result.windows.first?.title, "New")
+    XCTAssertEqual(result.windows.first?.isMinimized, false)
+    XCTAssertNil(result.windows.first?.subrole)
+    XCTAssertEqual(
+      result.attributes[1], KeptAttributes(title: "New", isMinimized: false, subrole: nil))
+  }
+
+  func testNewWindowShowsTheReadValuesWhenReadsFail() {
+    let result = WindowReadRetry.resolve(
+      reads: [attributeRead(title: "", minimized: false, subrole: nil, codes: -25204)],
+      lastKnown: [:])
+    XCTAssertEqual(result.windows.first?.title, "")
+    XCTAssertEqual(result.windows.first?.isMinimized, false)
+  }
+
+  func testFinalErrorDoesNotKeepOldAttributes() {
+    let kept = KeptAttributes(title: "Old", isMinimized: true, subrole: "AXDialog")
+    let result = WindowReadRetry.resolve(
+      reads: [attributeRead(title: "", minimized: false, subrole: nil, codes: -25212)],
+      lastKnown: [:], lastAttributes: [1: kept])
+    XCTAssertEqual(result.windows.first?.title, "")
+    XCTAssertEqual(result.windows.first?.isMinimized, false)
+  }
 }

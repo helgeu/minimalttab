@@ -70,4 +70,34 @@ final class StartupOrderTests: XCTestCase {
     cache = apply(cache, .seeded(frontToBack: [102, 101]))
     XCTAssertEqual(cache.mru.order, [2, 1])
   }
+
+  func testWindowFocusedBeforeTheSeedStaysInFront() {
+    let record = AppRecord(pid: 10, bundleID: nil, appName: "A", isHidden: false)
+    var cache = apply(WindowCache(), .appLaunched(record))
+    cache = apply(
+      cache,
+      .windowsReplaced(
+        pid: 10, [window(1, number: 101), window(2, number: 102), window(3, number: 103)]))
+    cache = apply(cache, .windowFocused(pid: 10, id: 3))
+    cache = apply(cache, .seeded(frontToBack: [101, 102, 103]))
+    XCTAssertEqual(cache.mru.order, [3, 1, 2])
+  }
+
+  func testFocusAfterTheSeedMovesToFrontAndDoesNotPin() {
+    let record = AppRecord(pid: 10, bundleID: nil, appName: "A", isHidden: false)
+    var cache = apply(WindowCache(), .appLaunched(record))
+    cache = apply(
+      cache, .windowsReplaced(pid: 10, [window(1, number: 101), window(2, number: 102)]))
+    cache = apply(cache, .seeded(frontToBack: [101, 102]))
+    cache = apply(cache, .windowFocused(pid: 10, id: 2))
+    XCTAssertEqual(cache.mru.order, [2, 1])
+    XCTAssertTrue(cache.focusedBeforeSeed.isEmpty)
+  }
+
+  func testPinnedWindowThatIsGoneIsDropped() {
+    let result = StartupOrder.seeded(
+      MRUList(order: [1, 2]), windows: [window(1, number: 101), window(2, number: 102)],
+      frontToBack: [102, 101], focusedBefore: [9, 1])
+    XCTAssertEqual(result.order, [1, 2])
+  }
 }

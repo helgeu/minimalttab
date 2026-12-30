@@ -6,6 +6,17 @@ struct WindowRoleRead: Equatable, Sendable {
   var info: WindowInfo
   /// `AXError.rawValue` of the role read; 0 is success.
   var roleCode: Int32
+  /// `AXError.rawValue` of the title, minimized and subrole reads; 0 is success.
+  var titleCode: Int32 = 0
+  var minimizedCode: Int32 = 0
+  var subroleCode: Int32 = 0
+}
+
+/// The last good title, minimized and subrole values of one window (mtt-zp3.140).
+struct KeptAttributes: Equatable, Sendable {
+  var title: String
+  var isMinimized: Bool
+  var subrole: String?
 }
 
 struct RoleFailure: Equatable, Sendable {
@@ -20,6 +31,8 @@ struct RoleResolution: Equatable, Sendable {
   var heldBack: [UInt64]
   /// Last good role of each window that is still in the list.
   var roles: [UInt64: String]
+  /// Last good title, minimized and subrole values of each window that is still in the list.
+  var attributes: [UInt64: KeptAttributes] = [:]
   /// Every transient role failure of this read, for the logs.
   var failures: [RoleFailure]
 
@@ -35,11 +48,17 @@ enum WindowReadRetry {
   /// Pure. A good read replaces the role. A transient failure keeps the old role, or
   /// holds the window back when it has none. Another error is final: the window goes
   /// on as read. A window that left the list is not in `roles` any more.
-  static func resolve(reads: [WindowRoleRead], lastKnown: [UInt64: String]) -> RoleResolution {
+  static func resolve(
+    reads: [WindowRoleRead], lastKnown: [UInt64: String],
+    lastAttributes: [UInt64: KeptAttributes] = [:]
+  ) -> RoleResolution {
     var result = RoleResolution(windows: [], heldBack: [], roles: [:], failures: [])
     for read in reads {
       var info = read.info
       let id = info.id
+      keepAttributes(&info, read, last: lastAttributes[id])
+      result.attributes[id] = KeptAttributes(
+        title: info.title, isMinimized: info.isMinimized, subrole: info.subrole)
       guard isTransient(code: read.roleCode) else {
         if let role = info.role { result.roles[id] = role }
         result.windows.append(info)
@@ -55,6 +74,17 @@ enum WindowReadRetry {
       result.windows.append(info)
     }
     return result
+  }
+
+  /// A transient failure of the title, minimized or subrole read keeps the last good
+  /// value. A window with no known value shows the value that was read.
+  private static func keepAttributes(
+    _ info: inout WindowInfo, _ read: WindowRoleRead, last: KeptAttributes?
+  ) {
+    guard let last else { return }
+    if isTransient(code: read.titleCode) { info.title = last.title }
+    if isTransient(code: read.minimizedCode) { info.isMinimized = last.isMinimized }
+    if isTransient(code: read.subroleCode) { info.subrole = last.subrole }
   }
 }
 
