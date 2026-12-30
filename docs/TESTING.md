@@ -16,17 +16,31 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
 
 1. A GUI session. Someone must be logged in. The scenarios bring the fixture
    window to the front for a few seconds.
-2. **Ghostty needs Device Control and Data Access.** This is the macOS 27.0 to
-   27.2 name of the Accessibility privacy pane. Open System Settings, Privacy &
-   Security, Device Control and Data Access, and switch Ghostty on. Scripts that
-   run in Ghostty use the permission of Ghostty (the "responsible process").
-3. Check the permission:
+2. **`mtte2e.app` and `MinimAltTab.app` hold the permission, not the terminal.**
+   On macOS 27.3 the pane is System Settings, Privacy & Security, **System &
+   App Protection Override** (it was Device Control and Data Access on 27.0 to
+   27.2). Click +, pick the app, choose **Override System Protections** (not
+   Choose Apps: it blocks key events and window reads), confirm, enter the
+   password. Do this once for `build/Build/Products/Debug/mtte2e.app` and once
+   for `MinimAltTab.app`. The terminal (Ghostty) needs no grant. Remove Ghostty
+   from System & App Protection Override (and from Device Control and Data
+   Access if it is still listed). Source:
+   https://support.apple.com/en-us/149699
+3. Why: macOS gives the permission to the "responsible" app. A process that a
+   terminal starts counts as the terminal, so every process in that terminal
+   would inherit the grant. The scripts start both apps through LaunchServices
+   (`open -n -g -j -W -a <app> --stdout/--stderr <file> --args ...`, see
+   `run_as_app` in `scripts/lib.sh`), so each app is its own responsible app.
+   The app writes its exit code to the file of `--result-file`; the script
+   returns it. The app also writes its PID. After `MTT_APP_TIMEOUT` seconds
+   (default 60) the script stops the app by that PID and returns 124; `e2e.sh`
+   also stops running apps when it exits (Ctrl-C or a failed check). `MTT_E2E_DIRECT=1` runs the binary in the calling process (CI).
+4. Check the permission:
    ```bash
-   build/Build/Products/Debug/mtte2e trusted    # {"trusted":true}, exit 0
+   source scripts/lib.sh; run_e2e trusted    # {"trusted":true}, exit 0
    ```
-   If it prints `false`, `scripts/e2e.sh` stops with exit code 3 and a message.
-4. The `hotkey` scenario also needs the permission for MinimAltTab itself. It is
-   the same permission that the owner gave to the Debug build.
+   If it prints `false`, `scripts/e2e.sh` stops with exit code 3. It names the
+   app and prints the Settings path.
 5. Tools: Xcode, `xcodegen`, `shellcheck`, `gitleaks` (see the README).
 
 ## Commands
@@ -36,6 +50,9 @@ scripts/e2e.sh smoke      # fixture, activate, keys, modifiers, minimize, dump s
 scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
 scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
+scripts/e2e.sh panel      # running app lists windows that were never focused
+scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
+scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
@@ -58,12 +75,21 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
   on failure. Add `--field <key>` to print one raw value.
   `trusted`, `keys <spec> --expect-front-pid <pid> [--delay-ms N]`, `modifiers`,
   `front`, `windows <bundle-id> [--pid N]`, `activate <bundle-id> [title]`,
-  `fixture <action> [arg]`, `dump-window <title> --pid N` (reads a dump on stdin).
+  `fixture <action> [arg]`, `dump-window <title> --pid N` (reads a dump on stdin),
+  `cg-windows` (regular apps with CoreGraphics window counts; no permission, no titles).
   Key tokens: `tab`, `e`, `opt-down`, `opt-up`, `opt-tab` (Option held around
   one key), `shift-tab`. The helper checks the whole spec before it posts.
 - **`minimalttab --dump-windows`** (Debug builds only): prints the window cache
   as JSON (`schemaVersion`, `windows`, `mru`) and exits. It runs as its own
   process. Titles in the dump are real, so keep the output local.
+
+## A window seems to be missing from the panel
+
+Run `scripts/compare-windows.sh [minutes]`. It is read-only and prints no titles. It compares each regular app's CoreGraphics windows with the dump and lists `ax.*` errors per app from the log. Verdict `missing` means fewer dump windows than on-screen CG windows. Browsers can show a false `missing`: their popups and tool windows are CG windows that the dump rightly drops.
+
+### Known gaps
+
+Spaces and full screen are not scriptable, so no scenario covers a window on another Space or in a full-screen Space (see mtt-zp3.121 for Brave). `compare-windows.sh` shows them as off-screen CG windows. An off-screen CG window that the dump drops still gets `ok`, because it may be on another Space. Such a window can be missing from the panel (mtt-zp3.154).
 
 ## Scenarios
 
@@ -73,8 +99,10 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
 | `hotkey` | Starts MinimAltTab and waits for the log `evt=tap.created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
 | `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
+| `panel` | Starts MinimAltTab and the fixture with Alpha and Beta. Minimizes Beta and fronts Alpha. Then `fixture.sh busy on` and `open` of Gamma, Delta and Epsilon: these new windows keep their AX role reads slow for 1.2 s, so MinimAltTab gets -25204 on the role read while the window list read works. After `busy off`, it fronts Alpha, presses Option+Tab and reads `cache.snapshot`. The fixture must have 5 cached windows (`per_app=<pid>:5`). With the old `AppWorker` it has 2. Then it opens 9 more fixture windows and presses Option+Tab again: `panel.shown` has `raw` of 14 or more, `listed` equal to `raw`, and `visible` between 12 and `listed`. The run fails when the fixture is not frontmost (another app took focus); run it again. |
+| `coverage` | Starts two fixture apps (two PIDs): Alpha and Beta, Gamma and Delta. Minimizes Beta and Delta, then hides the second app. The dump must list all four with the right flags: Alpha normal; Beta minimized; Gamma hidden; Delta minimized and hidden. |
 | `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
-| `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
+| `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
 Status on 2026-12-28: `smoke` and `hotkey` pass. `windows` fails on `main`
@@ -134,13 +162,13 @@ Scenarios filter by `processID`, so lines of other instances never count.
 
 | Symptom | Cause and fix |
 |---|---|
-| `e2e BLOCKED` exit 3 | Ghostty has no Device Control and Data Access. Grant it, restart Ghostty. |
+| `e2e BLOCKED` exit 3 | The named app (`mtte2e.app` or `MinimAltTab.app`) has no System & App Protection Override. Add it once (see Prerequisites). Do not grant the terminal. |
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |
 | `no 'evt=tap.created' log` | MinimAltTab has no permission, or the log is late. Check the app menu. |
 | Option+Tab test inserts a tab | The hotkey does not swallow the key. This is a hotkey bug. Report the output. |
-| Stuck Option key | Run `build/Build/Products/Debug/mtte2e modifiers`. The helper releases keys itself; a crash is a helper bug. |
+| Stuck Option key | Run `source scripts/lib.sh; run_e2e modifiers`. The helper releases keys itself; a crash is a helper bug. |
 | Fixture left over | `scripts/fixture.sh quit` stops the fixture of this worktree by PID. |
 
 ## CI
@@ -179,21 +207,25 @@ the local run is the reference. Making it a push or PR job is a follow-up
 (`mtt-ale.14`); do it only after `windows` passes.
 
 
-## Checklist: mtt-zp3.2 (Device Control and Data Access permission)
+## Checklist: mtt-zp3.2, mtt-zp3.139 (Accessibility permission)
+
+Pane name `<pane>`: Accessibility (macOS 14 to 26), Device Control and Data Access
+(27.0 to 27.2), System & App Protection Override (27.3 and later).
 
 Setup: run `scripts/reset-permissions.sh`.
 
 1. Start the app with `scripts/run.sh`.
 2. A macOS prompt appears. It asks for permission.
-3. Click the menu bar icon. The menu shows
-   `Device Control and Data Access: Not allowed` and
-   `Open Device Control and Data Access Settings…`.
-4. Click `Open Device Control and Data Access Settings…`. System Settings opens
-   at Privacy & Security. Tell us if it opens the wrong page.
-5. Allow MinimAltTab in Device Control and Data Access.
-6. Wait a few seconds. Open the menu again. It shows
-   `Device Control and Data Access: Allowed`. The open-settings item is gone.
-   You did not restart the app.
+3. Click the menu bar icon. The menu shows `<pane>: Not allowed` and
+   `Open <pane> Settings…`.
+4. Click `Open <pane> Settings…`. System Settings opens at Privacy & Security.
+   On 27.3 and later an alert also lists the steps (click `<pane>`, +, choose
+   MinimAltTab, Override System Protections, OK on each warning, Allow System & App Protection
+   Override). Check that the alert is in front of System Settings and that the
+   button names match the sheet. Tell us if it opens the wrong page.
+5. Allow MinimAltTab in `<pane>`.
+6. Wait a few seconds. Open the menu again. It shows `<pane>: Allowed`. The
+   open-settings item is gone. You did not restart the app.
 7. Run `scripts/run.sh` again (rebuild). The menu still shows `Allowed`.
    No new prompt appears.
 
@@ -205,7 +237,7 @@ Setup: run `scripts/reset-permissions.sh`.
 | After a rename of the app bundle | Usually no | Same bundle ID and certificate. The Settings list can show the old name for a while. If the menu says "Not allowed", allow it again. |
 | During a first-start test | Yes, on purpose | `scripts/reset-permissions.sh` clears the permission so you can test the first-start request. |
 | First install of a released version | Yes, once | Releases use the Developer ID certificate. macOS treats it as a different signer. |
-| macOS 27.3 update | Maybe | Apple splits the Device Control and Data Access pane into two. Check the menu status after the update. |
+| macOS 27.3 update | No | Earlier grants stay valid (https://developer.apple.com/news/?id=oqng0zjk). Check that the menu shows `System & App Protection Override: Allowed`. |
 
 ## Checklist: mtt-zp3.4 (window cache)
 

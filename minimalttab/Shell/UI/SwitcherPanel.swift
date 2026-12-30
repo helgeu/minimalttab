@@ -3,9 +3,9 @@ import AppKit
 /// Borderless panel that never takes focus. It shows a `PanelModel`.
 @MainActor
 final class SwitcherPanel {
-  private static let rowHeight: CGFloat = 36
+  private static let rowHeight = CGFloat(PanelMetrics.rowHeight)
   private static let width: CGFloat = 520
-  private static let padding: CGFloat = 10
+  private static let padding = CGFloat(PanelMetrics.padding)
 
   private let panel: NSPanel
   private let stack = NSStackView()
@@ -43,7 +43,7 @@ final class SwitcherPanel {
   func show(_ model: PanelModel, on screen: NSScreen?) {
     guard !model.rows.isEmpty else { return }
     render(model)
-    let height = CGFloat(model.rows.count) * (Self.rowHeight + 2) + Self.padding * 2
+    let height = Self.height(of: model)
     let visible =
       (screen ?? NSScreen.screens.first)?.visibleFrame
       ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
@@ -57,13 +57,18 @@ final class SwitcherPanel {
   func update(_ model: PanelModel) {
     guard panel.isVisible, !model.rows.isEmpty else { return }
     let frame = panel.frame
-    let height = CGFloat(model.rows.count) * (Self.rowHeight + 2) + Self.padding * 2
+    let height = Self.height(of: model)
     if abs(frame.height - height) > 0.5 {
       panel.setFrame(
         NSRect(x: frame.minX, y: frame.midY - height / 2, width: frame.width, height: height),
         display: true)
     }
     render(model)
+  }
+
+  private static func height(of model: PanelModel) -> CGFloat {
+    let indicators = (model.above > 0 ? 1 : 0) + (model.below > 0 ? 1 : 0)
+    return CGFloat(PanelMetrics.height(rows: model.rows.count, indicators: indicators))
   }
 
   func hide() {
@@ -75,10 +80,23 @@ final class SwitcherPanel {
       stack.removeArrangedSubview(old)
       old.removeFromSuperview()
     }
-    for row in model.rows.map(Self.rowView) {
+    var views = model.rows.map(Self.rowView)
+    if model.above > 0 { views.insert(Self.indicatorView("↑ \(model.above) more"), at: 0) }
+    if model.below > 0 { views.append(Self.indicatorView("↓ \(model.below) more")) }
+    for row in views {
       stack.addArrangedSubview(row)
       row.widthAnchor.constraint(equalTo: stack.widthAnchor).isActive = true
     }
+  }
+
+  private static func indicatorView(_ text: String) -> NSView {
+    let label = NSTextField(labelWithString: text)
+    label.font = .systemFont(ofSize: 12)
+    label.textColor = .secondaryLabelColor
+    label.alignment = .center
+    label.heightAnchor.constraint(equalToConstant: CGFloat(PanelMetrics.indicatorHeight))
+      .isActive = true
+    return label
   }
 
   private static func rowView(_ row: PanelRow) -> NSView {

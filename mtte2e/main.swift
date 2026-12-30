@@ -26,14 +26,25 @@ func emit(_ object: [String: Any]) {
   print(text)
 }
 
+/// `--result-file <path>` (anywhere) receives the exit code. `open -W` does not pass
+/// the exit code of an app through, so the scripts read it from this file.
+nonisolated(unsafe) var resultFile: String?
+
+func finish(_ code: Int32) -> Never {
+  if let path = resultFile {
+    try? "\(code)\n".write(toFile: path, atomically: true, encoding: .utf8)
+  }
+  exit(code)
+}
+
 func fail(_ message: String) -> Never {
   FileHandle.standardError.write(Data("mtte2e: \(message)\n".utf8))
-  exit(1)
+  finish(1)
 }
 
 func requireTrusted() throws {
   guard AXIsProcessTrusted() else {
-    throw Failure(message: "not trusted: grant Accessibility to the terminal app")
+    throw Failure(message: "not trusted: allow mtte2e.app in System & App Protection Override")
   }
 }
 
@@ -129,7 +140,7 @@ func installSignalHandlers(_ poster: KeyPoster) -> [DispatchSourceSignal] {
     let source = DispatchSource.makeSignalSource(signal: number, queue: .global())
     source.setEventHandler {
       poster.releaseAll()
-      exit(128 + number)
+      finish(128 + number)
     }
     source.resume()
     return source
@@ -140,7 +151,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|ax-record"
+        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record"
     )
   }
   let rest = Array(args.dropFirst())
@@ -148,7 +159,7 @@ func run(_ args: [String]) throws {
   case "trusted":
     let trusted = AXIsProcessTrusted()
     emit(["trusted": trusted])
-    if !trusted { exit(1) }
+    if !trusted { finish(1) }
   case "fixture":
     guard let action = rest.first else { throw Failure(message: "usage: fixture <action> [title]") }
     var info = ["action": action]
@@ -224,6 +235,34 @@ func run(_ args: [String]) throws {
       "titles": list.map(\.title).joined(separator: ","),
       "minimizedTitles": list.filter(\.minimized).map(\.title).joined(separator: ","),
     ])
+  case "cg-windows":
+    // Needs no permission. Prints counts only, never window titles.
+    let minSide = 50.0
+    let list = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
+    var counts: [pid_t: (on: Int, off: Int)] = [:]
+    for window in list where (window[kCGWindowLayer as String] as? Int) == 0 {
+      guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+        let bounds = window[kCGWindowBounds as String] as? [String: Double],
+        (bounds["Width"] ?? 0) >= minSide, (bounds["Height"] ?? 0) >= minSide
+      else { continue }
+      var entry = counts[pid] ?? (0, 0)
+      if (window[kCGWindowIsOnscreen as String] as? Bool) == true {
+        entry.on += 1
+      } else {
+        entry.off += 1
+      }
+      counts[pid] = entry
+    }
+    let apps = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular }
+    emit([
+      "apps": apps.map { app -> [String: Any] in
+        let entry = counts[app.processIdentifier] ?? (0, 0)
+        return [
+          "pid": Int(app.processIdentifier), "name": app.localizedName ?? "",
+          "onScreen": entry.on, "offScreen": entry.off, "isHidden": app.isHidden,
+        ]
+      }
+    ])
   case "ax-record":
     try requireTrusted()
     guard let pid = requestedPid, let target = NSRunningApplication(processIdentifier: pid) else {
@@ -279,8 +318,20 @@ if let index = arguments.firstIndex(of: "--field"), index + 1 < arguments.count 
   arguments.removeSubrange(index...(index + 1))
 }
 
+if let index = arguments.firstIndex(of: "--result-file"), index + 1 < arguments.count {
+  resultFile = arguments[index + 1]
+  arguments.removeSubrange(index...(index + 1))
+}
+
+if let index = arguments.firstIndex(of: "--app-pid-file"), index + 1 < arguments.count {
+  try? "\(getpid())\n".write(
+    toFile: arguments[index + 1], atomically: true, encoding: .utf8)
+  arguments.removeSubrange(index...(index + 1))
+}
+
 do {
   try run(arguments)
+  finish(0)
 } catch let failure as Failure {
   fail(failure.message)
 } catch {

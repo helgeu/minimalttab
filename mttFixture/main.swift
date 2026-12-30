@@ -2,6 +2,21 @@ import AppKit
 
 let commandName = Notification.Name("io.github.helgeu.mttFixture.command")
 
+/// While true, a new window is "busy" for its first 1.2 s: every AX role read blocks longer
+/// than the AX messaging timeout of MinimAltTab (0.25 s). The reader gets kAXErrorCannotComplete
+/// (-25204), while the window list read works (mtt-zp3.77). Set by the `busy` command.
+nonisolated(unsafe) var newWindowsBusy = false
+
+/// A window whose role reads are slow for a moment after it opens, like a window of a busy app.
+final class FixtureWindow: NSWindow {
+  private let busyUntil: Date = newWindowsBusy ? Date().addingTimeInterval(1.2) : .distantPast
+
+  override func accessibilityRole() -> NSAccessibility.Role? {
+    if Date() < busyUntil { Thread.sleep(forTimeInterval: 0.4) }
+    return super.accessibilityRole()
+  }
+}
+
 /// A window that reports the AXDialog subrole while visible, like a real dialog.
 final class DialogWindow: NSWindow {
   override func accessibilitySubrole() -> NSAccessibility.Subrole? { .dialog }
@@ -36,19 +51,23 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     (NSApp.keyWindow?.firstResponder as? NSTextView)?.string ?? ""
   }
 
+  private func makeWindow(title: String, index: Int, key: Bool) -> NSWindow {
+    let window = FixtureWindow(
+      contentRect: NSRect(x: 100 + index * 40, y: 300 - index * 40, width: 360, height: 200),
+      styleMask: [.titled, .closable, .miniaturizable],
+      backing: .buffered, defer: false)
+    window.title = title
+    window.isReleasedWhenClosed = false
+    let scroll = makeTextView()
+    window.contentView = scroll
+    window.makeFirstResponder(scroll.documentView)
+    if key { window.makeKeyAndOrderFront(nil) } else { window.orderBack(nil) }
+    return window
+  }
+
   func applicationDidFinishLaunching(_ notification: Notification) {
     windows = titles.enumerated().map { index, title in
-      let window = NSWindow(
-        contentRect: NSRect(x: 100 + index * 40, y: 300 - index * 40, width: 360, height: 200),
-        styleMask: [.titled, .closable, .miniaturizable],
-        backing: .buffered, defer: false)
-      window.title = title
-      window.isReleasedWhenClosed = false
-      let scroll = makeTextView()
-      window.contentView = scroll
-      window.makeFirstResponder(scroll.documentView)
-      window.makeKeyAndOrderFront(nil)
-      return window
+      makeWindow(title: title, index: index, key: true)
     }
     NSApp.activate()
     if let pidFile {
@@ -85,6 +104,11 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     case "unminimize": target?.deminiaturize(nil)
     case "close": target?.close()
     case "dialog": openDialog()
+    case "open":
+      if let title, target == nil {
+        windows.append(makeWindow(title: title, index: windows.count, key: false))
+      }
+    case "busy": newWindowsBusy = title == "on"
     case "hide": NSApp.hide(nil)
     case "unhide": NSApp.unhide(nil)
     case "report-text":

@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
-# Needs a GUI session and the Device Control and Data Access permission for the
-# terminal app. Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry]   (default: smoke)
+# Needs a GUI session and the System & App Protection Override permission for
+# mtte2e.app and MinimAltTab.app (not for the terminal). Takes the run lock. Acts only on processes that it started.
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -18,7 +18,9 @@ die() {
 }
 
 cleanup() {
+  stop_app_runs >/dev/null 2>&1 || true
   "$ROOT/scripts/fixture.sh" quit >/dev/null 2>&1 || true
+  stop_second_fixture
   stop_own_instance >/dev/null 2>&1 || true
   release_run_lock
 }
@@ -37,10 +39,27 @@ soft_eq() {
   fi
 }
 
+permission_help() {
+  echo "Open System Settings → Privacy & Security → System & App Protection Override." >&2
+  echo "Click +, pick the app, choose Override System Protections, confirm, enter your password." >&2
+  echo "Do not choose Choose Apps: it blocks key events and window reads." >&2
+  echo "Do not give the permission to the terminal." >&2
+}
+
 require_permission() {
-  if ! "$E2E_TOOL" trusted >/dev/null 2>&1; then
-    echo "e2e BLOCKED: the terminal has no Device Control and Data Access permission." >&2
-    echo "Grant it to Ghostty: System Settings → Privacy & Security → Device Control and Data Access" >&2
+  if ! run_e2e trusted >/dev/null 2>&1; then
+    echo "e2e BLOCKED: mtte2e.app has no System & App Protection Override permission." >&2
+    echo "App: $E2E_APP" >&2
+    permission_help
+    exit 3
+  fi
+  case "$scenario" in
+    smoke | record) return 0 ;;
+  esac
+  if ! run_dump --settle 0 >/dev/null 2>&1; then
+    echo "e2e BLOCKED: MinimAltTab.app has no System & App Protection Override permission." >&2
+    echo "App: $APP" >&2
+    permission_help
     exit 3
   fi
 }
@@ -54,7 +73,7 @@ fx() {
 }
 
 e2e() {
-  "$E2E_TOOL" "$@"
+  run_e2e "$@"
 }
 
 # Start the fixture, bring it to the front, and wait until it is frontmost.
@@ -92,7 +111,9 @@ send_keys_refocus() {
 
 dump_field() {
   local title="$1" field="$2"
-  "$APP_BINARY" --dump-windows | e2e dump-window "$title" --pid "$(fixture_pid)" --field "$field" \
+  local dump="$ROOT/build/dump-field.json"
+  run_dump >"$dump" || { echo "missing"; return 0; }
+  "$E2E_TOOL" dump-window "$title" --pid "$(fixture_pid)" --field "$field" <"$dump" \
     2>/dev/null || echo "missing"
 }
 
@@ -134,7 +155,7 @@ scenario_smoke() {
     "minimized windows"
 
   local dump
-  dump="$("$APP_BINARY" --dump-windows)"
+  dump="$(run_dump)"
   assert_eq "$(echo "$dump" | plutil -extract schemaVersion raw -o - -)" "1" "dump schemaVersion"
   echo "e2e smoke: PASS"
 }
@@ -148,7 +169,7 @@ scenario_hotkey() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: the app has no permission?"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
 
   start_fixture_front "Alpha"
   fx clear-text
@@ -232,7 +253,7 @@ start_instance_ready() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: the app has no permission?"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
 }
 
 scenario_switch() {
@@ -319,7 +340,7 @@ scenario_mru() {
   local pid out="$ROOT/build/mru-dump.json"
   pid="$(fixture_pid)"
   sleep 1
-  "$APP_BINARY" --dump-windows --settle 8 >"$out" &
+  run_dump --settle 8 >"$out" &
   local dump_pid=$!
   sleep 3
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
@@ -331,7 +352,7 @@ scenario_mru() {
   soft_eq "$(plutil -extract mru.0.title raw -o - "$out")" "Beta" "mru[0]"
   soft_eq "$(plutil -extract mru.1.title raw -o - "$out")" "Alpha" "mru[1]"
 
-  "$APP_BINARY" --dump-windows --settle 8 >"$out" &
+  run_dump --settle 8 >"$out" &
   dump_pid=$!
   sleep 3
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
@@ -381,7 +402,7 @@ scenario_startup() {
     e2e activate "$FIXTURE_BUNDLE_ID" "$title" --pid "$pid" >/dev/null
     sleep 1
   done
-  "$APP_BINARY" --dump-windows --settle 5 >"$out" || die "startup: dump failed"
+  run_dump --settle 5 >"$out" || die "startup: dump failed"
   for i in $(seq 0 40); do
     [ "$(plutil -extract "mru.$i.pid" raw -o - "$out" 2>/dev/null || echo end)" = "end" ] && break
     if [ "$(plutil -extract "mru.$i.pid" raw -o - "$out")" = "$pid" ]; then
@@ -437,13 +458,133 @@ scenario_telemetry() {
   echo "e2e telemetry: PASS"
 }
 
+# Windows that open while the app is busy (role reads fail with -25204) and are never
+# focused must still be in the cache and the panel.
+scenario_panel() {
+  start_instance_ready
+  local app_pid pid lines count
+  app_pid="$(recorded_instance)"
+  fx start "Alpha,Beta"
+  pid="$(fixture_pid)"
+  sleep 5
+  fx minimize Beta
+  sleep 2
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 1
+  fx busy on
+  fx open Gamma
+  fx open Delta
+  fx open Epsilon
+  sleep 3
+  fx busy off
+  sleep 10
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 0.3
+  send_keys opt-down tab opt-up
+  for _ in $(seq 1 40); do
+    telemetry_log "$app_pid" | grep -q 'evt=cache.snapshot' && break
+    sleep 0.25
+  done
+  lines="$(telemetry_log "$app_pid" | grep -E 'evt=(cache.snapshot|panel.shown) ' | tail -n 2)"
+  echo "$lines"
+  count="$(echo "$lines" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
+    | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p")"
+  soft_eq "${count:-none}" "5" "cached fixture windows (Alpha, Beta minimized, 3 opened while busy, never focused)"
+  # More windows than the minimum row cap: the panel lists all of them (raw = listed)
+  # and shows between 12 rows and all rows (the cap depends on the display).
+  local n
+  for n in $(seq 1 9); do fx open "Extra$n"; done
+  sleep 4
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 0.3
+  send_keys opt-down tab opt-up
+  sleep 1
+  local line raw listed visible
+  line="$(telemetry_log "$app_pid" | grep 'evt=panel.shown' | tail -n 1)"
+  echo "$line"
+  raw="$(echo "$line" | sed -n 's/.* raw=\([0-9]*\) .*/\1/p')"
+  listed="$(echo "$line" | sed -n 's/.* listed=\([0-9]*\) .*/\1/p')"
+  visible="$(echo "$line" | sed -n 's/.* visible=\([0-9]*\).*/\1/p')"
+  soft_eq "$([ "${raw:-0}" -ge 14 ] && echo yes || echo no)" "yes" "panel.shown raw >= 14 (got ${raw:-none})"
+  soft_eq "${listed:-none}" "${raw:-none}" "panel.shown listed equals raw"
+  soft_eq "$([ "${visible:-0}" -ge 12 ] && [ "${visible:-0}" -le "${listed:-0}" ] && echo yes || echo no)" "yes" "panel.shown visible between 12 and listed (got ${visible:-none})"
+  [ "$FAILURES" = 0 ] || die "panel: $FAILURES assertion(s) failed"
+  echo "e2e panel: PASS"
+}
+
+SECOND_PID_FILE="$ROOT/build/fixture2.pid"
+SECOND_TEXT_FILE="${TMPDIR:?}/mttFixture-text2-$$.txt"
+COVERAGE_DUMP="$ROOT/build/coverage-dump.json"
+
+# A second fixture instance (own pid), started the same way as fixture.sh start.
+start_second_fixture() {
+  local titles="$1" pid
+  rm -f "$SECOND_PID_FILE"
+  open -n "$FIXTURE_APP" --args --windows "$titles" --pid-file "$SECOND_PID_FILE" \
+    --text-file "$SECOND_TEXT_FILE"
+  for _ in $(seq 1 80); do
+    pid="$(cat "$SECOND_PID_FILE" 2>/dev/null || true)"
+    [ -n "$pid" ] && pid_alive "$pid" && { echo "$pid"; return 0; }
+    sleep 0.1
+  done
+  die "second fixture did not start"
+}
+
+# Stops the second fixture by its recorded PID, only when that PID is our fixture binary.
+stop_second_fixture() {
+  local pid
+  pid="$(cat "$SECOND_PID_FILE" 2>/dev/null || true)"
+  if [ -n "$pid" ] && pid_alive "$pid" && [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$FIXTURE_APP/Contents/MacOS/mttFixture" ]; then
+    terminate_pid "$pid" || true
+  fi
+  rm -f "$SECOND_PID_FILE" "$SECOND_TEXT_FILE" "$COVERAGE_DUMP"
+}
+
+# Two fixture apps (two pids): every window must be in the dump with the right flags.
+# Spaces and full screen are not scriptable; see "Known gaps" in docs/TESTING.md.
+# The dump is read again (up to 8 times) until all four states match.
+scenario_coverage() {
+  local pid1 pid2 attempt state s1 s2 s3 s4 expected="false/false true/false false/true true/true"
+  fx start "Alpha,Beta"
+  pid1="$(fixture_pid)"
+  pid2="$(start_second_fixture "Gamma,Delta")"
+  field() { "$E2E_TOOL" dump-window "$2" --pid "$1" --field "$3" <"$COVERAGE_DUMP" 2>/dev/null || echo missing; }
+  states() {
+    echo "$(field "$pid1" Alpha isMinimized)/$(field "$pid1" Alpha isHidden)" \
+      "$(field "$pid1" Beta isMinimized)/$(field "$pid1" Beta isHidden)" \
+      "$(field "$pid2" Gamma isMinimized)/$(field "$pid2" Gamma isHidden)" \
+      "$(field "$pid2" Delta isMinimized)/$(field "$pid2" Delta isHidden)"
+  }
+  sleep 1
+  e2e fixture minimize Beta --pid "$pid1" >/dev/null
+  e2e fixture minimize Delta --pid "$pid2" >/dev/null
+  e2e fixture hide --pid "$pid2" >/dev/null
+  for attempt in $(seq 1 8); do
+    run_dump --settle 3 >"$COVERAGE_DUMP" || die "coverage: dump failed"
+    state="$(states)"
+    [ "$state" = "$expected" ] && break
+    echo "  attempt $attempt: not yet ($state)"
+  done
+  echo "app 1 (pid $pid1), not hidden:"
+  read -r s1 s2 s3 s4 <<<"$state"
+  soft_eq "${s1:-missing}" "false/false" "Alpha normal"
+  soft_eq "${s2:-missing}" "true/false" "Beta minimized"
+  echo "app 2 (pid $pid2), hidden:"
+  soft_eq "${s3:-missing}" "false/true" "Gamma in hidden app"
+  soft_eq "${s4:-missing}" "true/true" "Delta minimized in hidden app"
+  [ "$FAILURES" = 0 ] || die "coverage: $FAILURES assertion(s) failed after 8 attempts"
+  echo "e2e coverage: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 acquire_run_lock
 SCENARIO_START="$(date '+%Y-%m-%d %H:%M:%S')"
 if [ -n "$(fixture_pid)" ]; then

@@ -10,10 +10,11 @@ enum TelemetryEvent: Equatable, Sendable {
   case appTerminated(pid: Pid, total: Count)
   case axRead(pid: Pid, app: AppName, windows: Count, ms: Milliseconds)
   case axReadFailed(pid: Pid, app: AppName, code: AXCode, attempt: Attempt)
+  case axRoleReadFailed(pid: Pid, app: AppName, window: WindowRef, code: AXCode, count: Count)
   case axSubscribeFailed(pid: Pid, notification: AXNotificationName, code: AXCode)
   case axUnresponsive(pid: Pid, code: AXCode)
   case axResponsive(pid: Pid)
-  case panelShown(raw: Count, listed: Count, step: Int)
+  case panelShown(raw: Count, listed: Count, step: Int, visible: Count)
   case cacheChange(total: Count)
   case cacheSeeded(onScreen: Count, numbers: WindowNumberSupport)
   case tapCreated
@@ -37,6 +38,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .appTerminated: "app.terminated"
     case .axRead: "ax.read"
     case .axReadFailed: "ax.read.failed"
+    case .axRoleReadFailed: "ax.role.failed"
     case .axSubscribeFailed: "ax.subscribe.failed"
     case .axUnresponsive: "ax.unresponsive"
     case .axResponsive: "ax.responsive"
@@ -91,6 +93,11 @@ enum TelemetryEvent: Equatable, Sendable {
         ("pid", "\(pid.value)"), ("app", app.token), ("code", "\(code.value)"),
         ("attempt", "\(attempt.value)"),
       ]
+    case .axRoleReadFailed(let pid, let app, let window, let code, let count):
+      [
+        ("pid", "\(pid.value)"), ("app", app.token), ("window", "\(window.value)"),
+        ("code", "\(code.value)"), ("count", "\(count.value)"),
+      ]
     case .axSubscribeFailed(let pid, let notification, let code):
       [
         ("pid", "\(pid.value)"), ("notification", notification.rawValue),
@@ -100,8 +107,11 @@ enum TelemetryEvent: Equatable, Sendable {
       [("pid", "\(pid.value)"), ("code", "\(code.value)")]
     case .axResponsive(let pid):
       [("pid", "\(pid.value)")]
-    case .panelShown(let raw, let listed, let step):
-      [("raw", "\(raw.value)"), ("listed", "\(listed.value)"), ("step", "\(step)")]
+    case .panelShown(let raw, let listed, let step, let visible):
+      [
+        ("raw", "\(raw.value)"), ("listed", "\(listed.value)"), ("step", "\(step)"),
+        ("visible", "\(visible.value)"),
+      ]
     case .cacheChange(let total):
       [("total", "\(total.value)")]
     case .cacheSeeded(let onScreen, let numbers):

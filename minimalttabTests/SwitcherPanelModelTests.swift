@@ -66,6 +66,43 @@ final class SwitcherPanelModelTests: XCTestCase {
     XCTAssertEqual(SwitcherList.visibleRange(count: 5, selected: 2, maxRows: 10), 0..<5)
   }
 
+  func testModelCountsWindowsAboveAndBelow() {
+    let list = (1...30).map { window(UInt64($0)) }
+    let top = SwitcherList.model(windows: list, step: 0, maxRows: 10)
+    XCTAssertEqual([top.above, top.below], [0, 20])
+    let middle = SwitcherList.model(windows: list, step: 15, maxRows: 10)
+    XCTAssertEqual([middle.above, middle.below], [10, 10])
+    let bottom = SwitcherList.model(windows: list, step: 29, maxRows: 10)
+    XCTAssertEqual([bottom.above, bottom.below], [20, 0])
+  }
+
+  func testWrapMovesTheVisibleRangeToTheOtherEnd() {
+    let list = (1...30).map { window(UInt64($0)) }
+    let wrapped = SwitcherList.model(windows: list, step: 30, maxRows: 10)
+    XCTAssertEqual([wrapped.above, wrapped.below], [0, 20])
+    let back = SwitcherList.model(windows: list, step: -1, maxRows: 10)
+    XCTAssertEqual([back.above, back.below], [20, 0])
+  }
+
+  func testNoIndicatorCountsWhenListFitsTheCap() {
+    let list = (1...10).map { window(UInt64($0)) }
+    let model = SwitcherList.model(windows: list, step: 5, maxRows: 10)
+    XCTAssertEqual([model.rows.count, model.above, model.below], [10, 0, 0])
+  }
+
+  func testMaxRowsFromScreenHeight() {
+    let row = PanelMetrics.rowHeight + PanelMetrics.rowSpacing
+    XCTAssertEqual(PanelMetrics.maxRows(screenVisibleHeight: nil), 12)
+    XCTAssertEqual(PanelMetrics.maxRows(screenVisibleHeight: 400), 12)
+    XCTAssertEqual(
+      PanelMetrics.maxRows(screenVisibleHeight: 1000, rowHeight: 38, chrome: 60), 19)
+    XCTAssertEqual(
+      PanelMetrics.maxRows(screenVisibleHeight: 100 / 0.8 * 1.0, rowHeight: row, chrome: 0), 12)
+    let tall = PanelMetrics.maxRows(screenVisibleHeight: 1415)
+    XCTAssertEqual(tall, Int((1415 * 0.8 - PanelMetrics.chrome) / row))
+    XCTAssertEqual(PanelMetrics.maxRows(screenVisibleHeight: 1000, rowHeight: 0), 12)
+  }
+
   func testFocusPlanForNormalWindow() {
     XCTAssertEqual(focusPlan(for: window(1)), [.raise, .makeMain, .activateApp])
   }

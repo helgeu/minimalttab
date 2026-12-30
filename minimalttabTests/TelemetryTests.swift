@@ -28,10 +28,13 @@ final class TelemetryTests: XCTestCase {
       .appTerminated(pid: Pid(7), total: Count(2)),
       .axRead(pid: Pid(7), app: name, windows: Count(3), ms: Milliseconds(41)),
       .axReadFailed(pid: Pid(7), app: name, code: AXCode(-25204), attempt: Attempt(2)),
+      .axRoleReadFailed(
+        pid: Pid(7), app: name, window: WindowRef(30_064_771_073), code: AXCode(-25204),
+        count: Count(1)),
       .axSubscribeFailed(pid: Pid(7), notification: .windowCreated, code: AXCode(-25205)),
       .axUnresponsive(pid: Pid(7), code: AXCode(-25204)),
       .axResponsive(pid: Pid(7)),
-      .panelShown(raw: Count(5), listed: Count(4), step: -1),
+      .panelShown(raw: Count(5), listed: Count(4), step: -1, visible: Count(4)),
     ]
   }
 
@@ -40,7 +43,8 @@ final class TelemetryTests: XCTestCase {
   private func exhaustive(_ event: TelemetryEvent) {
     switch event {
     case .cacheStarted, .cacheSnapshot, .appLaunched, .appTerminated, .axRead, .axReadFailed,
-      .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown, .appStarted, .cacheChange,
+      .axRoleReadFailed, .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown,
+      .appStarted, .cacheChange,
       .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect, .focus,
       .focusObserved,
       .focusTargetGone, .permissionChanged, .settingsOpenFailed, .loginItemFailed:
@@ -98,7 +102,9 @@ final class TelemetryTests: XCTestCase {
 
   func testCategoryIsFirstPartOfName() {
     XCTAssertEqual(
-      TelemetryEvent.panelShown(raw: Count(1), listed: Count(1), step: 1).category, "panel")
+      TelemetryEvent.panelShown(raw: Count(1), listed: Count(1), step: 1, visible: Count(1))
+        .category,
+      "panel")
     XCTAssertEqual(TelemetryEvent.axResponsive(pid: Pid(1)).category, "ax")
   }
 
@@ -161,6 +167,7 @@ final class TelemetryTests: XCTestCase {
     let report = AppWorkerObserver.observed(by: .recording(into: recorder), app: safari)
     report(.readBegan)
     report(.readFailed(code: -25204, attempt: 1))
+    report(.roleReadFailed(window: 5, code: -25204, count: 3))
     report(.subscribeFailed(notification: "AXWindowCreated", code: -25205))
     report(.unresponsive(code: -25204))
     report(.responsive)
@@ -168,6 +175,7 @@ final class TelemetryTests: XCTestCase {
       recorder.messages,
       [
         "evt=ax.read.failed pid=7 app=Safari code=-25204 attempt=1",
+        "evt=ax.role.failed pid=7 app=Safari window=5 code=-25204 count=3",
         "evt=ax.subscribe.failed pid=7 notification=window_created code=-25205",
         "evt=ax.unresponsive pid=7 code=-25204",
         "evt=ax.responsive pid=7",
@@ -201,19 +209,19 @@ final class TelemetryTests: XCTestCase {
     let recorder = TelemetrySink.Recorder()
     let didShow = PanelObserver.observed(
       by: .recording(into: recorder), cache: { self.cache() }, runningRegular: { [7, 9, 12] })
-    didShow(2, 1)
+    didShow(2, 1, 2)
     XCTAssertEqual(
       recorder.messages,
       [
         "evt=cache.snapshot total=3 apps=2 per_app=7:2,11:1 untracked=9,12",
-        "evt=panel.shown raw=3 listed=2 step=1",
+        "evt=panel.shown raw=3 listed=2 step=1 visible=2",
       ])
   }
 
   func testWindowTitleCanaryNeverReachesAMessage() {
     let recorder = TelemetrySink.Recorder()
     let sink = TelemetrySink.recording(into: recorder)
-    PanelObserver.observed(by: sink, cache: { self.cache() }, runningRegular: { [7, 9] })(3, 1)
+    PanelObserver.observed(by: sink, cache: { self.cache() }, runningRegular: { [7, 9] })(3, 1, 3)
     let report = AppWorkerObserver.observed(by: sink, app: safari)
     report(.readBegan)
     report(.readSucceeded(windows: cache().windows.count))

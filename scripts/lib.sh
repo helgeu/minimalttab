@@ -32,7 +32,8 @@ extra_build_args() {
 PRODUCTS="$ROOT/build/Build/Products/Debug"
 export FIXTURE_APP="$PRODUCTS/mttFixture.app"
 export FIXTURE_BUNDLE_ID="io.github.helgeu.mttFixture"
-export E2E_TOOL="$PRODUCTS/mtte2e"
+export E2E_APP="$PRODUCTS/mtte2e.app"
+export E2E_TOOL="$E2E_APP/Contents/MacOS/mtte2e"
 
 # ---- Run lock and instance record -------------------------------------------
 # One lock for everything that starts or stops MinimAltTab, drives the fixture
@@ -173,6 +174,92 @@ start_instance() {
   [ -n "$pid" ] || { echo "MinimAltTab (our binary) did not start" >&2; return 1; }
   echo "$pid" >"$INSTANCE_FILE"
   echo "started MinimAltTab pid $pid"
+}
+
+# ---- Apps with their own permission ------------------------------------------
+# macOS gives the System & App Protection Override permission to the "responsible"
+# app. A process that a terminal starts counts as the terminal, so the terminal
+# would need the permission. LaunchServices (`open`) starts an app as its own
+# responsible app. So mtte2e.app and MinimAltTab.app hold the permission, and
+# the terminal holds none. `open` does not pass the exit code of the app, so the
+# app writes it to the file of `--result-file`.
+# Usage: run_as_app <app> <args...>
+# Prints the app output on stdout and stderr and returns its exit code.
+# The app records its PID (`--app-pid-file`). After MTT_APP_TIMEOUT seconds
+# (default 60) run_as_app stops the app by that PID and returns 124.
+# stop_app_runs stops every app that is still running (call it from a trap).
+# MTT_E2E_DIRECT=1 runs the binary in the calling process (CI runner, where the
+# shell holds the permission).
+APP_RUNS_DIR="${TMPDIR:?TMPDIR must be set}/mtt-runs.$$"
+
+# Stop the app of one run directory, by its recorded PID, only when the PID
+# still runs the expected binary.
+stop_app_in() {
+  local dir="$1" binary="$2" pid
+  pid="$(cat "$dir/pid" 2>/dev/null || true)"
+  if pid_alive "$pid" && [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$binary" ]; then
+    terminate_pid "$pid" || true
+  fi
+}
+
+stop_app_runs() {
+  local dir binary
+  for dir in "$APP_RUNS_DIR"/*/; do
+    [ -f "$dir/binary" ] || continue
+    binary="$(cat "$dir/binary")"
+    stop_app_in "${dir%/}" "$binary"
+  done
+  rm -rf "$APP_RUNS_DIR"
+}
+
+run_as_app() {
+  local app="$1" dir code binary open_pid waited=0 limit
+  shift
+  binary="$app/Contents/MacOS/$(basename "$app" .app)"
+  if [ "${MTT_E2E_DIRECT:-}" = "1" ]; then
+    "$binary" "$@" </dev/null
+    return
+  fi
+  limit=$((${MTT_APP_TIMEOUT:-60} * 10))
+  mkdir -p "$APP_RUNS_DIR"
+  dir="$(mktemp -d "$APP_RUNS_DIR/run.XXXXXX")"
+  printf '%s' "$binary" >"$dir/binary"
+  : >"$dir/out"
+  : >"$dir/err"
+  open -n -g -j -W -a "$app" --stdout "$dir/out" --stderr "$dir/err" --args "$@" \
+    --result-file "$dir/code" --app-pid-file "$dir/pid" 2>"$dir/open-err" &
+  open_pid=$!
+  while pid_alive "$open_pid"; do
+    if [ "$waited" -ge "$limit" ]; then
+      echo "$(basename "$app") did not finish in ${MTT_APP_TIMEOUT:-60} s (MTT_APP_TIMEOUT); stopping it" >&2
+      stop_app_in "$dir" "$binary"
+      terminate_pid "$open_pid" || true
+      rm -rf "$dir"
+      return 124
+    fi
+    sleep 0.1
+    waited=$((waited + 1))
+  done
+  wait "$open_pid" || true
+  grep -v '^Unable to block on application' "$dir/open-err" >&2 || true
+  cat "$dir/out"
+  grep -v '^Unable to block on application' "$dir/err" >&2 || true
+  code="$(tr -d '[:space:]' <"$dir/code" 2>/dev/null || true)"
+  rm -rf "$dir"
+  if ! [[ "$code" =~ ^[0-9]+$ ]]; then
+    echo "$(basename "$app") left no valid result file (it did not run to the end)" >&2
+    return 125
+  fi
+  return "$code"
+}
+
+run_e2e() {
+  run_as_app "$E2E_APP" "$@"
+}
+
+# MinimAltTab.app in dump mode (Debug build).
+run_dump() {
+  run_as_app "$APP" --dump-windows "$@"
 }
 
 # ---- Review header ----------------------------------------------------------

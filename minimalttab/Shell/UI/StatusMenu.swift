@@ -12,12 +12,12 @@ func makeStatusMenu(
   menu.addItem(title)
   menu.addItem(.separator())
   let status = NSMenuItem(
-    title: Permission.statusTitle(for: permission), action: nil, keyEquivalent: "")
+    title: Permission.statusTitle(for: permission, pane: .current), action: nil, keyEquivalent: "")
   status.isEnabled = false
   menu.addItem(status)
   if Permission.showsOpenSettings(for: permission) {
     let open = NSMenuItem(
-      title: Permission.openSettingsTitle, action: openSettings, keyEquivalent: "")
+      title: Permission.openSettingsTitle(pane: .current), action: openSettings, keyEquivalent: "")
     open.target = target
     menu.addItem(open)
   }

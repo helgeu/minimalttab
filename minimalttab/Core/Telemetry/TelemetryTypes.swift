@@ -26,6 +26,12 @@ struct Attempt: Equatable, Sendable {
   init(_ value: Int) { self.value = value }
 }
 
+/// The per-session id of a cached window. It is a number, never a title.
+struct WindowRef: Equatable, Sendable {
+  let value: UInt64
+  init(_ value: UInt64) { self.value = value }
+}
+
 /// `AXError.rawValue`.
 struct AXCode: Equatable, Sendable {
   let value: Int32
