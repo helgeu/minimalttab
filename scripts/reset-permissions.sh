@@ -2,4 +2,4 @@
 set -euo pipefail
 
 echo "Reset: Accessibility permission (TCC service: Accessibility)"
-tccutil reset Accessibility io.github.helgeu.minimalttab
+tccutil reset Accessibility io.github.helgeu.minimalttab.dev

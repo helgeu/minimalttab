@@ -30,8 +30,8 @@ switches to the selected window.
 | Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release workflow (`release.yml`, `workflow_dispatch`) uses the computed version and uploads a 7-day artifact only. No script tags the commit or creates the release; the owner tagged and published v0.1.0 by hand. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
 | License | MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo. |
-| Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
-| Bundle ID | `io.github.helgeu.minimalttab` |
+| Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID (Debug adds `.dev`), repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
+| Bundle ID | Release `io.github.helgeu.minimalttab`; Debug `io.github.helgeu.minimalttab.dev` (display name `MinimAltTab Dev`) |
 | Repo | `github.com/helgeu/minimalttab` (public) |
 | Retrospectives | Binding. Incident retro, step check, epic retro by a fresh agent; action items as `process` issues that the owner approves. See `docs/ai/RETRO.md`. |
 | Merge modes | 2026-12-29: merging runs in fast mode now. 0.1.0 shipped, but the mode stays fast until the macOS runner is reliable (`mtt-ale.25`). See "Merge modes". |

@@ -189,7 +189,7 @@ launchd session `Aqua`, SIP off):
   `mtte2e trusted` returns `true` with no extra step.
 - The user TCC database does not exist on this image. The system database
   `/Library/Application Support/com.apple.TCC/TCC.db` takes a row for
-  `io.github.helgeu.minimalttab` through `sudo sqlite3` (SIP is off). The
+  `io.github.helgeu.minimalttab.dev` (the Debug bundle ID) through `sudo sqlite3` (SIP is off). The
   ad-hoc signed Debug build (`MTT_ADHOC_SIGN=1`) then has permission. The
   event tap is created.
 - CGEvent posting and the event tap work in the GUI session.
