@@ -16,7 +16,13 @@ You need macOS 14 or later. The app runs on Apple silicon and on Intel Macs.
 4. Open the dmg. Drag `MinimAltTab` to the `Applications` shortcut.
 5. Eject the dmg. Open `MinimAltTab` from Applications.
 
-<!-- TODO(mtt-zp3.152): add the Homebrew install line when the tap exists. -->
+### Install with Homebrew
+
+```bash
+brew install --cask helgeu/tap/minimalttab
+```
+
+The cask lives in [helgeu/homebrew-tap](https://github.com/helgeu/homebrew-tap).
 
 ## First run
 
@@ -82,6 +88,10 @@ shortcut yet.
 
 ## Update
 
+With Homebrew: quit MinimAltTab from the menu. Run `brew upgrade --cask minimalttab`. Open the app.
+
+Without Homebrew:
+
 1. Quit MinimAltTab from the menu.
 2. Install the new version as in "Install". Replace the old app.
 3. Open the app.
@@ -90,6 +100,12 @@ You keep your settings. macOS normally keeps the permission for an update signed
 same developer. If the menu says Not allowed, remove MinimAltTab from the list and add it again.
 
 ## Uninstall
+
+With Homebrew: quit MinimAltTab from the menu. Run `brew uninstall --cask --zap minimalttab`.
+`--zap` also removes the settings file. Then remove the permission:
+`tccutil reset Accessibility io.github.helgeu.minimalttab`.
+
+Without Homebrew:
 
 1. Turn off Launch at login in the menu. Then quit MinimAltTab from the menu.
 2. Delete `MinimAltTab` from Applications.
