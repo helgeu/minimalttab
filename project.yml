@@ -23,6 +23,10 @@ settings:
       ONLY_ACTIVE_ARCH: YES
       ENABLE_TESTABILITY: YES
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
+packages:
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    exactVersion: 2.11.2
 targets:
   minimalttab:
     type: application
@@ -33,6 +37,8 @@ targets:
       - path: minimalttab/AppIcon.icon
         type: file
         buildPhase: resources
+    dependencies:
+      - package: Sparkle
     postBuildScripts:
       - name: Replace fallback icon (macOS 14 and 15)
         script: |
@@ -43,6 +49,18 @@ targets:
           - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/AppIcon.icns
         basedOnDependencyAnalysis: true
         showEnvVars: false
+      - name: Remove Sparkle XPC services (install and archive builds)
+        script: |
+          # The app is not sandboxed, so Sparkle needs no XPC services.
+          # https://sparkle-project.org/documentation/sandboxing/ ("Removing XPC Services")
+          [ "$ACTION" = "install" ] || exit 0
+          fw="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/Sparkle.framework"
+          [ -d "$fw/Versions/B/XPCServices" ] || exit 0
+          rm -rf "$fw/Versions/B/XPCServices"
+          rm -f "$fw/XPCServices"
+          codesign --force --options runtime --timestamp --sign "$EXPANDED_CODE_SIGN_IDENTITY" "$fw" >/dev/null
+        basedOnDependencyAnalysis: false
+        showEnvVars: false
     info:
       path: minimalttab/Info.plist
       properties:
@@ -52,8 +70,18 @@ targets:
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSUIElement: true
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        SUFeedURL: $(MTT_SU_FEED_URL)
+        SUPublicEDKey: $(MTT_SU_PUBLIC_ED_KEY)
+        SUEnableSystemProfiling: false
+        SUVerifyUpdateBeforeExtraction: true
+        SURequireSignedFeed: true
+        SURequireFeedBundleIdentifier: true
+        SUAllowsAutomaticUpdates: false
     settings:
       base:
+        LD_RUNPATH_SEARCH_PATHS: ["$(inherited)", "@executable_path/../Frameworks"]
+        MTT_SU_FEED_URL: ""
+        MTT_SU_PUBLIC_ED_KEY: ""
         PRODUCT_NAME: MinimAltTab
         PRODUCT_MODULE_NAME: minimalttab
         GENERATE_INFOPLIST_FILE: NO

@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private lazy var hotkey = HotkeyTap(report: HotkeyObserver.report(by: sink))
   private lazy var loginItem: LoginItemService = ObservedLoginItem(
     inner: MainAppLoginItem(), sink: sink)
+  private var updater: Updater?
   private var permission: PermissionState = .notAllowed
   private lazy var switcher = SwitcherController(
     panel: ObservedPanel(inner: SwitcherPanel(), sink: sink, trace: trace),
@@ -50,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.rebuildMenu(self?.permission ?? .notAllowed) }
     }
+    updater = Updater(sink: sink)
     observeInterruptions()
     let monitor = PermissionMonitor(
       onChange: SystemObserver.permissionChanged(by: sink) { [weak self] state in

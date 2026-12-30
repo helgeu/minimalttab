@@ -41,9 +41,21 @@ expect 2 "no argument" "$SCRIPT"
 expect 2 "unknown flag" "$SCRIPT" --bogus
 expect 2 "two apps" "$SCRIPT" a b
 expect 2 "missing dir" "$SCRIPT" "$TMP/none.app"
+expect 0 "developer id found" has_developer_id <<<"Authority=Developer ID Application: A (B)"
+expect 1 "developer id missing" has_developer_id <<<"$good"
 # codesign stubs: the tests do not depend on the real codesign (absent on Linux CI).
 BIN="$TMP/bin"
-mkdir -p "$BIN" "$TMP/app"
+FW="$TMP/app/Contents/Frameworks/Sparkle.framework"
+mkdir -p "$BIN" "$FW/Versions/B/Updater.app" "$TMP/app/Contents"
+touch "$FW/Versions/B/Autoupdate" "$TMP/app/Contents/Info.plist"
+# plutil stub: reads "key=value" lines from the fake Info.plist.
+# shellcheck disable=SC2016
+printf '#!/usr/bin/env bash\ngrep "^$2=" "${@: -1}" | cut -d= -f2-\ntest -n "$(grep "^$2=" "${@: -1}")"\n' >"$BIN/plutil"
+chmod +x "$BIN/plutil"
+write_plist() {
+  printf 'SUFeedURL=\nSUPublicEDKey=\nSUVerifyUpdateBeforeExtraction=true\nSURequireSignedFeed=true\nSURequireFeedBundleIdentifier=true\nSUEnableSystemProfiling=false\nSUAllowsAutomaticUpdates=false\n' >"$TMP/app/Contents/Info.plist"
+}
+write_plist
 stub_codesign() { printf '#!/usr/bin/env bash\n%s\n' "$1" >"$BIN/codesign"; chmod +x "$BIN/codesign"; }
 run_verify() { PATH="$BIN:$PATH" "$SCRIPT" "$TMP/app" >"$TMP/out" 2>&1; }
 has_out() { grep -qF -- "$1" "$TMP/out"; }
@@ -57,7 +69,7 @@ fi
 # shellcheck disable=SC2016
 stub_codesign 'case "$*" in
   *--entitlements*) echo "cannot read entitlements" >&2; exit 1 ;;
-  *-dvv*) printf "CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nTimestamp=Dec 29, 2026\n" ;;
+  *-dvv*) printf "CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nAuthority=Developer ID Application: A (B)\nTimestamp=Dec 29, 2026\n" ;;
 esac'
 rc=0; run_verify || rc=$?
 if [ "$rc" -ne 1 ] || ! has_out "FAIL: codesign cannot read the entitlements" || has_out "ok: no get-task-allow"; then
@@ -66,11 +78,37 @@ fi
 
 # shellcheck disable=SC2016
 stub_codesign 'case "$*" in
-  *-dvv*) printf "CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nTimestamp=Dec 29, 2026\n" ;;
+  *-dvv*) printf "CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nAuthority=Developer ID Application: A (B)\nTimestamp=Dec 29, 2026\n" ;;
 esac'
 rc=0; run_verify || rc=$?
 if [ "$rc" -ne 0 ] || ! has_out "ok: no get-task-allow"; then
   echo "FAIL: a clean stub app must pass (exit $rc)" >&2; fails=$((fails + 1))
+fi
+
+rm -rf "$FW/Versions/B/XPCServices"; mkdir -p "$FW/Versions/B/XPCServices"
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: Sparkle XPCServices present"; then
+  echo "FAIL: XPCServices must fail (exit $rc)" >&2; fails=$((fails + 1))
+fi
+rmdir "$FW/Versions/B/XPCServices"
+
+sed -i.bak 's/^SURequireSignedFeed=true/SURequireSignedFeed=false/' "$TMP/app/Contents/Info.plist"
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: plist SURequireSignedFeed must be true"; then
+  echo "FAIL: a wrong plist value must fail (exit $rc)" >&2; fails=$((fails + 1))
+fi
+write_plist
+sed -i.bak '/^SUPublicEDKey=/d' "$TMP/app/Contents/Info.plist"
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: plist SUPublicEDKey missing"; then
+  echo "FAIL: a missing plist key must fail (exit $rc)" >&2; fails=$((fails + 1))
+fi
+write_plist
+
+rm -rf "$FW"
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: Sparkle.framework is missing"; then
+  echo "FAIL: a missing Sparkle.framework must fail (exit $rc)" >&2; fails=$((fails + 1))
 fi
 
 if [ "$fails" -ne 0 ]; then exit 1; fi

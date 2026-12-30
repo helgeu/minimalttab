@@ -29,6 +29,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case permissionChanged(allowed: Bool)
   case settingsOpenFailed
   case loginItemFailed(code: ErrorCode)
+  case updateDisabled(reason: UpdateDisabledReason)
 
   var name: String {
     switch self {
@@ -58,6 +59,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .permissionChanged: "permission.changed"
     case .settingsOpenFailed: "settings.open.failed"
     case .loginItemFailed: "login.item.failed"
+    case .updateDisabled: "update.disabled"
     }
   }
 
@@ -140,6 +142,8 @@ enum TelemetryEvent: Equatable, Sendable {
       [("allowed", allowed ? "true" : "false")]
     case .loginItemFailed(let code):
       [("code", code.token)]
+    case .updateDisabled(let reason):
+      [("reason", reason.rawValue)]
     }
   }
 

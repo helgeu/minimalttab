@@ -48,7 +48,8 @@ that take the run lock.
 - The diff has no secrets, team IDs, or certificates, and no forbidden files
   (see `AGENTS.md`).
 - Clean-room: all code, structure, and assets are original work; sources: Apple
-  documentation and this repo.
+  documentation and this repo. Exception: the Sparkle 2 binary; no Sparkle sample
+  code copied.
 - Private API use is only in `Shell/Private/`.
 
 ### Docs and commits

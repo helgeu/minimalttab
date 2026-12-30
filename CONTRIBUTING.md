@@ -21,7 +21,8 @@ See `scripts/README.md` for all scripts.
 ## Clean-room rule
 
 All code, structure, and assets are original work. Sources: Apple documentation and
-this repo.
+this repo. One declared exception: the Sparkle 2 update framework (third-party, MIT).
+Write our own code from its API reference and copy no Sparkle sample code.
 
 ## Project docs
 

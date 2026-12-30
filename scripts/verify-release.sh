@@ -6,6 +6,42 @@ set -euo pipefail
 has_runtime_flag() { grep -qE '^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime' ; }
 has_timestamp() { grep -qE '^Timestamp=.+' ; }
 has_get_task_allow() { grep -q 'com.apple.security.get-task-allow' ; }
+has_developer_id() { grep -qE '^Authority=Developer ID Application:' ; }
+
+# $1 = plist, $2 = key, $3 = wanted value (optional). Reads one Info.plist value.
+plist_check() {
+  local value
+  value="$(plutil -extract "$2" raw -o - "$1" 2>/dev/null)" || return 1
+  [ -z "${3+x}" ] || [ "$value" = "$3" ]
+}
+
+# $1 = app. Checks Sparkle: signed helpers, no XPC services, Info.plist keys.
+verify_sparkle() {
+  local app="$1" fw="$1/Contents/Frameworks/Sparkle.framework" fails=0 part out
+  if [ ! -d "$fw" ]; then echo "FAIL: Sparkle.framework is missing"; return 1; fi
+  echo "ok: Sparkle.framework present"
+  for part in "" "Versions/B/Autoupdate" "Versions/B/Updater.app"; do
+    if [ ! -e "$fw/$part" ]; then echo "FAIL: missing Sparkle/$part"; fails=$((fails + 1)); continue; fi
+    out="$(codesign -dvv "$fw/$part" 2>&1 || true)"
+    if has_developer_id <<<"$out" && has_runtime_flag <<<"$out" && has_timestamp <<<"$out"; then
+      echo "ok: Sparkle/${part:-framework} signed (Developer ID, runtime, timestamp)"
+    else
+      echo "FAIL: Sparkle/${part:-framework} needs Developer ID, runtime flag and timestamp"; fails=$((fails + 1))
+    fi
+  done
+  if [ -e "$fw/Versions/B/XPCServices" ] || [ -e "$fw/XPCServices" ]; then
+    echo "FAIL: Sparkle XPCServices present"; fails=$((fails + 1))
+  else echo "ok: no Sparkle XPCServices"; fi
+  local plist="$app/Contents/Info.plist" key
+  for key in SUFeedURL SUPublicEDKey; do
+    if plist_check "$plist" "$key"; then echo "ok: plist $key present"; else echo "FAIL: plist $key missing"; fails=$((fails + 1)); fi
+  done
+  for key in SUVerifyUpdateBeforeExtraction:true SURequireSignedFeed:true SURequireFeedBundleIdentifier:true \
+    SUEnableSystemProfiling:false SUAllowsAutomaticUpdates:false; do
+    if plist_check "$plist" "${key%%:*}" "${key##*:}"; then echo "ok: plist ${key%%:*} ${key##*:}"; else echo "FAIL: plist ${key%%:*} must be ${key##*:}"; fails=$((fails + 1)); fi
+  done
+  [ "$fails" -eq 0 ]
+}
 
 usage() { echo "usage: verify-release.sh <app> [--notarized]" >&2; }
 
@@ -35,6 +71,8 @@ verify_main() {
   if ! out="$(codesign -d --entitlements - "$app" 2>&1)"; then
     echo "FAIL: codesign cannot read the entitlements"; echo "$out"; fails=$((fails + 1))
   elif has_get_task_allow <<<"$out"; then echo "FAIL: get-task-allow entitlement present"; fails=$((fails + 1)); else echo "ok: no get-task-allow"; fi
+
+  if ! verify_sparkle "$app"; then fails=$((fails + 1)); fi
 
   if [ "$notarized" -eq 1 ]; then
     if out="$(spctl -vvv --assess --type exec "$app" 2>&1)"; then echo "ok: spctl assess"; else echo "FAIL: spctl assess"; echo "$out"; fails=$((fails + 1)); fi
