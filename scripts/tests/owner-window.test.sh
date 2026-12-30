@@ -32,6 +32,7 @@ printf '#!/bin/sh\necho stopped >"%s/stopped"\n' "$tmp" >"$wt/scripts/stop.sh"
 chmod +x "$wt/scripts/run.sh" "$wt/scripts/stop.sh"
 
 wait_for() { for _ in $(seq 1 50); do [ -e "$1" ] && return 0; sleep 0.1; done; return 1; }
+wait_line() { for _ in $(seq 1 50); do grep -q "$2" "$1" 2>/dev/null && return 0; sleep 0.1; done; return 1; }
 gone() { for _ in $(seq 1 80); do [ ! -e "$1" ] && return 0; sleep 0.1; done; return 1; }
 
 # 1. Take the lock, release on timeout (1 minute = 1 s).
@@ -39,13 +40,14 @@ gone() { for _ in $(seq 1 80); do [ ! -e "$1" ] && return 0; sleep 0.1; done; re
 p1=$!
 pids+=("$p1")
 if wait_for "$LOCK/window-end"; then ok "lock held with window-end"; else bad "lock held with window-end"; fi
+wait_line "$tmp/out1" "no other script takes the GUI" || true
 if [ "$(cut -d' ' -f1 "$LOCK/owner")" = "$p1" ]; then ok "owner pid recorded"; else bad "owner pid recorded"; fi
 if [ "$(cut -d' ' -f2 "$LOCK/owner")" = "owner-window.sh" ]; then ok "owner script recorded"; else bad "owner script recorded"; fi
 if grep -q "until [0-9][0-9]:[0-9][0-9]" "$tmp/out1"; then ok "status prints end time"; else bad "status prints end time"; fi
 
 # 2. Waiter message and wait for the end.
 end="$(cat "$LOCK/window-end")"
-expect="$(date -r "$end" +%H:%M)"
+expect="$(format_hhmm "$end")"
 set +e
 MTT_LOCK_WAIT=1 bash -c 'source scripts/lib.sh; acquire_run_lock 1; echo got; release_run_lock' >"$tmp/out2" 2>&1
 set -e
@@ -69,11 +71,18 @@ if [ -e "$tmp/stopped" ]; then ok "stop.sh runs at the end"; else bad "stop.sh r
 "$SRC/scripts/owner-window.sh" --minutes 30 >"$tmp/out4" 2>&1 &
 p4=$!
 pids+=("$p4")
-wait_for "$LOCK/window-end" || true
+wait_line "$tmp/out4" "no other script takes the GUI" || true
 "$SRC/scripts/owner-window.sh" --end >"$tmp/out5" 2>&1
 wait "$p4" || true
 if gone "$LOCK"; then ok "--end releases the lock"; else bad "--end releases the lock"; fi
 if "$SRC/scripts/owner-window.sh" --end 2>&1 | grep -q "no owner test window"; then ok "--end with no window"; else bad "--end with no window"; fi
+
+# 4b. format_hhmm falls back to GNU date -d when date -r fails (stub date).
+mkdir "$tmp/bin"
+# shellcheck disable=SC2016
+printf '#!/bin/sh\n[ "$1" = "-r" ] && exit 1\n[ "$1" = "-d" ] && [ "$2" = "@3600" ] && { echo 01:00; exit 0; }\nexit 1\n' >"$tmp/bin/date"
+chmod +x "$tmp/bin/date"
+if [ "$(PATH="$tmp/bin:$PATH" format_hhmm 3600)" = "01:00" ]; then ok "format_hhmm GNU fallback"; else bad "format_hhmm GNU fallback"; fi
 
 # 5. Cap and bad arguments.
 if "$SRC/scripts/owner-window.sh" --minutes 0 >/dev/null 2>&1; then bad "0 minutes rejected"; else ok "0 minutes rejected"; fi

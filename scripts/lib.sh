@@ -55,6 +55,11 @@ lock_owner() {
   cat "$RUN_LOCK_DIR/owner" 2>/dev/null || true
 }
 
+# Usage: format_hhmm <epoch>. BSD date (macOS) takes -r; GNU date (CI) takes -d @.
+format_hhmm() {
+  date -r "$1" +%H:%M 2>/dev/null || date -d "@$1" +%H:%M
+}
+
 # Prints the end time (epoch seconds) of an owner test window when the lock
 # owner "<pid> <script>" ($1) is owner-window.sh; prints nothing otherwise.
 window_end_epoch() {
@@ -86,7 +91,7 @@ acquire_run_lock() {
     if [ "$announced" = 0 ]; then
       window_end="$(window_end_epoch "$owner")"
       if [ -n "$window_end" ]; then
-        echo "run lock: owner test window active until $(date -r "$window_end" +%H:%M); waiting for it to end" >&2
+        echo "run lock: owner test window active until $(format_hhmm "$window_end"); waiting for it to end" >&2
       else
         echo "run lock: held by '$owner'; waiting up to ${wait_s}s" >&2
       fi
@@ -96,7 +101,7 @@ acquire_run_lock() {
     if [ -n "$window_end" ]; then
       # An owner test window ends at a known time: wait for it, plus a margin.
       if [ "$(date +%s)" -ge $((window_end + ${MTT_LOCK_MARGIN:-30})) ]; then
-        echo "run lock: owner test window ended at $(date -r "$window_end" +%H:%M) but '$owner' still holds the lock; giving up" >&2
+        echo "run lock: owner test window ended at $(format_hhmm "$window_end") but '$owner' still holds the lock; giving up" >&2
         return 1
       fi
     elif [ "$waited" -ge "$wait_s" ]; then

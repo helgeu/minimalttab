@@ -17,7 +17,8 @@ end_window() {
   local owner pid
   owner="$(lock_owner)"
   pid="${owner%% *}"
-  if [ "${owner#* }" != "owner-window.sh" ] || ! pid_alive "$pid"; then
+  if [ "${owner#* }" != "owner-window.sh" ] || ! pid_alive "$pid" \
+    || [[ "$(ps -p "$pid" -o command= 2>/dev/null)" != *owner-window.sh* ]]; then
     echo "no owner test window is active"
     return 0
   fi
@@ -51,7 +52,6 @@ cleanup() {
   if [ "$started" = 1 ]; then
     MTT_RUN_LOCK_HELD=1 "$start_wt/scripts/stop.sh" || echo "owner-window: stop failed" >&2
   fi
-  rm -f "$RUN_LOCK_DIR/window-end"
   release_run_lock
   echo "owner test window ended"
 }
@@ -63,7 +63,7 @@ acquire_run_lock "${MTT_LOCK_WAIT:-1800}"
 begin="$(date +%s)"
 end=$((begin + minutes * ${MTT_WINDOW_UNIT:-60}))
 echo "$end" >"$RUN_LOCK_DIR/window-end"
-echo "owner test window: pid $$, from $(date -r "$begin" +%H:%M) until $(date -r "$end" +%H:%M) ($minutes min)"
+echo "owner test window: pid $$, from $(format_hhmm "$begin") until $(format_hhmm "$end") ($minutes min)"
 echo "end early: scripts/owner-window.sh --end"
 if [ -n "$start_wt" ]; then
   started=1
