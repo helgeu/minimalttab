@@ -16,3 +16,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: pr-title was blocked by a stale failed run after the retitle (mtt-ac2.4).
 - Slowed us: Run-lock waits.
 - Change: none
+
+## 2026-12-30 mtt-2gw.3: scripts/owner-window.sh: hold the run lock during an owner test window
+- Went wrong: First version used macOS-only `date -r` and failed Linux CI.
+- Slowed us: nothing
+- Change: Owner checks run in announced windows that hold the run lock.
