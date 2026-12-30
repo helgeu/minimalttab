@@ -66,7 +66,8 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 - A row shows the app icon and the window title. If the title is empty, it shows the
   app name. A row can end with `(minimized)` or `(hidden)`.
 - A minimized window is restored when you choose it.
-- The list holds the standard windows of all Spaces. It also holds full-screen windows.
+- The list holds the standard windows of all Spaces and full-screen windows. Some apps report only
+  the windows of the current Space; see [the FAQ](#troubleshooting-and-faq) ("A window is missing").
 
 ## Settings
 
@@ -112,10 +113,9 @@ and open the app. Then remove MinimAltTab from the permission list, add it again
 listeners there. This is a macOS rule.
 
 **A window is missing.** The list holds only standard windows. Dialogs, panels, and
-tool windows are not in it. A window on another Space, or in a full-screen Space, is
-also missing when its app does not give it to the Accessibility API. This can differ
-per app. macOS has no public way around it. Switch to
-that Space first; the window is listed again after the app reports it.
+tool windows are not in it. Some apps tell macOS only about the windows of the current Space. Then a window on another
+Space, or in a full-screen Space, is missing. This can differ per app. macOS has no public
+way around it. After you visit that Space the window can appear, but it can drop out again.
 
 **Why is there no App Store version?** The App Sandbox blocks the window API that the
 app needs.

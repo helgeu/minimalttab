@@ -2,6 +2,7 @@ import AppKit
 
 /// Decorator for the panel-shown callback of `SwitcherController`. On each panel
 /// open it records the cache content (`cache.snapshot`) and then `panel.shown`.
+/// A hint, `cache.gap`, follows from a utility queue (mtt-zp3.154).
 enum PanelObserver {
   static func observed(
     by sink: TelemetrySink, cache: @escaping () -> WindowCache,
@@ -11,15 +12,19 @@ enum PanelObserver {
     { listed, step, visible in
       let current = cache()
       sink.event(CacheSnapshot.event(cache: current, runningRegular: runningRegular()))
-      if let gap = CacheSnapshot.gapEvent(
-        cache: current, windowServerCounts: windowServerCounts())
-      {
-        sink.event(gap)
-      }
       sink.event(
         .panelShown(
           raw: Count(current.windows.count), listed: Count(listed), step: step,
           visible: Count(visible)))
+      // The window-server read runs off the main thread, after `panel.shown`, so it
+      // cannot slow the panel. `current` is a value copy; `sink.event` is thread-safe.
+      DispatchQueue.global(qos: .utility).async {
+        if let gap = CacheSnapshot.gapEvent(
+          cache: current, windowServerCounts: windowServerCounts())
+        {
+          sink.event(gap)
+        }
+      }
     }
   }
 }

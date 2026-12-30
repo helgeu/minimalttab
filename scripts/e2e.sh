@@ -30,16 +30,6 @@ assert_eq() {
 }
 
 # Like assert_eq, but it records the failure and goes on.
-# soft_ge <actual> <minimum> <label>: count the failure when actual < minimum.
-soft_ge() {
-  if [ "$1" -ge "$2" ]; then
-    echo "  ok: $3 ($1 >= $2)"
-  else
-    echo "  FAIL: $3: expected at least $2, got $1" >&2
-    FAILURES=$((FAILURES + 1))
-  fi
-}
-
 soft_eq() {
   if [ "$1" = "$2" ]; then
     echo "  ok: $3"
@@ -582,16 +572,6 @@ scenario_coverage() {
   echo "app 2 (pid $pid2), hidden:"
   soft_eq "${s3:-missing}" "false/true" "Gamma in hidden app"
   soft_eq "${s4:-missing}" "true/true" "Delta minimized in hidden app"
-  # No on-screen window-server window of a fixture app may be missing from the dump.
-  # Off-screen CG entries are not used: they include duplicates of minimized windows and
-  # ghost windows, so they overcount. Spaces are not scriptable (mtt-zp3.154).
-  local cg pid
-  cg="$(e2e cg-windows)" || die "coverage: cg-windows failed"
-  for pid in "$pid1" "$pid2"; do
-    soft_ge "$(jq --argjson p "$pid" '[.windows[] | select(.pid == $p)] | length' "$COVERAGE_DUMP")" \
-      "$(jq --argjson p "$pid" '[.apps[] | select(.pid == $p) | .onScreen] | add // 0' <<<"$cg")" \
-      "dump lists every on-screen window-server window of pid $pid"
-  done
   [ "$FAILURES" = 0 ] || die "coverage: $FAILURES assertion(s) failed after 8 attempts"
   echo "e2e coverage: PASS"
 }

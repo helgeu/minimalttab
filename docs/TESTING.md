@@ -89,7 +89,7 @@ Run `scripts/compare-windows.sh [minutes]`. It is read-only and prints no titles
 
 ### Known gaps
 
-Spaces and full screen are not scriptable, so no scenario covers a window on another Space or in a full-screen Space (see mtt-zp3.121 for Brave). `compare-windows.sh` shows them as off-screen CG windows. An off-screen CG window that the dump drops still gets `ok`, because it may be on another Space. Such a window can be missing from the panel (mtt-zp3.154): an app may return only current-Space windows to the Accessibility API, and there is no public API for the rest. Off-screen CG counts overcount (see GOTCHAS), so they do not prove it. The log event `cache.gap` (`docs/OBSERVABILITY.md`) names such apps. The `coverage` scenario asserts that the dump holds every on-screen window-server window of the fixture apps.
+Spaces and full screen are not scriptable, so no scenario covers a window on another Space or in a full-screen Space (see mtt-zp3.121 for Brave). `compare-windows.sh` shows them as off-screen CG windows. An off-screen CG window that the dump drops still gets `ok`, because it may be on another Space. Such a window can be missing from the panel (mtt-zp3.154): an app may return only current-Space windows to the Accessibility API, and there is no public API for the rest. Off-screen CG counts overcount (see GOTCHAS), so they do not prove it. The log event `cache.gap` (`docs/OBSERVABILITY.md`) may name such apps.
 
 ## Scenarios
 
