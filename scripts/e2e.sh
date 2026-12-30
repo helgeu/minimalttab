@@ -474,18 +474,38 @@ scenario_panel() {
   count="$(echo "$lines" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
     | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p")"
   soft_eq "${count:-none}" "5" "cached fixture windows (Alpha, Beta minimized, 3 opened while busy, never focused)"
+  # More windows than the minimum row cap: the panel lists all of them (raw = listed)
+  # and shows between 12 rows and all rows (the cap depends on the display).
+  local n
+  for n in $(seq 1 9); do fx open "Extra$n"; done
+  sleep 4
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 0.3
+  send_keys opt-down tab opt-up
+  sleep 1
+  local line raw listed visible
+  line="$(telemetry_log "$app_pid" | grep 'evt=panel.shown' | tail -n 1)"
+  echo "$line"
+  raw="$(echo "$line" | sed -n 's/.* raw=\([0-9]*\) .*/\1/p')"
+  listed="$(echo "$line" | sed -n 's/.* listed=\([0-9]*\) .*/\1/p')"
+  visible="$(echo "$line" | sed -n 's/.* visible=\([0-9]*\).*/\1/p')"
+  soft_eq "$([ "${raw:-0}" -ge 14 ] && echo yes || echo no)" "yes" "panel.shown raw >= 14 (got ${raw:-none})"
+  soft_eq "${listed:-none}" "${raw:-none}" "panel.shown listed equals raw"
+  soft_eq "$([ "${visible:-0}" -ge 12 ] && [ "${visible:-0}" -le "${listed:-0}" ] && echo yes || echo no)" "yes" "panel.shown visible between 12 and listed (got ${visible:-none})"
   [ "$FAILURES" = 0 ] || die "panel: $FAILURES assertion(s) failed"
   echo "e2e panel: PASS"
 }
 
 SECOND_PID_FILE="$ROOT/build/fixture2.pid"
+SECOND_TEXT_FILE="${TMPDIR:?}/mttFixture-text2-$$.txt"
+COVERAGE_DUMP="$ROOT/build/coverage-dump.json"
 
 # A second fixture instance (own pid), started the same way as fixture.sh start.
 start_second_fixture() {
   local titles="$1" pid
   rm -f "$SECOND_PID_FILE"
   open -n "$FIXTURE_APP" --args --windows "$titles" --pid-file "$SECOND_PID_FILE" \
-    --text-file "${TMPDIR:?}mttFixture-text2-$$.txt"
+    --text-file "$SECOND_TEXT_FILE"
   for _ in $(seq 1 80); do
     pid="$(cat "$SECOND_PID_FILE" 2>/dev/null || true)"
     [ -n "$pid" ] && pid_alive "$pid" && { echo "$pid"; return 0; }
@@ -498,36 +518,45 @@ start_second_fixture() {
 stop_second_fixture() {
   local pid
   pid="$(cat "$SECOND_PID_FILE" 2>/dev/null || true)"
-  [ -n "$pid" ] || return 0
-  if pid_alive "$pid" && [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$FIXTURE_APP/Contents/MacOS/mttFixture" ]; then
+  if [ -n "$pid" ] && pid_alive "$pid" && [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$FIXTURE_APP/Contents/MacOS/mttFixture" ]; then
     terminate_pid "$pid" || true
   fi
-  rm -f "$SECOND_PID_FILE" "${TMPDIR:-/tmp}/mttFixture-text2-$$.txt"
+  rm -f "$SECOND_PID_FILE" "$SECOND_TEXT_FILE" "$COVERAGE_DUMP"
 }
 
 # Two fixture apps (two pids): every window must be in the dump with the right flags.
 # Spaces and full screen are not scriptable; see "Known gaps" in docs/TESTING.md.
+# The dump is read again (up to 8 times) until all four states match.
 scenario_coverage() {
-  local pid1 pid2 dump="$ROOT/build/coverage-dump.json"
+  local pid1 pid2 attempt state s1 s2 s3 s4 expected="false/false true/false false/true true/true"
   fx start "Alpha,Beta"
   pid1="$(fixture_pid)"
   pid2="$(start_second_fixture "Gamma,Delta")"
-  sleep 2
+  field() { "$E2E_TOOL" dump-window "$2" --pid "$1" --field "$3" <"$COVERAGE_DUMP" 2>/dev/null || echo missing; }
+  states() {
+    echo "$(field "$pid1" Alpha isMinimized)/$(field "$pid1" Alpha isHidden)" \
+      "$(field "$pid1" Beta isMinimized)/$(field "$pid1" Beta isHidden)" \
+      "$(field "$pid2" Gamma isMinimized)/$(field "$pid2" Gamma isHidden)" \
+      "$(field "$pid2" Delta isMinimized)/$(field "$pid2" Delta isHidden)"
+  }
+  sleep 1
   e2e fixture minimize Beta --pid "$pid1" >/dev/null
   e2e fixture minimize Delta --pid "$pid2" >/dev/null
-  sleep 1.5
   e2e fixture hide --pid "$pid2" >/dev/null
-  sleep 2
-  run_dump --settle 3 >"$dump" || die "coverage: dump failed"
-  field() { "$E2E_TOOL" dump-window "$2" --pid "$1" --field "$3" <"$dump" 2>/dev/null || echo missing; }
+  for attempt in $(seq 1 8); do
+    run_dump --settle 3 >"$COVERAGE_DUMP" || die "coverage: dump failed"
+    state="$(states)"
+    [ "$state" = "$expected" ] && break
+    echo "  attempt $attempt: not yet ($state)"
+  done
   echo "app 1 (pid $pid1), not hidden:"
-  soft_eq "$(field "$pid1" Alpha isMinimized)/$(field "$pid1" Alpha isHidden)" "false/false" "Alpha normal"
-  soft_eq "$(field "$pid1" Beta isMinimized)/$(field "$pid1" Beta isHidden)" "true/false" "Beta minimized"
+  read -r s1 s2 s3 s4 <<<"$state"
+  soft_eq "${s1:-missing}" "false/false" "Alpha normal"
+  soft_eq "${s2:-missing}" "true/false" "Beta minimized"
   echo "app 2 (pid $pid2), hidden:"
-  soft_eq "$(field "$pid2" Gamma isMinimized)/$(field "$pid2" Gamma isHidden)" "false/true" "Gamma in hidden app"
-  soft_eq "$(field "$pid2" Delta isMinimized)/$(field "$pid2" Delta isHidden)" "true/true" "Delta minimized in hidden app"
-  rm -f "$dump"
-  [ "$FAILURES" = 0 ] || die "coverage: $FAILURES assertion(s) failed"
+  soft_eq "${s3:-missing}" "false/true" "Gamma in hidden app"
+  soft_eq "${s4:-missing}" "true/true" "Delta minimized in hidden app"
+  [ "$FAILURES" = 0 ] || die "coverage: $FAILURES assertion(s) failed after 8 attempts"
   echo "e2e coverage: PASS"
 }
 

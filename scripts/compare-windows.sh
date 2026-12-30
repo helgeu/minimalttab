@@ -16,10 +16,13 @@ case "$minutes" in '' | *[!0-9]*) echo "usage: compare-windows.sh [minutes]" >&2
 
 work="$(mktemp -d "${TMPDIR:?TMPDIR must be set}/compare-windows.XXXXXX")"
 cleanup() {
+  stop_app_runs >/dev/null 2>&1 || true
   rm -rf "$work"
   release_run_lock
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 acquire_run_lock
 [ -d "$APP" ] && [ -d "$E2E_APP" ] || { "$ROOT/scripts/build.sh" && "$ROOT/scripts/build-harness.sh"; }
 

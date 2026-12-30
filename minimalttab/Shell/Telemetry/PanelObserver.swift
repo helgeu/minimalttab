@@ -4,11 +4,14 @@ enum PanelObserver {
   static func observed(
     by sink: TelemetrySink, cache: @escaping () -> WindowCache,
     runningRegular: @escaping () -> [Int32]
-  ) -> (_ listed: Int, _ step: Int) -> Void {
-    { listed, step in
+  ) -> (_ listed: Int, _ step: Int, _ visible: Int) -> Void {
+    { listed, step, visible in
       let current = cache()
       sink.event(CacheSnapshot.event(cache: current, runningRegular: runningRegular()))
-      sink.event(.panelShown(raw: Count(current.windows.count), listed: Count(listed), step: step))
+      sink.event(
+        .panelShown(
+          raw: Count(current.windows.count), listed: Count(listed), step: step,
+          visible: Count(visible)))
     }
   }
 }

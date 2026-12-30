@@ -11,7 +11,40 @@ struct PanelModel: Equatable, Sendable {
   static let maxRows = 12
 
   let rows: [PanelRow]
+  /// Windows in the list before the first row and after the last row.
+  var above = 0
+  var below = 0
   static let empty = PanelModel(rows: [])
+}
+
+/// Sizes in points. The shell draws with these; the row cap is computed from them.
+enum PanelMetrics {
+  static let rowHeight = 36.0
+  static let rowSpacing = 2.0
+  static let padding = 10.0
+  static let indicatorHeight = 20.0
+  /// Share of the display's visible height that the panel may use.
+  static let heightShare = 0.8
+
+  /// Height of the panel for `rows` rows and the shown indicators.
+  static func height(rows: Int, indicators: Int) -> Double {
+    Double(rows) * (rowHeight + rowSpacing) + Double(indicators) * (indicatorHeight + rowSpacing)
+      + padding * 2
+  }
+
+  /// Panel height that is not rows: padding and both indicators.
+  static let chrome = height(rows: 0, indicators: 2)
+
+  /// Rows that fit in `heightShare` of the display, at least `PanelModel.maxRows`.
+  /// Nil height (no screen info) gives `PanelModel.maxRows`.
+  static func maxRows(
+    screenVisibleHeight: Double?, rowHeight: Double = rowHeight + rowSpacing,
+    chrome: Double = chrome
+  ) -> Int {
+    guard let screenVisibleHeight, rowHeight > 0 else { return PanelModel.maxRows }
+    let fit = Int(((screenVisibleHeight * heightShare - chrome) / rowHeight).rounded(.down))
+    return max(fit, PanelModel.maxRows)
+  }
 }
 
 enum SwitcherList {
@@ -39,6 +72,7 @@ enum SwitcherList {
           id: window.id, pid: window.pid, title: WindowRules.displayTitle(window),
           isMinimized: window.isMinimized, isAppHidden: window.isAppHidden,
           isSelected: index == selected)
-      })
+      },
+      above: range.lowerBound, below: windows.count - range.upperBound)
   }
 }
