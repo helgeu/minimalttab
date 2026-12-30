@@ -1,0 +1,169 @@
+#!/usr/bin/env bash
+# Owner script, run once: make (or reuse) the Sparkle EdDSA update key in the login keychain,
+# store its private half as the GitHub secret SPARKLE_ED_PRIVATE_KEY and print the public key.
+# Agents run it only with --dry-run (and in tests, with stubs).
+# The private key goes only into a mode-600 file in a private temp dir and from there into
+# `gh secret set` on stdin. The script never prints it. Every exit path deletes the file.
+# Usage: scripts/setup-update-key.sh [--dry-run] [--backup <file>] [--help]
+# generate_keys flags (Sparkle docs, "Publishing an update", step 3 "EdDSA (ed25519) signatures",
+# https://sparkle-project.org/documentation/; the tool's own --help and discussion text):
+#   (no flag)  "find an existing public key and print its usage, or generate new keys"; an existing
+#              key "will be used and not overridden"; a new key is stored in the login keychain.
+#   -p         "Looks up and just prints the existing public key stored in the Keychain."
+#              Fails with "No existing signing key found!" when there is none.
+#   -x <file>  "Exports your private key from your login keychain and writes it to private-key-file."
+#              It fails when the file already exists, so the file must be new.
+set -euo pipefail
+umask 077
+set +x
+
+readonly REPO="helgeu/minimalttab"
+readonly SECRET_NAME="SPARKLE_ED_PRIVATE_KEY"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd "$HERE/.." && pwd)"
+GENERATE_KEYS="${MTT_GENERATE_KEYS:-$ROOT/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys}"
+
+dry=0
+backup=""
+work=""
+
+usage() {
+  cat <<'EOF2'
+Usage: scripts/setup-update-key.sh [--dry-run] [--backup <file>] [--help]
+
+Uses Sparkle's generate_keys to make the EdDSA update key in your login keychain (or to
+reuse the one that exists), sets the GitHub secret SPARKLE_ED_PRIVATE_KEY for the release
+workflow, and prints the public key (the SUPublicEDKey value). It never prints the private key.
+The keychain may ask you to allow generate_keys access. Allow it.
+
+  --backup <file>  do not set the secret; export the private key to <file> (mode 600, must not
+                   exist) for your password manager. Delete the file after you saved it.
+  --dry-run        print each step; change nothing, run no tool
+  --help           show this text
+
+generate_keys comes from the Sparkle package that scripts/build.sh resolves
+(build/SourcePackages/artifacts/sparkle/Sparkle/bin). Run scripts/build.sh first if it is missing.
+EOF2
+}
+
+die() {
+  echo "ERROR: $*" >&2
+  exit 1
+}
+info() { echo "==> $*"; }
+plan() { echo "[dry-run] $*"; }
+
+cleanup() {
+  if [ -n "$work" ] && [ -d "$work" ]; then
+    rm -rf "$work"
+  fi
+}
+
+parse_args() {
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --dry-run) dry=1 ;;
+      --backup)
+        [ $# -ge 2 ] || die "--backup needs a file path"
+        backup="$2"
+        shift
+        ;;
+      --help | -h)
+        usage
+        exit 0
+        ;;
+      *)
+        usage >&2
+        die "unknown argument: $1"
+        ;;
+    esac
+    shift
+  done
+}
+
+preflight() {
+  info "Preflight"
+  [ -x "$GENERATE_KEYS" ] || die "generate_keys not found at $GENERATE_KEYS. Run scripts/build.sh once: it resolves the Sparkle package there"
+  if [ -z "$backup" ]; then
+    command -v gh >/dev/null 2>&1 || die "gh is missing (install the GitHub CLI)"
+  fi
+  if [ -n "$backup" ] && [ -e "$backup" ]; then
+    die "$backup already exists; generate_keys -x refuses to overwrite. Choose a new path"
+  fi
+  if [ "$dry" -eq 0 ] && [ -z "$backup" ]; then
+    gh auth status >/dev/null 2>&1 || die "gh is not authenticated; run: gh auth login"
+  fi
+}
+
+# Print the public key; make the key first when none exists. Never prints the private key.
+ensure_key() {
+  local pub="" gen=""
+  if pub="$("$GENERATE_KEYS" -p 2>/dev/null)" && [ -n "$pub" ]; then
+    echo "An update key already exists in your keychain; it is reused." >&2
+  else
+    info "No key yet: generating one in the login keychain" >&2
+    # Sparkle prints its errors on stdout ("User canceled ..."). Default mode prints only the public key.
+    gen="$("$GENERATE_KEYS" 2>&1)" || die "generate_keys failed (allow keychain access when asked): $gen"
+    pub="$("$GENERATE_KEYS" -p)" || die "generate_keys -p found no key after generation"
+  fi
+  printf '%s\n' "$pub"
+}
+
+# Export the private key to $1 (a new file). Output of generate_keys is shown only on failure.
+export_key() {
+  local file="$1" log rc=0
+  log="$("$GENERATE_KEYS" -x "$file" 2>&1)" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    [ ! -e "$file" ] || rm -f "$file"
+    die "generate_keys -x failed (exit $rc): $log"
+  fi
+  [ -f "$file" ] || die "generate_keys -x wrote no file"
+  chmod 600 "$file"
+}
+
+main() {
+  parse_args "$@"
+  preflight
+
+  if [ "$dry" -eq 1 ]; then
+    if [ -n "$backup" ]; then
+      plan "$GENERATE_KEYS -p: reuse the key, else $GENERATE_KEYS to make it"
+      plan "$GENERATE_KEYS -x $backup: export the private key; chmod 600"
+      plan "print the public key and tell you to save $backup in your password manager, then delete it"
+    else
+      plan "make a private temp dir (mode 700); remove it on every exit (also on INT, TERM, HUP)"
+      plan "$GENERATE_KEYS -p: reuse the key, else $GENERATE_KEYS to make it"
+      plan "$GENERATE_KEYS -x <temp file>: export the private key; chmod 600"
+      plan "gh secret set $SECRET_NAME -R $REPO < <temp file>"
+      plan "print the public key and the next step"
+    fi
+    echo "Dry run done. Nothing changed."
+    return 0
+  fi
+
+  trap cleanup EXIT
+  trap 'exit 130' INT TERM HUP
+  local pub
+  pub="$(ensure_key)"
+
+  if [ -n "$backup" ]; then
+    info "Export the backup"
+    export_key "$backup"
+    echo "Private key saved to $backup (mode 600). Put it in your password manager, then delete the file."
+  else
+    work="$(mktemp -d "${TMPDIR:-/tmp}/setup-update-key.XXXXXX")"
+    info "Set the GitHub secret $SECRET_NAME"
+    export_key "$work/key"
+    gh secret set "$SECRET_NAME" -R "$REPO" <"$work/key" || die "gh secret set $SECRET_NAME failed"
+    cleanup
+    work=""
+  fi
+
+  info "Public key (SUPublicEDKey)"
+  echo "$pub"
+  if [ -z "$backup" ]; then
+    echo "Next: scripts/setup-update-key.sh --backup <new file> to save the private key, then put the public key in the Release config."
+  fi
+}
+
+main "$@"
