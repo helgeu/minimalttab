@@ -1,7 +1,7 @@
 workflow: GitHubFlow/v1
 calculation:
   next-version: 0.1.0
-  tag-prefix: ''
+  tag-prefix: '[vV]?'
   major-version-bump-message: '(build|chore|ci|docs|feat|fix|perf|refactor|revert|style|test)(\([^)]*\))?(!:|:.*\n\n((.+\n)+\n)?BREAKING CHANGE:\s.+)'
   minor-version-bump-message: '(feat)(\([^)]*\))?:'
   patch-version-bump-message: '(fix|perf)(\([^)]*\))?:'

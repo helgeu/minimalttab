@@ -59,7 +59,7 @@
 - **Keep `label: ''` on the `main` branch in `GitVersion.yml`.** An empty label gives a clean `X.Y.Z` on `main`. Any other value gives a prerelease on `main`.
 - **GitVersion needs `fetch-depth: 0` in `actions/checkout`.** A shallow clone has no history and no tags, so the version is wrong.
 - **The macOS runner (`xcode-27`) can queue for a long time.** A job may show "not acquired" or stay queued while the Linux jobs finish. Only the `check` job needs macOS; `lint` and `pr-title` run on `ubuntu-latest`. Wait or re-run `check`; keep Swift work on macOS.
-- **The first tag starts the bumps.** Until a tag exists, every build gives `0.1.0` (`next-version`). The release step `mtt-zp3.9` creates the first tag.
+- **The first tag starts the bumps.** Until a tag exists, every build gives `0.1.0` (`next-version`). The first tag is `v0.1.0`. Tags use a `v` prefix (`tag-prefix: '[vV]?'`).
 - **Mode names changed meaning in GitVersion 6.** `ContinuousDeployment` gives a plain `X.Y.Z` on every commit. `ContinuousDelivery` gives `X.Y.Z-<label>.N`. Use `ContinuousDelivery` on `feature` to get `-preview.N`.
 - **Local Xcode prints CoreSimulator and DVT plug-in errors.** They are noise when the CoreSimulator framework is older than Xcode. Builds still work.
 - **CI uses runner image `xcode-27` with `Xcode_27.3` (same as local).** Pin the Xcode path with `xcode-select`. Check the runner-images readme before you change it.
