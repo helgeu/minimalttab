@@ -2,14 +2,51 @@ import AppKit
 
 @MainActor
 enum AboutPanel {
+  /// A menu bar app is not active when its menu item fires. `activate()` is only a request
+  /// (cooperative activation, macOS 14) and may land late or not at all, so the panel is
+  /// also lifted above other apps' windows for a moment (`AboutPresentation.steps`).
   static func show() {
     let info = Bundle.main.infoDictionary
-    NSApp.activate()
-    NSApp.orderFrontStandardAboutPanel(options: [
-      .applicationVersion: AppInfo.version(from: info),
-      .version: AppInfo.build(from: info),
-      .credits: credits(AppInfo.aboutLinks),
-    ])
+    var panel: NSWindow?
+    var level = NSWindow.Level.normal
+    for step in AboutPresentation.steps {
+      switch step {
+      case .requestActivation:
+        NSApp.activate()
+      case .orderFrontPanel:
+        NSApp.orderFrontStandardAboutPanel(options: [
+          .applicationVersion: AppInfo.version(from: info),
+          .version: AppInfo.build(from: info),
+          .credits: credits(AppInfo.aboutLinks),
+        ])
+        panel = aboutWindow()
+        level = panel?.level ?? .normal
+      case .liftAboveOtherApps:
+        panel?.level = .floating
+      case .makeKey:
+        panel?.makeKeyAndOrderFront(nil)
+      case .orderFrontRegardless:
+        panel?.orderFrontRegardless()
+      case .restoreLevel:
+        if let panel {
+          let restore = level
+          Task { @MainActor in
+            try? await Task.sleep(for: .seconds(AboutPresentation.restoreDelay))
+            panel.level = restore
+          }
+        }
+      }
+    }
+  }
+
+  private static func aboutWindow() -> NSWindow? {
+    let windows = NSApp.windows
+    let candidates = windows.map {
+      AboutWindowCandidate(
+        className: String(describing: type(of: $0)), isVisible: $0.isVisible,
+        isTitled: $0.styleMask.contains(.titled))
+    }
+    return AboutPresentation.pickPanel(from: candidates).map { windows[$0] }
   }
 
   static func credits(_ links: [AboutLink]) -> NSAttributedString {
