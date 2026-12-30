@@ -340,8 +340,10 @@ main() {
     plan "list Developer ID Application identities; offer to reuse one (never waste a certificate)"
     if [ "$skip_cert" -eq 1 ]; then
       plan "--skip-cert: take the identity from the keychain and export it to the temp dir"
+      plan "export: warn that all identities of the login keychain are exported; ask to continue"
     elif [ -n "$cer_arg" ]; then
       plan "--cer: import $cer_arg, check it against the key in the keychain, export the identity"
+      plan "export: warn that all identities of the login keychain are exported; ask to continue"
     else
       plan "ask for your email; make an RSA 2048 key and a CSR in the temp dir"
       plan "import the private key into $KEYCHAIN (-T /usr/bin/codesign) BEFORE the CSR upload"
@@ -351,7 +353,6 @@ main() {
       plan "read the Team ID (OU) from the certificate subject"
       plan "import the certificate; check the identity by SHA-1 fingerprint (hint for the G2 intermediate)"
     fi
-    plan "export: warn that all identities of the login keychain are exported; ask to continue"
     plan "make a random password; build the .p12 (with -legacy on OpenSSL 3 and later)"
     if [ "$skip_secrets" -eq 0 ]; then
       for n in MACOS_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID; do plan "gh secret set $n (value on stdin)"; done

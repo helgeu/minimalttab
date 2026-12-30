@@ -35,6 +35,7 @@ final class AppWorker: @unchecked Sendable {
   private var subscriptionRounds = RetryRounds(limit: SubscriptionRetry.maxRounds)
   private var roleRounds = RetryRounds(limit: nil)
   private var lastRoles: [UInt64: String] = [:]
+  private var lastAttributes: [UInt64: KeptAttributes] = [:]
   private var refreshSlot = RefreshSlot()
   private var roleLog = RoleLogLimiter()
   private var stopped = false
@@ -167,7 +168,7 @@ final class AppWorker: @unchecked Sendable {
   }
 
   private func waitUntilNotMinimized(_ window: AXUIElement) {
-    for _ in 0..<25 where bool(window, kAXMinimizedAttribute) ?? false {
+    for _ in 0..<25 where bool(window, kAXMinimizedAttribute).value ?? false {
       Thread.sleep(forTimeInterval: 0.02)
     }
   }
@@ -194,8 +195,10 @@ final class AppWorker: @unchecked Sendable {
     windowSubscriptions = windowSubscriptions.filter { id, _ in entries.contains { $0.id == id } }
     resubscribe()
     let resolution = WindowReadRetry.resolve(
-      reads: entries.map { info(for: $0.element, id: $0.id) }, lastKnown: lastRoles)
+      reads: entries.map { info(for: $0.element, id: $0.id) }, lastKnown: lastRoles,
+      lastAttributes: lastAttributes)
     lastRoles = resolution.roles
+    lastAttributes = resolution.attributes
     let seconds = Self.nowMilliseconds() / 1000
     for line in roleLog.lines(for: resolution.failures, nowSeconds: seconds) {
       let (failure, count) = (line.failure, line.count)
@@ -282,29 +285,32 @@ final class AppWorker: @unchecked Sendable {
   private func info(for element: AXUIElement, id: UInt64) -> WindowRoleRead {
     var role: CFTypeRef?
     let roleCode = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
+    let title = string(element, kAXTitleAttribute)
+    let minimized = bool(element, kAXMinimizedAttribute)
+    let subrole = string(element, kAXSubroleAttribute)
     return WindowRoleRead(
       info: WindowInfo(
         id: id, windowID: WindowNumber.of(element), pid: pid, bundleID: nil, appName: "",
-        title: string(element, kAXTitleAttribute) ?? "",
-        isMinimized: bool(element, kAXMinimizedAttribute) ?? false,
+        title: title.value ?? "", isMinimized: minimized.value ?? false,
         isAppHidden: false,
-        role: role as? String, subrole: string(element, kAXSubroleAttribute)),
-      roleCode: roleCode.rawValue
+        role: role as? String, subrole: subrole.value),
+      roleCode: roleCode.rawValue, titleCode: title.code, minimizedCode: minimized.code,
+      subroleCode: subrole.code
     )
   }
 
-  private func string(_ element: AXUIElement, _ attribute: String) -> String? {
+  private func string(_ element: AXUIElement, _ attribute: String) -> (
+    value: String?, code: Int32
+  ) {
     var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-    else { return nil }
-    return value as? String
+    let code = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+    return (code == .success ? value as? String : nil, code.rawValue)
   }
 
-  private func bool(_ element: AXUIElement, _ attribute: String) -> Bool? {
+  private func bool(_ element: AXUIElement, _ attribute: String) -> (value: Bool?, code: Int32) {
     var value: CFTypeRef?
-    guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
-    else { return nil }
-    return value as? Bool
+    let code = AXUIElementCopyAttributeValue(element, attribute as CFString, &value)
+    return (code == .success ? value as? Bool : nil, code.rawValue)
   }
 }
 
