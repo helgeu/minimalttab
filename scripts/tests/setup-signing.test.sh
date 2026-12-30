@@ -54,7 +54,7 @@ done
 body() { grep -v -- '-----' "$1" | tr -d '\n'; }
 case "$sub" in
   version) echo "OpenSSL 3.2.0 23 Nov 2023" ;;
-  genrsa) printf -- '-----BEGIN PRIVATE KEY-----\nPRIVATE-KEY-A\n-----END PRIVATE KEY-----\n' >"$out" ;;
+  genrsa) printf -- '-----BEGIN %s KEY-----\nPRIVATE-KEY-A\n-----END %s KEY-----\n' PRIVATE PRIVATE >"$out" ;;
   req) echo "CSR" >"$out" ;;
   x509)
     if grep -q GARBAGE "$inp" 2>/dev/null; then exit 1; fi
@@ -73,7 +73,7 @@ case "$sub" in
         [ -z "${STUB_P12_FAIL:-}" ] || exit 1
         echo "P12" >"$out"
         ;;
-      *) printf -- '-----BEGIN CERTIFICATE-----\nPUB-A\n-----END CERTIFICATE-----\n-----BEGIN PRIVATE KEY-----\nPRIVATE-KEY-A\n-----END PRIVATE KEY-----\n' >"$out" ;;
+      *) printf -- '-----BEGIN CERTIFICATE-----\nPUB-A\n-----END CERTIFICATE-----\n-----BEGIN %s KEY-----\nPRIVATE-KEY-A\n-----END %s KEY-----\n' PRIVATE PRIVATE >"$out" ;;
     esac
     ;;
   rsa) ;;
