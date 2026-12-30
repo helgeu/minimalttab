@@ -35,6 +35,7 @@ switches to the selected window.
 | Repo | `github.com/helgeu/minimalttab` (public) |
 | Retrospectives | Binding. Incident retro, step check, epic retro by a fresh agent; action items as `process` issues that the owner approves. See `docs/ai/RETRO.md`. |
 | Merge modes | 2026-12-29: merging runs in fast mode now. It switches to strict mode from the first stable release (`mtt-zp3.9`). See "Merge modes". |
+| Homebrew tap name | `helgeu/homebrew-tap`. Homebrew requires the repo name `homebrew-<name>` ([docs](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap)). The name `tap` gives `brew install helgeu/tap/minimalttab`, can hold future apps, and is common for personal taps. Rejected: `homebrew-minimalttab` (longer, repeats the app name, fits one app only). Owner confirmed 2026-12-30 ("keep"). |
 
 ### Option table
 

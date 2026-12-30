@@ -280,3 +280,15 @@ hotkey did. Open TextEdit with an empty document.
 9. Hold Option. Press Tab once. While you hold Option, press Command (then repeat with Control). The log
    shows `show step=1`, then `hide` (reset, no commit). Release both keys.
    Press Option+Tab again. The log shows `show step=1` (not `select`).
+
+## Homebrew cask: bump after a release
+
+The cask is in the repo `helgeu/homebrew-tap`, file `Casks/minimalttab.rb`. Do this after each
+GitHub release:
+
+1. Read the new sha256 from the `MinimAltTab-X.Y.Z.dmg.sha256` release asset.
+2. In the tap, set `version "X.Y.Z"` and the new `sha256`. Keep the `url` line unchanged.
+3. Run `brew fetch --cask helgeu/tap/minimalttab`. It checks the sha256.
+4. Commit with `chore(cask): bump minimalttab to X.Y.Z` and push to `main`.
+
+`brew livecheck --cask helgeu/tap/minimalttab` shows when a newer release exists.
