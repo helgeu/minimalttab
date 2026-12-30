@@ -1,0 +1,8 @@
+# Step checks: mtt-2gw
+
+One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.md.
+
+## 2026-12-30 mtt-2gw.1: e2e: running_instances matches the installed release by process name
+- Went wrong: pr-title was blocked by a stale failed run after the retitle (mtt-ac2.4).
+- Slowed us: Run-lock waits.
+- Change: none
