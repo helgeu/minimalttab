@@ -49,6 +49,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.rebuildMenu(self?.permission ?? .notAllowed) }
     }
+    observeInterruptions()
     let monitor = PermissionMonitor(
       onChange: SystemObserver.permissionChanged(by: sink) { [weak self] state in
         self?.rebuildMenu(state)
@@ -59,6 +60,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     rebuildMenu(monitor.state)
     updateHotkey(monitor.state)
     monitor.start()
+  }
+
+  private func observeInterruptions() {
+    let center = NSWorkspace.shared.notificationCenter
+    let names: [(Notification.Name, SystemInterruption)] = [
+      (NSWorkspace.sessionDidResignActiveNotification, .sessionResigned),
+      (NSWorkspace.screensDidSleepNotification, .screensSleep),
+      (NSWorkspace.willSleepNotification, .systemSleep),
+    ]
+    for (name, reason) in names {
+      center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+        MainActor.assumeIsolated { self?.hotkey.interrupt(reason) }
+      }
+    }
   }
 
   @objc func openPermissionSettings() {

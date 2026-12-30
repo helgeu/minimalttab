@@ -66,8 +66,8 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 | Command or Control (panel open) | Close the panel. No change. |
 
 - The most recent window is first. The list wraps around.
-- The panel grows to fit the screen, up to 80% of the display height, and at least 12
-  rows. If more windows exist, the panel shows `↑ N more` and `↓ N more` lines for
+- The panel grows with the window list, up to 80% of the display height, and at least 12
+  rows (fewer on a display too short for 12). If more windows exist, the panel shows `↑ N more` and `↓ N more` lines for
   the windows above and below the visible rows. The rows scroll with the selection.
 - A row shows the app icon and the window title. If the title is empty, it shows the
   app name. A row can end with `(minimized)` or `(hidden)`.

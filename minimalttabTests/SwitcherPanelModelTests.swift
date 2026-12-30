@@ -93,14 +93,35 @@ final class SwitcherPanelModelTests: XCTestCase {
   func testMaxRowsFromScreenHeight() {
     let row = PanelMetrics.rowHeight + PanelMetrics.rowSpacing
     XCTAssertEqual(PanelMetrics.maxRows(screenVisibleHeight: nil), 12)
-    XCTAssertEqual(PanelMetrics.maxRows(screenVisibleHeight: 400), 12)
+    let short = PanelMetrics.maxRows(screenVisibleHeight: 400)
+    XCTAssertEqual(short, Int((400 - PanelMetrics.chrome) / row))
+    XCTAssertLessThan(short, 12)
+    XCTAssertEqual(PanelMetrics.maxRows(screenVisibleHeight: 1), 1)
+    XCTAssertEqual(PanelMetrics.maxRows(screenVisibleHeight: 600), 12)
     XCTAssertEqual(
       PanelMetrics.maxRows(screenVisibleHeight: 1000, rowHeight: 38, chrome: 60), 19)
     XCTAssertEqual(
-      PanelMetrics.maxRows(screenVisibleHeight: 100 / 0.8 * 1.0, rowHeight: row, chrome: 0), 12)
+      PanelMetrics.maxRows(screenVisibleHeight: 500, rowHeight: row, chrome: 0), 12)
     let tall = PanelMetrics.maxRows(screenVisibleHeight: 1415)
     XCTAssertEqual(tall, Int((1415 * 0.8 - PanelMetrics.chrome) / row))
     XCTAssertEqual(PanelMetrics.maxRows(screenVisibleHeight: 1000, rowHeight: 0), 12)
+  }
+
+  func testShortDisplayFrameStaysInsideTheScreen() {
+    for height in [300.0, 400, 600, 700, 1000] {
+      let rows = PanelMetrics.maxRows(screenVisibleHeight: height)
+      let frame = PanelMetrics.height(rows: rows, indicators: 2)
+      XCTAssertLessThanOrEqual(frame, height, "height \(height)")
+      XCTAssertTrue(rows <= 12 || frame <= height * PanelMetrics.heightShare, "height \(height)")
+    }
+  }
+
+  func testEverySystemInterruptionResetsWithoutCommit() {
+    for reason in SystemInterruption.allCases {
+      let (state, effects) = reduce(.active(step: 3), reason.event)
+      XCTAssertEqual(state, .idle)
+      XCTAssertEqual(effects, [.hide])
+    }
   }
 
   func testFocusPlanForNormalWindow() {
