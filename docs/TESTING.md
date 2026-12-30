@@ -16,13 +16,13 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
 
 1. A GUI session. Someone must be logged in. The scenarios bring the fixture
    window to the front for a few seconds.
-2. **`mtte2e.app` and `MinimAltTab.app` hold the permission, not the terminal.**
+2. **`mtte2e.app` and `MinimAltTab Dev.app` hold the permission, not the terminal.**
    On macOS 27.3 the pane is System Settings, Privacy & Security, **System &
    App Protection Override** (it was Device Control and Data Access on 27.0 to
    27.2). Click +, pick the app, choose **Override System Protections** (not
    Choose Apps: it blocks key events and window reads), confirm, enter the
    password. Do this once for `build/Build/Products/Debug/mtte2e.app` and once
-   for `MinimAltTab.app`. The terminal (Ghostty) needs no grant. Remove Ghostty
+   for `build/Build/Products/Debug/MinimAltTab Dev.app`. The terminal (Ghostty) needs no grant. Remove Ghostty
    from System & App Protection Override (and from Device Control and Data
    Access if it is still listed). Source:
    https://support.apple.com/en-us/149699
@@ -136,7 +136,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
 ## Safety rules
 
 0. **The installed release can run.** `running_instances` in `scripts/lib.sh`
-   lists only Debug builds (executable path ends in `/Debug/MinimAltTab.app/...`).
+   lists only Debug builds (executable path ends in `/Debug/MinimAltTab Dev.app/...`).
    The owner keeps the release running. Both apps have an event tap on Option+Tab.
    The tap order is not measured (no release ran during the tests); a newer head-insert tap should see events first and swallow
    Option+Tab before the release does. If a hotkey check fails and a release
@@ -189,7 +189,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
 
 | Symptom | Cause and fix |
 |---|---|
-| `e2e BLOCKED` exit 3 | The named app (`mtte2e.app` or `MinimAltTab.app`) has no System & App Protection Override. Add it once (see Prerequisites). Do not grant the terminal. |
+| `e2e BLOCKED` exit 3 | The named app (`mtte2e.app` or `MinimAltTab Dev.app`) has no System & App Protection Override. Add it once (see Prerequisites). Do not grant the terminal. |
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |

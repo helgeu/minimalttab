@@ -356,6 +356,7 @@ func run(_ args: [String]) throws {
       guard let button: AXUIElement = axValue(window, kAXCloseButtonAttribute) else { continue }
       if AXUIElementPerformAction(button, kAXPressAction as CFString) == .success { closed += 1 }
     }
+    guard closed > 0 else { throw Failure(message: "no window closed for pid \(pid)") }
     emit(["closed": closed])
   default:
     throw Failure(message: "unknown command: \(command)")
