@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and MinimAltTab.app (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -20,6 +20,7 @@ die() {
 cleanup() {
   stop_app_runs >/dev/null 2>&1 || true
   "$ROOT/scripts/fixture.sh" quit >/dev/null 2>&1 || true
+  stop_second_fixture
   stop_own_instance >/dev/null 2>&1 || true
   release_run_lock
 }
@@ -495,10 +496,74 @@ scenario_panel() {
   echo "e2e panel: PASS"
 }
 
+SECOND_PID_FILE="$ROOT/build/fixture2.pid"
+SECOND_TEXT_FILE="${TMPDIR:?}/mttFixture-text2-$$.txt"
+COVERAGE_DUMP="$ROOT/build/coverage-dump.json"
+
+# A second fixture instance (own pid), started the same way as fixture.sh start.
+start_second_fixture() {
+  local titles="$1" pid
+  rm -f "$SECOND_PID_FILE"
+  open -n "$FIXTURE_APP" --args --windows "$titles" --pid-file "$SECOND_PID_FILE" \
+    --text-file "$SECOND_TEXT_FILE"
+  for _ in $(seq 1 80); do
+    pid="$(cat "$SECOND_PID_FILE" 2>/dev/null || true)"
+    [ -n "$pid" ] && pid_alive "$pid" && { echo "$pid"; return 0; }
+    sleep 0.1
+  done
+  die "second fixture did not start"
+}
+
+# Stops the second fixture by its recorded PID, only when that PID is our fixture binary.
+stop_second_fixture() {
+  local pid
+  pid="$(cat "$SECOND_PID_FILE" 2>/dev/null || true)"
+  if [ -n "$pid" ] && pid_alive "$pid" && [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$FIXTURE_APP/Contents/MacOS/mttFixture" ]; then
+    terminate_pid "$pid" || true
+  fi
+  rm -f "$SECOND_PID_FILE" "$SECOND_TEXT_FILE" "$COVERAGE_DUMP"
+}
+
+# Two fixture apps (two pids): every window must be in the dump with the right flags.
+# Spaces and full screen are not scriptable; see "Known gaps" in docs/TESTING.md.
+# The dump is read again (up to 8 times) until all four states match.
+scenario_coverage() {
+  local pid1 pid2 attempt state s1 s2 s3 s4 expected="false/false true/false false/true true/true"
+  fx start "Alpha,Beta"
+  pid1="$(fixture_pid)"
+  pid2="$(start_second_fixture "Gamma,Delta")"
+  field() { "$E2E_TOOL" dump-window "$2" --pid "$1" --field "$3" <"$COVERAGE_DUMP" 2>/dev/null || echo missing; }
+  states() {
+    echo "$(field "$pid1" Alpha isMinimized)/$(field "$pid1" Alpha isHidden)" \
+      "$(field "$pid1" Beta isMinimized)/$(field "$pid1" Beta isHidden)" \
+      "$(field "$pid2" Gamma isMinimized)/$(field "$pid2" Gamma isHidden)" \
+      "$(field "$pid2" Delta isMinimized)/$(field "$pid2" Delta isHidden)"
+  }
+  sleep 1
+  e2e fixture minimize Beta --pid "$pid1" >/dev/null
+  e2e fixture minimize Delta --pid "$pid2" >/dev/null
+  e2e fixture hide --pid "$pid2" >/dev/null
+  for attempt in $(seq 1 8); do
+    run_dump --settle 3 >"$COVERAGE_DUMP" || die "coverage: dump failed"
+    state="$(states)"
+    [ "$state" = "$expected" ] && break
+    echo "  attempt $attempt: not yet ($state)"
+  done
+  echo "app 1 (pid $pid1), not hidden:"
+  read -r s1 s2 s3 s4 <<<"$state"
+  soft_eq "${s1:-missing}" "false/false" "Alpha normal"
+  soft_eq "${s2:-missing}" "true/false" "Beta minimized"
+  echo "app 2 (pid $pid2), hidden:"
+  soft_eq "${s3:-missing}" "false/true" "Gamma in hidden app"
+  soft_eq "${s4:-missing}" "true/true" "Delta minimized in hidden app"
+  [ "$FAILURES" = 0 ] || die "coverage: $FAILURES assertion(s) failed after 8 attempts"
+  echo "e2e coverage: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

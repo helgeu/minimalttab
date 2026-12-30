@@ -51,6 +51,8 @@ scripts/e2e.sh hotkey     # Option+Tab behaviour and logs (starts MinimAltTab)
 scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
 scripts/e2e.sh panel      # running app lists windows that were never focused
+scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
+scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
@@ -73,12 +75,21 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
   on failure. Add `--field <key>` to print one raw value.
   `trusted`, `keys <spec> --expect-front-pid <pid> [--delay-ms N]`, `modifiers`,
   `front`, `windows <bundle-id> [--pid N]`, `activate <bundle-id> [title]`,
-  `fixture <action> [arg]`, `dump-window <title> --pid N` (reads a dump on stdin).
+  `fixture <action> [arg]`, `dump-window <title> --pid N` (reads a dump on stdin),
+  `cg-windows` (regular apps with CoreGraphics window counts; no permission, no titles).
   Key tokens: `tab`, `e`, `opt-down`, `opt-up`, `opt-tab` (Option held around
   one key), `shift-tab`. The helper checks the whole spec before it posts.
 - **`minimalttab --dump-windows`** (Debug builds only): prints the window cache
   as JSON (`schemaVersion`, `windows`, `mru`) and exits. It runs as its own
   process. Titles in the dump are real, so keep the output local.
+
+## A window seems to be missing from the panel
+
+Run `scripts/compare-windows.sh [minutes]`. It is read-only and prints no titles. It compares each regular app's CoreGraphics windows with the dump and lists `ax.*` errors per app from the log. Verdict `missing` means fewer dump windows than on-screen CG windows. Browsers can show a false `missing`: their popups and tool windows are CG windows that the dump rightly drops.
+
+### Known gaps
+
+Spaces and full screen are not scriptable, so no scenario covers a window on another Space or in a full-screen Space (see mtt-zp3.121 for Brave). `compare-windows.sh` shows them as off-screen CG windows. An off-screen CG window that the dump drops still gets `ok`, because it may be on another Space. Such a window can be missing from the panel (mtt-zp3.154).
 
 ## Scenarios
 
@@ -89,6 +100,7 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
 | `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
 | `panel` | Starts MinimAltTab and the fixture with Alpha and Beta. Minimizes Beta and fronts Alpha. Then `fixture.sh busy on` and `open` of Gamma, Delta and Epsilon: these new windows keep their AX role reads slow for 1.2 s, so MinimAltTab gets -25204 on the role read while the window list read works. After `busy off`, it fronts Alpha, presses Option+Tab and reads `cache.snapshot`. The fixture must have 5 cached windows (`per_app=<pid>:5`). With the old `AppWorker` it has 2. Then it opens 9 more fixture windows and presses Option+Tab again: `panel.shown` has `raw` of 14 or more, `listed` equal to `raw`, and `visible` between 12 and `listed`. The run fails when the fixture is not frontmost (another app took focus); run it again. |
+| `coverage` | Starts two fixture apps (two PIDs): Alpha and Beta, Gamma and Delta. Minimizes Beta and Delta, then hides the second app. The dump must list all four with the right flags: Alpha normal; Beta minimized; Gamma hidden; Delta minimized and hidden. |
 | `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
