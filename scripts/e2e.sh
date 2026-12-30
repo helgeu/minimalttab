@@ -344,6 +344,33 @@ scenario_mru() {
   echo "e2e mru: PASS"
 }
 
+# Record the AX attributes of the fixture as JSON fixtures (mtt-zp3.29). CI uploads
+# them. Files: $MTT_RECORD_DIR/macos-<version>-<state>.json.
+record_state() {
+  local name="$1" version
+  version="$(sw_vers -productVersion)"
+  mkdir -p "$RECORD_DIR"
+  e2e ax-record --pid "$(fixture_pid)" >"$RECORD_DIR/macos-$version-$name.json"
+  echo "recorded $name"
+}
+
+scenario_record() {
+  RECORD_DIR="${MTT_RECORD_DIR:-$ROOT/build/records}"
+  start_fixture_front "Alpha,Beta,Gamma"
+  sleep 1
+  record_state normal
+  fx minimize Beta
+  sleep 1.5
+  record_state minimized
+  fx dialog
+  sleep 1.5
+  record_state dialog-visible
+  fx hide
+  sleep 1.5
+  record_state app-hidden
+  echo "e2e record: PASS"
+}
+
 # The dump starts after the windows are stacked, so the start-up seeding decides the order.
 scenario_startup() {
   fx start "Alpha,Beta,Gamma"
@@ -412,8 +439,8 @@ scenario_telemetry() {
 
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | telemetry) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, telemetry)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

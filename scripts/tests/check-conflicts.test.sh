@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Tests for scripts/check-conflicts.sh. Run: scripts/tests/check-conflicts.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$HERE/../check-conflicts.sh"
 

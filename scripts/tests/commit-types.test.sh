@@ -2,6 +2,8 @@
 # Tests that commit-msg and worktree.sh both read scripts/commit-types.txt.
 # Run: scripts/tests/commit-types.test.sh
 set -euo pipefail
+# shellcheck source=scripts/tests/lib-test.sh
+source "$(dirname "${BASH_SOURCE[0]}")/lib-test.sh"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$HERE/../.."
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/commit-types-test.XXXXXX")"

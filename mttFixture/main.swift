@@ -2,6 +2,11 @@ import AppKit
 
 let commandName = Notification.Name("io.github.helgeu.mttFixture.command")
 
+/// A window that reports the AXDialog subrole while visible, like a real dialog.
+final class DialogWindow: NSWindow {
+  override func accessibilitySubrole() -> NSAccessibility.Subrole? { .dialog }
+}
+
 @MainActor
 final class FixtureDelegate: NSObject, NSApplicationDelegate {
   private var windows: [NSWindow] = []
@@ -62,12 +67,24 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  // A dialog: a titled window without minimize and zoom buttons, subrole AXDialog.
+  private func openDialog() {
+    let dialog = DialogWindow(
+      contentRect: NSRect(x: 160, y: 260, width: 280, height: 120),
+      styleMask: [.titled, .closable], backing: .buffered, defer: false)
+    dialog.title = "Dialog"
+    dialog.isReleasedWhenClosed = false
+    dialog.makeKeyAndOrderFront(nil)
+    windows.append(dialog)
+  }
+
   private func handle(action: String, title: String?) {
     let target = windows.first { $0.title == title }
     switch action {
     case "minimize": target?.miniaturize(nil)
     case "unminimize": target?.deminiaturize(nil)
     case "close": target?.close()
+    case "dialog": openDialog()
     case "hide": NSApp.hide(nil)
     case "unhide": NSApp.unhide(nil)
     case "report-text":

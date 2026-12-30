@@ -32,10 +32,9 @@ decide() {
   local out mode="${1:?mode required}"
   out="$(jq -r -L "$(dirname "${BASH_SOURCE[0]}")" --arg mode "$mode" '
     include "review";
+    include "required-checks";
     def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
-    def required: if $mode == "strict" then ["check", "pr-title", "lint"] else ["pr-title", "lint"] end;
-    def passed($c): $c.status == "COMPLETED" and ($c.conclusion | IN("SUCCESS","SKIPPED","NEUTRAL"));
     . as $s
     | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
     | [
@@ -48,11 +47,7 @@ decide() {
         (if ($s | unchecked) then "REFUSE: the PR body has an unchecked [ ] item" else empty end),
         (if $r != null and ($r | unchecked) then "REFUSE: the latest review has an unchecked [ ] item" else empty end),
         (if $s.mergeStateStatus == "DIRTY" then "REFUSE: the PR has merge conflicts" else empty end),
-        (required[] as $n
-         | ([$s.checks[] | select(.name == $n or (.name | startswith($n + " ")))] ) as $m
-         | if ($m | length) == 0 then "REFUSE: required check \($n) is missing"
-           elif ($m | all(passed(.)) | not) then "REFUSE: required check \($n) is not green"
-           else empty end),
+        ($s.checks | check_problems($mode)),
         (if ["CLEAN","BEHIND","HAS_HOOKS","UNSTABLE","BLOCKED"] | index($s.mergeStateStatus) | not then "REFUSE: unexpected merge state \($s.mergeStateStatus)" else empty end)
       ] | .[]
     , (if $mode == "strict" and $s.mergeStateStatus == "BEHIND" then "ACTION: update-branch" else empty end)')" || die "cannot parse PR state"
@@ -125,10 +120,10 @@ read_mode() {
 fetch_state() {
   local pr="$1" raw
   raw="$(gh pr view "$pr" --json title,state,isDraft,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
-  jq '{
+  jq -L "$(dirname "${BASH_SOURCE[0]}")" 'include "required-checks"; {
     title, state, isDraft, mergeStateStatus, body, headRefName, headRefOid,
     comments: [.comments[] | {body, createdAt}],
-    checks: [(.statusCheckRollup // [])[] | {name: (.name // .context), status: (.status // "COMPLETED"), conclusion: (.conclusion // .state)}]
+    checks: normalize_checks
   }' <<<"$raw"
 }
 

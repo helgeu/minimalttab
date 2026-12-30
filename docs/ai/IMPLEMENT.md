@@ -24,6 +24,7 @@ reviews your work.
   issue (`bd create ... --parent mtt-ale`).
 - **Functional style.** Pure logic goes in `Core/` and has tests. Write the
   test first when you can. Keep shell adapters thin.
+- **OS behaviour.** Base OS-behaviour tests on recorded fixtures from CI (`scripts/e2e.sh record`); name them by macOS version.
 - **Gotchas.** When you learn a non-obvious fact, add it to `docs/GOTCHAS.md`.
 - **Paths and processes.** Follow `AGENTS.md` "Own processes only" and "Paths".
 - **Toolchain.** A CI or toolchain change cites the local version
