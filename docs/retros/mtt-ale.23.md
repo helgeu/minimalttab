@@ -6,3 +6,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The first test used macOS-only `stat` and `lsof`, and the Linux lint job caught it.
 - Slowed us: One review round.
 - Change: none
+
+## 2026-12-30 mtt-ale.23.2: Auto-update 1: add Sparkle 2.11.2 (off), signing, clean-room exception
+- Went wrong: The Release run could not run on the PR branch because of the Require main guard
+- Slowed us: Two runs got no runner during a GitHub Actions incident; the proof moved to after the merge
+- Change: none
