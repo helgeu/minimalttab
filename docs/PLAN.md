@@ -16,25 +16,25 @@ switches to the selected window.
 |---|---|
 | Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. Command or Control closes the panel without a switch. |
 | Item | App icon + window title. If the title is empty, use the app name. |
-| Windows | Standard windows of all Spaces (the cache does not filter by Space), minimized windows, windows of hidden apps, full-screen windows (no filter). |
+| Windows | Standard windows of all Spaces (the cache does not filter by Space), minimized windows, windows of hidden apps, full-screen windows (no filter). Known limit: Accessibility omits some windows on other Spaces and some full-screen windows (`mtt-zp3.154`, `mtt-zp3.121`). |
 | Order | MRU (most recently used first). Start-up order comes from `CGWindowList` z-order. |
 | Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
 | Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |
-| App shell | Menu bar app (`LSUIElement`), no Dock icon. Menu: Device Control and Data Access status, Launch at login, Quit. |
+| App shell | Menu bar app (`LSUIElement`), no Dock icon. Menu: About MinimAltTab, version line, permission pane name (it differs by macOS version), Show panel on (submenu), Launch at login, Quit. |
 | Language | Swift 6, strict concurrency, `@MainActor` for UI and AX. |
-| Testing | Unit tests run automatically. Behaviour is checked by hand by the owner. See `docs/TESTING.md`. |
+| Testing | Unit tests run automatically. Agents check behaviour with e2e scripts; the owner checks only feel. See `docs/TESTING.md`. |
 | Style | Functional core, imperative shell. See `docs/ARCHITECTURE.md`. |
 | Project | `project.yml` + xcodegen. The `.xcodeproj` is generated and not committed. |
 | Signing (dev) | Apple Development certificate. Team ID lives in git-ignored `Local.xcconfig`. |
-| Distribution | Developer ID + notarization. dmg on GitHub Releases. Homebrew tap deferred. No Mac App Store (the sandbox blocks the AX window API). |
-| Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release step `mtt-zp3.9` uses the computed version, tags the commit `vX.Y.Z`, and publishes. |
+| Distribution | Developer ID + notarization. dmg on GitHub Releases. Own Homebrew tap after 0.1.0 (`mtt-zp3.152`). No Mac App Store (the sandbox blocks the AX window API). |
+| Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release workflow (`release.yml`, `workflow_dispatch`) uses the computed version and uploads a 7-day artifact only. No script tags the commit or creates the release; the owner tagged and published v0.1.0 by hand. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
 | License | MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo. |
 | Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID, repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
 | Bundle ID | `io.github.helgeu.minimalttab` |
 | Repo | `github.com/helgeu/minimalttab` (public) |
 | Retrospectives | Binding. Incident retro, step check, epic retro by a fresh agent; action items as `process` issues that the owner approves. See `docs/ai/RETRO.md`. |
-| Merge modes | 2026-12-29: merging runs in fast mode now. It switches to strict mode from the first stable release (`mtt-zp3.9`). See "Merge modes". |
+| Merge modes | 2026-12-29: merging runs in fast mode now. 0.1.0 shipped, but the mode stays fast until the macOS runner is reliable (`mtt-ale.25`). See "Merge modes". |
 
 ### Option table
 
@@ -56,14 +56,14 @@ Run `bd list --parent mtt-zp3` for live status. Order and dependencies:
 0. `mtt-zp3.12` Git hygiene: portable hooks, gitleaks, `.gitignore`, push protection
 1. `mtt-zp3.1` Scaffold: project, scripts, CI
 1a. `mtt-zp3.17` Test harness v2: fixture app, `--dump-windows`, e2e robot with guards and run lock
-2. `mtt-zp3.2` Device Control and Data Access permission + manual test routine
+2. `mtt-zp3.2` Accessibility permission (pane name varies by macOS version) + manual test routine
 3. `mtt-zp3.3` Hotkey + pure state machine
 4. `mtt-zp3.4` Window cache
 5. `mtt-zp3.5` Start-up MRU order (private API)
 6. `mtt-zp3.6` MRU tracking
 7. `mtt-zp3.7` Switcher panel
 8. `mtt-zp3.8` Focus the selected window
-9. `mtt-zp3.9` Release pipeline (signed, notarized, Homebrew)
+9. `mtt-zp3.9` Release pipeline (signed, notarized; Homebrew moved to `mtt-zp3.152`)
 10. `mtt-zp3.10` Launch at login
 11. `mtt-zp3.11` Daily-driver hardening
 12. `mtt-zp3.14` CI: verify tool checksums, pin shellcheck, generate project once
@@ -95,7 +95,7 @@ Start parallel agents only after `mtt-zp3.15` (the process rules) is merged.
 | Mode | Required checks | Branch state | Other |
 |---|---|---|---|
 | fast (now) | `lint`, `pr-title` | A branch may be behind `main`. The review stays valid; `merge.sh` does not update the branch. | The Mac `check` runs on PRs as optional, and on `main` after each merge. Run `scripts/check.sh` locally before every push. |
-| strict (from the first stable release, `mtt-zp3.9`) | `check`, `lint`, `pr-title` | A branch is up to date. `merge.sh` runs `gh pr update-branch` when it is behind. | A fresh review of the new head follows each branch update. |
+| strict (when the runner is reliable, `mtt-ale.25`) | `check`, `lint`, `pr-title` | A branch is up to date. `merge.sh` runs `gh pr update-branch` when it is behind. | A fresh review of the new head follows each branch update. |
 
 The file `.github/merge-mode` holds `fast` or `strict`. `scripts/merge.sh` reads
 it from `origin/main` and applies the matching gate.

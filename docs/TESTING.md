@@ -41,7 +41,7 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
    ```
    If it prints `false`, `scripts/e2e.sh` stops with exit code 3. It names the
    app and prints the Settings path.
-5. Tools: Xcode, `xcodegen`, `shellcheck`, `gitleaks` (see the README).
+5. Tools: Xcode, `xcodegen`, `shellcheck`, `gitleaks` (see `CONTRIBUTING.md`).
 
 ## Commands
 
@@ -55,6 +55,8 @@ scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows 
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
+scripts/e2e.sh startup    # start-up order of stacked fixture windows
+scripts/e2e.sh record     # record AX state of the fixture into build/records
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
 scripts/stop.sh                        # stop the instance this worktree started
 ```
@@ -69,7 +71,7 @@ permission exits 3. A foreign MinimAltTab instance exits 4 (see "Safety").
   window per name (`--windows "Alpha,Beta"`; titles must be unique). Each window
   has an editable text view. It writes its PID to `build/fixture.pid`. It takes
   commands through a distributed notification: `minimize`, `unminimize`, `hide`,
-  `unhide`, `close`, `clear-text`, `report-text`, `quit`. Every command carries
+  `unhide`, `close`, `open`, `busy`, `dialog`, `clear-text`, `report-text`, `quit`. Every command carries
   the target PID, so fixtures of other worktrees ignore it.
 - **`mtte2e`** (`mtte2e/`): the helper. One JSON object per call. Non-zero exit
   on failure. Add `--field <key>` to print one raw value.
@@ -247,7 +249,7 @@ current Space. Keep one minimized and one app hidden for the steps below.
 1. Click the menu bar icon. Open the submenu `Debug: Windows (N)`.
 2. Compare the list with your real windows on the current Space. Each line is
    `App — title`. Tell us about missing or extra windows. Windows on other
-   Spaces can show too. This is a known limit (mtt-zp3.5 fixes it).
+   Spaces show too. This is intended (see `docs/PLAN.md`).
 3. Minimize a window. Open the menu again. The line shows `[min]`.
 4. Restore it. `[min]` is gone.
 5. Hide an app with Cmd+H. Its lines show `[hidden]`. Show it again. The tag goes.
@@ -260,8 +262,7 @@ current Space. Keep one minimized and one app hidden for the steps below.
 ## Checklist: mtt-zp3.3 (Hotkey: event tap and switcher steps)
 
 Setup: run `scripts/run.sh`. In a second terminal, run `scripts/logs.sh`.
-The log shows `event tap created` after the start. This step has no switcher
-window. The app only logs what it would do. Open TextEdit with an empty document.
+The log shows `event tap created` after the start. This checklist is historical: it was written before the switcher panel existed. Today the panel opens. The app logs what it does. Open TextEdit with an empty document.
 
 1. Press Option+Tab. No tab character appears in TextEdit. The log shows
    `show step=1`, then (after you release Option) `commit step=1` and `hide`.

@@ -3,7 +3,7 @@
 A minimal window switcher for macOS. Press Option+Tab to switch windows.
 It runs in the menu bar. It has no Dock icon. It uses no network.
 
-<!-- TODO(owner): add a screenshot of the panel here. -->
+<p align="center"><img src="docs/assets/app-icon.png" alt="MinimAltTab app icon" width="128"></p>
 
 ## Install
 
@@ -67,11 +67,15 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
   app name. A row can end with `(minimized)` or `(hidden)`.
 - A minimized window is restored when you choose it.
 - The list holds the standard windows of all Spaces. It also holds full-screen windows.
+  Known limit: some windows can be missing (full-screen windows and windows on other Spaces
+  that Accessibility does not report). See the open issues.
 
 ## Settings
 
 Click the menu bar item.
 
+- **About MinimAltTab**: shows the version and build, with links to the GitHub repository,
+  the releases, the issue list, and the MIT license.
 - **Show panel on**: Active display, Main display, or one named display.
 - **Launch at login**: starts MinimAltTab when you log in. macOS can ask you to approve
   it in System Settings, General, Login Items & Extensions.

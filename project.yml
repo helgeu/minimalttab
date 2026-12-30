@@ -30,7 +30,12 @@ targets:
   minimalttab:
     type: application
     platform: macOS
-    sources: [minimalttab]
+    sources:
+      - path: minimalttab
+        excludes: ["AppIcon.icon"]
+      - path: minimalttab/AppIcon.icon
+        type: file
+        buildPhase: resources
     info:
       path: minimalttab/Info.plist
       properties:
@@ -46,6 +51,7 @@ targets:
         PRODUCT_NAME: MinimAltTab
         PRODUCT_MODULE_NAME: minimalttab
         GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
   minimalttabTests:
     type: bundle.unit-test
     platform: macOS

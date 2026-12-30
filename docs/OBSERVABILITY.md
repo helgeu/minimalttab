@@ -1,6 +1,6 @@
 # Observability
 
-Status: spec, waiting for owner approval. Issue: `mtt-zp3.110`.
+Status: approved. Step 1 is merged (`332edae`); step 2 is PR #71. Issue: `mtt-zp3.110`.
 
 Observability: the owner can see from the outside what the app did and why.
 This spec uses only Apple built-in tools. All data stays on the Mac.

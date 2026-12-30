@@ -51,6 +51,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     monitor.start()
   }
 
+  @objc func showAbout() {
+    AboutPanel.show()
+  }
+
   @objc func openPermissionSettings() {
     monitor?.openSettings()
   }
@@ -102,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         choice: displaySetting.choice, lastName: displaySetting.lastName,
         displays: DisplayProvider.connected),
       target: self,
+      showAbout: #selector(showAbout),
       openSettings: #selector(openPermissionSettings),
       toggleLogin: #selector(toggleLaunchAtLogin),
       chooseDisplay: #selector(chooseDisplay(_:)))

@@ -4,12 +4,16 @@ import AppKit
 func makeStatusMenu(
   version: String, permission: PermissionState, loginStatus: LoginItemStatus,
   displayEntries: [DisplayMenuEntry],
-  target: AnyObject, openSettings: Selector, toggleLogin: Selector, chooseDisplay: Selector
+  target: AnyObject, showAbout: Selector, openSettings: Selector, toggleLogin: Selector,
+  chooseDisplay: Selector
 ) -> NSMenu {
   let menu = NSMenu()
   let title = NSMenuItem(title: "MinimAltTab \(version)", action: nil, keyEquivalent: "")
   title.isEnabled = false
   menu.addItem(title)
+  let about = NSMenuItem(title: "About MinimAltTab", action: showAbout, keyEquivalent: "")
+  about.target = target
+  menu.addItem(about)
   menu.addItem(.separator())
   let status = NSMenuItem(
     title: Permission.statusTitle(for: permission, pane: .current), action: nil, keyEquivalent: "")
