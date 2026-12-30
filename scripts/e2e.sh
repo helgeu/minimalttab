@@ -117,11 +117,12 @@ dump_field() {
     2>/dev/null || echo "missing"
 }
 
-# Hotkey log messages (show/select/commit/hide) of one instance since scenario start.
+# Hotkey effects (evt=hotkey.effect: show/select/commit/hide) of one instance since scenario start.
 hotkey_log() {
   /usr/bin/log show --style compact --start "$SCENARIO_START" \
     --predicate "processID == $1 AND category == \"hotkey\"" 2>/dev/null \
-    | grep -E '(show|select|commit) step=|\] hide$' | sed -E 's/.*\] //' || true
+    | grep 'evt=hotkey.effect ' \
+    | sed -E 's/.*evt=hotkey.effect kind=([a-z]+)( step=(-?[0-9]+))?.*/\1\2/' || true
 }
 
 wait_for_log_count() {
@@ -168,7 +169,7 @@ scenario_hotkey() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
 
   start_fixture_front "Alpha"
   fx clear-text
@@ -228,9 +229,9 @@ scenario_hotkey() {
 hotkey_tap_ready() {
   local out
   out="$(/usr/bin/log show --style compact --start "$SCENARIO_START" \
-    --predicate "processID == $1 AND category == \"hotkey\"" 2>/dev/null || true)"
+    --predicate "processID == $1 AND category == \"tap\"" 2>/dev/null || true)"
   case "$out" in
-    *"event tap created"*) return 0 ;;
+    *"evt=tap.created"*) return 0 ;;
     *) return 1 ;;
   esac
 }
@@ -252,7 +253,7 @@ start_instance_ready() {
     hotkey_tap_ready "$app_pid" && break
     sleep 0.1
   done
-  hotkey_tap_ready "$app_pid" || die "no 'event tap created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
+  hotkey_tap_ready "$app_pid" || die "no 'evt=tap.created' log: MinimAltTab.app has no System & App Protection Override permission? ($APP)"
 }
 
 scenario_switch() {
@@ -421,6 +422,14 @@ telemetry_log() {
     | grep 'evt=' || true
 }
 
+# Signpost lines (intervals switch, list, render) of one instance since scenario start.
+# The begin signpost message is the interval name. The end message is the outcome.
+signpost_log() {
+  /usr/bin/log show --signpost --style compact --info --debug --start "$SCENARIO_START" \
+    --predicate "processID == $1 AND subsystem == \"io.github.helgeu.minimalttab\"" 2>/dev/null \
+    | grep -E 'begin\]|end\]' || true
+}
+
 scenario_telemetry() {
   start_instance_ready
   local app_pid lines
@@ -438,6 +447,13 @@ scenario_telemetry() {
   echo "$lines" | grep -Eq 'evt=cache.snapshot .*untracked=' || soft_eq "missing" "found" "cache.snapshot with untracked"
   echo "$lines" | grep -Eq 'evt=panel.shown raw=[0-9]+ listed=[0-9]+ step=' || soft_eq "missing" "found" "panel.shown with raw and listed"
   echo "$lines" | grep -Eq 'evt=ax.read pid=' || soft_eq "missing" "found" "ax.read"
+  local signposts name
+  signposts="$(signpost_log "$app_pid")"
+  echo "$signposts" | grep -E 'interval: (switch|list|render|shown)$' | head -n 8
+  for name in switch list render; do
+    echo "$signposts" | grep -Eq "begin\\].* $name\$" || soft_eq "missing" "found" "signpost begin $name"
+  done
+  echo "$signposts" | grep -Eq 'end\].* shown$' || soft_eq "missing" "found" "signpost end of switch with outcome shown"
   [ "$FAILURES" = 0 ] || die "telemetry: $FAILURES assertion(s) failed"
   echo "e2e telemetry: PASS"
 }

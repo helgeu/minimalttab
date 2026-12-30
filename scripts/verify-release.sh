@@ -32,8 +32,9 @@ verify_main() {
   if has_runtime_flag <<<"$out"; then echo "ok: hardened runtime flag"; else echo "FAIL: no runtime flag"; fails=$((fails + 1)); fi
   if has_timestamp <<<"$out"; then echo "ok: secure timestamp"; else echo "FAIL: no Timestamp="; fails=$((fails + 1)); fi
 
-  out="$(codesign -d --entitlements - "$app" 2>&1 || true)"
-  if has_get_task_allow <<<"$out"; then echo "FAIL: get-task-allow entitlement present"; fails=$((fails + 1)); else echo "ok: no get-task-allow"; fi
+  if ! out="$(codesign -d --entitlements - "$app" 2>&1)"; then
+    echo "FAIL: codesign cannot read the entitlements"; echo "$out"; fails=$((fails + 1))
+  elif has_get_task_allow <<<"$out"; then echo "FAIL: get-task-allow entitlement present"; fails=$((fails + 1)); else echo "ok: no get-task-allow"; fi
 
   if [ "$notarized" -eq 1 ]; then
     if out="$(spctl -vvv --assess --type exec "$app" 2>&1)"; then echo "ok: spctl assess"; else echo "FAIL: spctl assess"; echo "$out"; fails=$((fails + 1)); fi

@@ -16,7 +16,13 @@ You need macOS 14 or later. The app runs on Apple silicon and on Intel Macs.
 4. Open the dmg. Drag `MinimAltTab` to the `Applications` shortcut.
 5. Eject the dmg. Open `MinimAltTab` from Applications.
 
-<!-- TODO(mtt-zp3.152): add the Homebrew install line when the tap exists. -->
+### Install with Homebrew
+
+```bash
+brew install --cask helgeu/tap/minimalttab
+```
+
+The cask lives in [helgeu/homebrew-tap](https://github.com/helgeu/homebrew-tap).
 
 ## First run
 
@@ -60,15 +66,14 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 | Command or Control (panel open) | Close the panel. No change. |
 
 - The most recent window is first. The list wraps around.
-- The panel grows to fit the screen, up to 80% of the display height, and at least 12
-  rows. If more windows exist, the panel shows `↑ N more` and `↓ N more` lines for
+- The panel grows with the window list, up to 80% of the display height, and at least 12
+  rows (fewer on a display too short for 12). If more windows exist, the panel shows `↑ N more` and `↓ N more` lines for
   the windows above and below the visible rows. The rows scroll with the selection.
 - A row shows the app icon and the window title. If the title is empty, it shows the
   app name. A row can end with `(minimized)` or `(hidden)`.
 - A minimized window is restored when you choose it.
-- The list holds the standard windows of all Spaces. It also holds full-screen windows.
-  Known limit: some windows can be missing (full-screen windows and windows on other Spaces
-  that Accessibility does not report). See the open issues.
+- The list holds the standard windows of all Spaces and full-screen windows. Some apps report only
+  the windows of the current Space; see [the FAQ](#troubleshooting-and-faq) ("A window is missing").
 
 ## Settings
 
@@ -86,6 +91,10 @@ shortcut yet.
 
 ## Update
 
+With Homebrew: quit MinimAltTab from the menu. Run `brew upgrade --cask minimalttab`. Open the app.
+
+Without Homebrew:
+
 1. Quit MinimAltTab from the menu.
 2. Install the new version as in "Install". Replace the old app.
 3. Open the app.
@@ -94,6 +103,12 @@ You keep your settings. macOS normally keeps the permission for an update signed
 same developer. If the menu says Not allowed, remove MinimAltTab from the list and add it again.
 
 ## Uninstall
+
+With Homebrew: quit MinimAltTab from the menu. Run `brew uninstall --cask --zap minimalttab`.
+`--zap` also removes the settings file. Then remove the permission:
+`tccutil reset Accessibility io.github.helgeu.minimalttab`.
+
+Without Homebrew:
 
 1. Turn off Launch at login in the menu. Then quit MinimAltTab from the menu.
 2. Delete `MinimAltTab` from Applications.
@@ -116,7 +131,9 @@ and open the app. Then remove MinimAltTab from the permission list, add it again
 listeners there. This is a macOS rule.
 
 **A window is missing.** The list holds only standard windows. Dialogs, panels, and
-tool windows are not in it.
+tool windows are not in it. Some apps tell macOS only about the windows of the current Space. Then a window on another
+Space, or in a full-screen Space, is missing. This can differ per app. macOS has no public
+way around it. After you visit that Space the window can appear, but it can drop out again.
 
 **Why is there no App Store version?** The App Sandbox blocks the window API that the
 app needs.

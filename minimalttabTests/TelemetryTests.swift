@@ -8,11 +8,23 @@ final class TelemetryTests: XCTestCase {
   private var samples: [TelemetryEvent] {
     let name = AppName(safari)
     return [
+      .appStarted(
+        version: AppVersion("1.2.3"), build: AppVersion("1.2"),
+        macos: AppVersion(parts: [27, 2, 1])),
+      .cacheChange(total: Count(5)),
+      .cacheSeeded(onScreen: Count(6), numbers: .available),
+      .hotkeyEffect(.select(step: -2)),
+      .tapCreated, .tapFailed, .tapDisabled(reason: .userInput), .tapStopped,
+      .focus(pid: Pid(7), steps: Count(3)), .focusObserved(pid: Pid(7)),
+      .focusTargetGone(pid: Pid(7)),
+      .permissionChanged(allowed: true), .settingsOpenFailed,
+      .loginItemFailed(code: ErrorCode(domain: .serviceManagement, code: 1)),
       .cacheStarted(apps: Count(4)),
       .cacheSnapshot(
         total: Count(5), apps: Count(2),
         perApp: [PidCount(pid: Pid(7), count: Count(3)), PidCount(pid: Pid(9), count: Count(2))],
         untracked: [Pid(11), Pid(12)]),
+      .cacheGap(gaps: [PidGap(pid: Pid(7), windowServer: Count(3), cached: Count(2))]),
       .appLaunched(pid: Pid(7), app: name),
       .appTerminated(pid: Pid(7), total: Count(2)),
       .axRead(pid: Pid(7), app: name, windows: Count(3), ms: Milliseconds(41)),
@@ -31,8 +43,13 @@ final class TelemetryTests: XCTestCase {
   /// sample list above must grow with it.
   private func exhaustive(_ event: TelemetryEvent) {
     switch event {
-    case .cacheStarted, .cacheSnapshot, .appLaunched, .appTerminated, .axRead, .axReadFailed,
-      .axRoleReadFailed, .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown:
+    case .cacheStarted, .cacheSnapshot, .cacheGap, .appLaunched, .appTerminated, .axRead,
+      .axReadFailed,
+      .axRoleReadFailed, .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown,
+      .appStarted, .cacheChange,
+      .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect, .focus,
+      .focusObserved,
+      .focusTargetGone, .permissionChanged, .settingsOpenFailed, .loginItemFailed:
       break
     }
   }
@@ -61,6 +78,11 @@ final class TelemetryTests: XCTestCase {
   func testAppNameKeepsNoSpacesOrEquals() {
     let app = RunningAppRecord(pid: 1, displayName: "My App=1")
     XCTAssertEqual(AppName(app).token, "My_App_1")
+  }
+
+  func testAppNameKeepsNoCommaSoListsStayWhole() {
+    let app = RunningAppRecord(pid: 1, displayName: "Pages, Numbers")
+    XCTAssertEqual(AppName(app).token, "Pages__Numbers")
   }
 
   func testRoundTrip() throws {
@@ -127,6 +149,16 @@ final class TelemetryTests: XCTestCase {
     XCTAssertEqual(
       event.message,
       "evt=cache.snapshot total=3 apps=2 per_app=7:2,11:1 untracked=9,12")
+  }
+
+  func testGapListsAppsWithMoreWindowServerWindowsThanCached() {
+    let event = CacheSnapshot.gapEvent(
+      cache: cache(), windowServerCounts: [7: 3, 9: 0, 11: 5, 99: 4])
+    XCTAssertEqual(event?.message, "evt=cache.gap gaps=7:3/2")
+  }
+
+  func testNoGapWhenCacheHoldsAllWindows() {
+    XCTAssertNil(CacheSnapshot.gapEvent(cache: cache(), windowServerCounts: [7: 2, 9: 0]))
   }
 
   // MARK: decorators

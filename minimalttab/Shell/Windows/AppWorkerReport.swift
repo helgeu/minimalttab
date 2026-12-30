@@ -11,6 +11,7 @@ enum AppWorkerSignal: Equatable, Sendable {
   case subscribeFailed(notification: String, code: Int32)
   case unresponsive(code: Int32)
   case responsive
+  case focusTargetGone
 }
 
 typealias AppWorkerReport = @Sendable (AppWorkerSignal) -> Void
@@ -64,6 +65,8 @@ enum AppWorkerObserver {
         sink.event(.axUnresponsive(pid: pid, code: AXCode(code)))
       case .responsive:
         sink.event(.axResponsive(pid: pid))
+      case .focusTargetGone:
+        sink.event(.focusTargetGone(pid: pid))
       }
     }
   }

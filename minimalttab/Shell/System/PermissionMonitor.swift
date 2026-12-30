@@ -1,7 +1,6 @@
 import AppKit
 import ApplicationServices
 import Foundation
-import os
 
 extension PermissionPane {
   static var current: PermissionPane {
@@ -12,8 +11,6 @@ extension PermissionPane {
 
 @MainActor
 final class PermissionMonitor {
-  private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "permission")
-
   private static let privacyAndSecurityURL =
     "x-apple.systempreferences:com.apple.preference.security"
 
@@ -27,10 +24,15 @@ final class PermissionMonitor {
   private(set) var state: PermissionState
   private var timer: Timer?
   private let onChange: @MainActor (PermissionState) -> Void
+  private let onOpenFailed: @MainActor () -> Void
 
-  init(onChange: @escaping @MainActor (PermissionState) -> Void) {
+  init(
+    onChange: @escaping @MainActor (PermissionState) -> Void,
+    onOpenFailed: @escaping @MainActor () -> Void = {}
+  ) {
     state = PermissionState(isTrusted: AXIsProcessTrusted())
     self.onChange = onChange
+    self.onOpenFailed = onOpenFailed
   }
 
   func start() {
@@ -52,7 +54,7 @@ final class PermissionMonitor {
     let opened = Self.settingsURLs.lazy
       .compactMap(URL.init(string:))
       .contains { NSWorkspace.shared.open($0) }
-    if !opened { Self.log.error("could not open settings") }
+    if !opened { onOpenFailed() }
   }
 
   // The alert waits for the completion handler, so a System Settings that starts cold
@@ -60,8 +62,9 @@ final class PermissionMonitor {
   private func openPrivacyAndSecurityThenExplain(pane: PermissionPane) {
     guard let url = URL(string: Self.privacyAndSecurityURL) else { return }
     NSWorkspace.shared.open(url, configuration: NSWorkspace.OpenConfiguration()) { _, error in
-      if let error { Self.log.error("could not open settings: \(error.localizedDescription)") }
+      let failed = error != nil
       DispatchQueue.main.async {
+        MainActor.assumeIsolated { if failed { self.onOpenFailed() } }
         NSApp.activate()
         let alert = NSAlert()
         alert.messageText = Permission.manualStepsTitle(pane: pane)
@@ -75,7 +78,6 @@ final class PermissionMonitor {
     let new = PermissionState(isTrusted: AXIsProcessTrusted())
     guard new != state else { return }
     state = new
-    Self.log.notice("permission changed: allowed=\(new == .allowed)")
     onChange(new)
     updatePolling()
   }

@@ -41,7 +41,37 @@ expect 2 "no argument" "$SCRIPT"
 expect 2 "unknown flag" "$SCRIPT" --bogus
 expect 2 "two apps" "$SCRIPT" a b
 expect 2 "missing dir" "$SCRIPT" "$TMP/none.app"
-expect 1 "unsigned app fails" "$SCRIPT" "$TMP"
+# codesign stubs: the tests do not depend on the real codesign (absent on Linux CI).
+BIN="$TMP/bin"
+mkdir -p "$BIN" "$TMP/app"
+stub_codesign() { printf '#!/usr/bin/env bash\n%s\n' "$1" >"$BIN/codesign"; chmod +x "$BIN/codesign"; }
+run_verify() { PATH="$BIN:$PATH" "$SCRIPT" "$TMP/app" >"$TMP/out" 2>&1; }
+has_out() { grep -qF -- "$1" "$TMP/out"; }
+
+stub_codesign 'echo "a.app: code object is not signed at all" >&2; exit 1'
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: codesign --deep --strict" || ! has_out "not signed at all"; then
+  echo "FAIL: unsigned app must fail on the codesign check (exit $rc)" >&2; fails=$((fails + 1))
+fi
+
+# shellcheck disable=SC2016
+stub_codesign 'case "$*" in
+  *--entitlements*) echo "cannot read entitlements" >&2; exit 1 ;;
+  *-dvv*) printf "CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nTimestamp=Dec 29, 2026\n" ;;
+esac'
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: codesign cannot read the entitlements" || has_out "ok: no get-task-allow"; then
+  echo "FAIL: unreadable entitlements must fail (exit $rc)" >&2; fails=$((fails + 1))
+fi
+
+# shellcheck disable=SC2016
+stub_codesign 'case "$*" in
+  *-dvv*) printf "CodeDirectory v=20500 size=9 flags=0x10000(runtime) hashes=2\nTimestamp=Dec 29, 2026\n" ;;
+esac'
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 0 ] || ! has_out "ok: no get-task-allow"; then
+  echo "FAIL: a clean stub app must pass (exit $rc)" >&2; fails=$((fails + 1))
+fi
 
 if [ "$fails" -ne 0 ]; then exit 1; fi
 echo "verify-release tests ok"

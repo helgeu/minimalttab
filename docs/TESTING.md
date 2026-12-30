@@ -91,20 +91,20 @@ Run `scripts/compare-windows.sh [minutes]`. It is read-only and prints no titles
 
 ### Known gaps
 
-Spaces and full screen are not scriptable, so no scenario covers a window on another Space or in a full-screen Space (see mtt-zp3.121 for Brave). `compare-windows.sh` shows them as off-screen CG windows. An off-screen CG window that the dump drops still gets `ok`, because it may be on another Space. Such a window can be missing from the panel (mtt-zp3.154).
+Spaces and full screen are not scriptable, so no scenario covers a window on another Space or in a full-screen Space (see mtt-zp3.121 for Brave). `compare-windows.sh` shows them as off-screen CG windows. An off-screen CG window that the dump drops still gets `ok`, because it may be on another Space. Such a window can be missing from the panel (mtt-zp3.154): an app may return only current-Space windows to the Accessibility API, and there is no public API for the rest. Off-screen CG counts overcount (see GOTCHAS), so they do not prove it. The log event `cache.gap` (`docs/OBSERVABILITY.md`) may name such apps.
 
 ## Scenarios
 
 | Scenario | What it asserts |
 |---|---|
 | `smoke` | The fixture starts. `activate` makes "Beta" the front window. `keys opt-down tab opt-up` exits 0. No modifier stays down (`modifiers`). Minimizing "Gamma" shows in `windows`. `--dump-windows` prints schema version 1. |
-| `hotkey` | Starts MinimAltTab and waits for the log `event tap created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
+| `hotkey` | Starts MinimAltTab and waits for the log `evt=tap.created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
 | `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
 | `panel` | Starts MinimAltTab and the fixture with Alpha and Beta. Minimizes Beta and fronts Alpha. Then `fixture.sh busy on` and `open` of Gamma, Delta and Epsilon: these new windows keep their AX role reads slow for 1.2 s, so MinimAltTab gets -25204 on the role read while the window list read works. After `busy off`, it fronts Alpha, presses Option+Tab and reads `cache.snapshot`. The fixture must have 5 cached windows (`per_app=<pid>:5`). With the old `AppWorker` it has 2. Then it opens 9 more fixture windows and presses Option+Tab again: `panel.shown` has `raw` of 14 or more, `listed` equal to `raw`, and `visible` between 12 and `listed`. The run fails when the fixture is not frontmost (another app took focus); run it again. |
 | `coverage` | Starts two fixture apps (two PIDs): Alpha and Beta, Gamma and Delta. Minimizes Beta and Delta, then hides the second app. The dump must list all four with the right flags: Alpha normal; Beta minimized; Gamma hidden; Delta minimized and hidden. |
 | `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
-| `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. No line shows `<private>`. |
+| `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
 Status on 2026-12-30: `smoke` and `windows` pass (PR #89, macOS 27.3.1). The cache fixes
@@ -124,7 +124,7 @@ them. Window titles are private.
 
 ```bash
 /usr/bin/log show --style compact --last 5m \
-  --predicate 'subsystem == "io.github.helgeu.minimalttab" AND category == "hotkey"'
+  --predicate 'subsystem == "io.github.helgeu.minimalttab" AND category == "hotkey"'   # evt=hotkey.effect lines; use "tap" for tap.created
 scripts/logs.sh      # live stream
 ```
 
@@ -168,7 +168,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |
-| `no 'event tap created' log` | MinimAltTab has no permission, or the log is late. Check the app menu. |
+| `no 'evt=tap.created' log` | MinimAltTab has no permission, or the log is late. Check the app menu. |
 | Option+Tab test inserts a tab | The hotkey does not swallow the key. This is a hotkey bug. Report the output. |
 | Stuck Option key | Run `source scripts/lib.sh; run_e2e modifiers`. The helper releases keys itself; a crash is a helper bug. |
 | Fixture left over | `scripts/fixture.sh quit` stops the fixture of this worktree by PID. |
@@ -262,7 +262,10 @@ current Space. Keep one minimized and one app hidden for the steps below.
 ## Checklist: mtt-zp3.3 (Hotkey: event tap and switcher steps)
 
 Setup: run `scripts/run.sh`. In a second terminal, run `scripts/logs.sh`.
-The log shows `event tap created` after the start. This checklist is historical: it was written before the switcher panel existed. Today the panel opens. The app logs what it does. Open TextEdit with an empty document.
+The log shows `evt=tap.created` after the start. Each effect below shows as
+`evt=hotkey.effect kind=<kind> step=<n>` (for example `kind=show step=1`;
+`hide` has no step). The switcher panel shows too, and the log shows what the
+hotkey did. Open TextEdit with an empty document.
 
 1. Press Option+Tab. No tab character appears in TextEdit. The log shows
    `show step=1`, then (after you release Option) `commit step=1` and `hide`.
@@ -279,3 +282,15 @@ The log shows `event tap created` after the start. This checklist is historical:
 9. Hold Option. Press Tab once. While you hold Option, press Command (then repeat with Control). The log
    shows `show step=1`, then `hide` (reset, no commit). Release both keys.
    Press Option+Tab again. The log shows `show step=1` (not `select`).
+
+## Homebrew cask: bump after a release
+
+The cask is in the repo `helgeu/homebrew-tap`, file `Casks/minimalttab.rb`. Do this after each
+GitHub release:
+
+1. Read the new sha256 from the `MinimAltTab-X.Y.Z.dmg.sha256` release asset.
+2. In the tap, set `version "X.Y.Z"` and the new `sha256`. Keep the `url` line unchanged.
+3. Run `brew fetch --cask helgeu/tap/minimalttab`. It checks the sha256.
+4. Commit with `chore(cask): bump minimalttab to X.Y.Z` and push to `main`.
+
+`brew livecheck --cask helgeu/tap/minimalttab` shows when a newer release exists.

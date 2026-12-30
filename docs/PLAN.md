@@ -7,7 +7,8 @@ and the decisions.
 ## Goal
 
 A small, reliable macOS menu bar app for daily window switching.
-Option+Tab shows the windows of all Spaces, most recent first, and
+Option+Tab shows the windows of all Spaces that the apps report (some apps report only
+the current Space; see the README FAQ), most recent first, and
 switches to the selected window.
 
 ## Decisions
@@ -16,7 +17,7 @@ switches to the selected window.
 |---|---|
 | Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. Command or Control closes the panel without a switch. |
 | Item | App icon + window title. If the title is empty, use the app name. |
-| Windows | Standard windows of all Spaces (the cache does not filter by Space), minimized windows, windows of hidden apps, full-screen windows (no filter). Known limit: Accessibility omits some windows on other Spaces and some full-screen windows (`mtt-zp3.154`, `mtt-zp3.121`). |
+| Windows | Standard windows of all Spaces that the app reports (the cache does not filter by Space; some apps report only the current Space, see the README FAQ), minimized windows, windows of hidden apps, full-screen windows (no filter, same limit). |
 | Order | MRU (most recently used first). Start-up order comes from `CGWindowList` z-order. |
 | Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
 | Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |
@@ -27,7 +28,8 @@ switches to the selected window.
 | Project | `project.yml` + xcodegen. The `.xcodeproj` is generated and not committed. |
 | Signing (dev) | Apple Development certificate. Team ID lives in git-ignored `Local.xcconfig`. |
 | Distribution | Developer ID + notarization. dmg on GitHub Releases. Own Homebrew tap after 0.1.0 (`mtt-zp3.152`). No Mac App Store (the sandbox blocks the AX window API). |
-| Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release workflow (`release.yml`, `workflow_dispatch`) uses the computed version and uploads a 7-day artifact only. No script tags the commit or creates the release; the owner tagged and published v0.1.0 by hand. |
+| Versions | GitVersion (`GitVersion.yml`) computes the version from Conventional Commits. It replaces release-please, which needed a token to open PRs. `feat` gives minor, `fix`/`perf` give patch, `!` or `BREAKING CHANGE` gives major. `main` gives `X.Y.Z`; other branches give `X.Y.Z-preview.N`. The release step `mtt-zp3.9` uses the computed version and builds the dmg (`release.yml`). Tagging and publishing are a separate step, `scripts/publish.sh --run <id>`, that tags the built commit `vX.Y.Z` and creates the GitHub release (2026-12-30; see below). |
+| Tag and publish | 2026-12-30: `scripts/publish.sh` tags and publishes; `release.yml` does not. Reason: tagging and a public release cannot be undone cleanly. A separate command lets the owner check the notarized artifact first, keeps the workflow at `contents: read` (no write token next to the signing secrets), and works with the manual flow used for v0.1.0. The script takes a successful Release run on `main`, checks the checksum, refuses an existing tag or release, and passes `--target <built sha>` to `gh release create`. |
 | CI | GitHub Actions on macOS runners. Same `scripts/check.sh` as local. |
 | License | MIT. Clean-room: all code, structure, and assets are original work; sources: Apple documentation and this repo. |
 | Naming | Display name is **MinimAltTab** (app bundle, menu, dialogs, README and docs prose). Technical names stay lowercase `minimalttab`: bundle ID (Debug adds `.dev`), repo, Homebrew cask, targets, folders, Swift module, Logger subsystem, beads prefix. |
@@ -35,6 +37,7 @@ switches to the selected window.
 | Repo | `github.com/helgeu/minimalttab` (public) |
 | Retrospectives | Binding. Incident retro, step check, epic retro by a fresh agent; action items as `process` issues that the owner approves. See `docs/ai/RETRO.md`. |
 | Merge modes | 2026-12-29: merging runs in fast mode now. 0.1.0 shipped, but the mode stays fast until the macOS runner is reliable (`mtt-ale.25`). See "Merge modes". |
+| Homebrew tap name | `helgeu/homebrew-tap`. Homebrew requires the repo name `homebrew-<name>` ([docs](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap)). The name `tap` gives `brew install helgeu/tap/minimalttab`, can hold future apps, and is common for personal taps. Rejected: `homebrew-minimalttab` (longer, repeats the app name, fits one app only). Owner confirmed 2026-12-30 ("keep"). |
 
 ### Option table
 

@@ -23,9 +23,6 @@ settings:
       ONLY_ACTIVE_ARCH: YES
       ENABLE_TESTABILITY: YES
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG
-    Release:
-      CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
-      OTHER_CODE_SIGN_FLAGS: --timestamp
 targets:
   minimalttab:
     type: application
@@ -65,6 +62,8 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab.dev
           MTT_DISPLAY_NAME: MinimAltTab Dev
         Release:
+          CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+          OTHER_CODE_SIGN_FLAGS: --timestamp
           PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab
           MTT_DISPLAY_NAME: MinimAltTab
   minimalttabTests:

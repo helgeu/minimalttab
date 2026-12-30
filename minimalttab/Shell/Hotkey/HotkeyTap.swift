@@ -1,18 +1,20 @@
 import CoreGraphics
 import Foundation
-import os
 
 @MainActor
 final class HotkeyTap {
-  private static let log = Logger(subsystem: "io.github.helgeu.minimalttab", category: "hotkey")
-
   private var tap: CFMachPort?
   private var source: CFRunLoopSource?
   private var state = SwitcherState.idle
   private var swallowedTabDown = false
 
-  /// Receives every effect after it is logged. Set before `start()`.
-  var onEffect: (SwitcherEffect) -> Void = { _ in }
+  /// Receives every effect. Set before `start()`.
+  var onEffect: @MainActor (SwitcherEffect) -> Void = { _ in }
+  private let report: @MainActor (HotkeySignal) -> Void
+
+  init(report: @escaping @MainActor (HotkeySignal) -> Void = { _ in }) {
+    self.report = report
+  }
 
   var isRunning: Bool { tap != nil }
 
@@ -27,7 +29,7 @@ final class HotkeyTap {
         tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap,
         eventsOfInterest: mask, callback: hotkeyTapCallback, userInfo: context)
     else {
-      Self.log.error("event tap creation failed")
+      report(.failed)
       return
     }
     let runLoopSource = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, port, 0)
@@ -37,7 +39,7 @@ final class HotkeyTap {
     tap = port
     source = runLoopSource
     CGEvent.tapEnable(tap: port, enable: true)
-    Self.log.notice("event tap created")
+    report(.created)
   }
 
   func stop() {
@@ -50,14 +52,20 @@ final class HotkeyTap {
     source = nil
     swallowedTabDown = false
     apply(.reset)
-    Self.log.notice("event tap stopped")
+    report(.stopped)
+  }
+
+  /// Closes the panel without a commit, for example on screen lock or user switch.
+  func interrupt(_ reason: SystemInterruption) {
+    swallowedTabDown = false
+    apply(reason.event)
   }
 
   /// Returns true when the event must not reach other apps.
   fileprivate func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags) -> Bool {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
-      Self.log.error("event tap disabled by system (\(type.rawValue)); re-enabling")
+      report(.disabled(type == .tapDisabledByTimeout ? .timeout : .userInput))
       // A Tab held across the disable can deliver a lone key-up to the front app.
       // This is acceptable: a lone key-up is harmless, and a stuck flag is worse.
       swallowedTabDown = false
@@ -88,17 +96,7 @@ final class HotkeyTap {
     let (next, effects) = reduce(state, event)
     state = next
     for effect in effects {
-      Self.run(effect)
       onEffect(effect)
-    }
-  }
-
-  private static func run(_ effect: SwitcherEffect) {
-    switch effect {
-    case .show(let step): log.notice("show step=\(step)")
-    case .select(let step): log.notice("select step=\(step)")
-    case .commit(let step): log.notice("commit step=\(step)")
-    case .hide: log.notice("hide")
     }
   }
 

@@ -1,9 +1,11 @@
 import Foundation
 import os
 
-/// Ends one interval. Call it once.
+/// Ends one interval. Call it once. An outcome goes into the end signpost.
 struct IntervalHandle: Sendable {
-  let end: @Sendable () -> Void
+  let finish: @Sendable (SwitchOutcome?) -> Void
+
+  func end(_ outcome: SwitchOutcome? = nil) { finish(outcome) }
 }
 
 /// The neutral telemetry interface. Only decorators and the composition root use it.
@@ -30,7 +32,10 @@ extension TelemetrySink {
         let id = signposter.makeSignpostID()
         let state = signposter.beginInterval(
           "interval", id: id, "\(name.rawValue, privacy: .public)")
-        return IntervalHandle { signposter.endInterval("interval", state) }
+        return IntervalHandle { outcome in
+          signposter.endInterval(
+            "interval", state, "\(outcome?.rawValue ?? "none", privacy: .public)")
+        }
       })
   }()
 
@@ -67,7 +72,10 @@ extension TelemetrySink {
       event: { recorder.record($0) },
       interval: { name in
         recorder.record(interval: "begin \(name.rawValue)")
-        return IntervalHandle { recorder.record(interval: "end \(name.rawValue)") }
+        return IntervalHandle { outcome in
+          let suffix = outcome.map { " outcome=\($0.rawValue)" } ?? ""
+          recorder.record(interval: "end \(name.rawValue)\(suffix)")
+        }
       })
   }
 }
