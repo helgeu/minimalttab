@@ -6,3 +6,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: pr-title was blocked by a stale failed run after the retitle (mtt-ac2.4).
 - Slowed us: Run-lock waits.
 - Change: none
+
+## 2026-12-30 mtt-zp3.135: e2e: bring the fixture to the front with retries; fail when refocus times out
+- Went wrong: pr-title was blocked by a stale failed run after the retitle (mtt-ac2.4).
+- Slowed us: Run-lock waits.
+- Change: none
