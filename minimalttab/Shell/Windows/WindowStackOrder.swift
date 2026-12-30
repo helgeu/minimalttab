@@ -16,4 +16,20 @@ enum WindowStackOrder {
       return number
     }
   }
+
+  /// Count of layer 0 windows of at least 50x50 points per pid, on any Space
+  /// (the same filter as `mtte2e cg-windows`). Needs no Screen Recording permission.
+  static func layerZeroCountsByPid() -> [Int32: Int] {
+    guard let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]
+    else { return [:] }
+    var counts: [Int32: Int] = [:]
+    for entry in list where (entry[kCGWindowLayer as String] as? Int) == 0 {
+      guard let pid = entry[kCGWindowOwnerPID as String] as? Int32,
+        let bounds = entry[kCGWindowBounds as String] as? [String: Double],
+        (bounds["Width"] ?? 0) >= 50, (bounds["Height"] ?? 0) >= 50
+      else { continue }
+      counts[pid, default: 0] += 1
+    }
+    return counts
+  }
 }

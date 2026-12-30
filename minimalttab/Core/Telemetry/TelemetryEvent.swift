@@ -6,6 +6,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case appStarted(version: AppVersion, build: AppVersion, macos: AppVersion)
   case cacheStarted(apps: Count)
   case cacheSnapshot(total: Count, apps: Count, perApp: [PidCount], untracked: [Pid])
+  case cacheGap(gaps: [PidGap])
   case appLaunched(pid: Pid, app: AppName)
   case appTerminated(pid: Pid, total: Count)
   case axRead(pid: Pid, app: AppName, windows: Count, ms: Milliseconds)
@@ -34,6 +35,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .appStarted: "app.started"
     case .cacheStarted: "cache.started"
     case .cacheSnapshot: "cache.snapshot"
+    case .cacheGap: "cache.gap"
     case .appLaunched: "app.launched"
     case .appTerminated: "app.terminated"
     case .axRead: "ax.read"
@@ -61,6 +63,7 @@ enum TelemetryEvent: Equatable, Sendable {
 
   var level: TelemetryLevel {
     switch self {
+    case .cacheGap: .debug
     case .cacheChange, .focusObserved: .debug
     case .tapFailed, .tapDisabled, .settingsOpenFailed, .loginItemFailed: .error
     default: .notice
@@ -79,6 +82,8 @@ enum TelemetryEvent: Equatable, Sendable {
         ("per_app", list(perApp.map { "\($0.pid.value):\($0.count.value)" })),
         ("untracked", list(untracked.map { "\($0.value)" })),
       ]
+    case .cacheGap(let gaps):
+      [("gaps", list(gaps.map { "\($0.pid.value):\($0.windowServer.value)/\($0.cached.value)" }))]
     case .appLaunched(let pid, let app):
       [("pid", "\(pid.value)"), ("app", app.token)]
     case .appTerminated(let pid, let total):

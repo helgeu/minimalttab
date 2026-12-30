@@ -7,7 +7,8 @@ and the decisions.
 ## Goal
 
 A small, reliable macOS menu bar app for daily window switching.
-Option+Tab shows the windows of all Spaces, most recent first, and
+Option+Tab shows the windows of all Spaces that the apps report (some apps report only
+the current Space; see the README FAQ), most recent first, and
 switches to the selected window.
 
 ## Decisions
@@ -16,7 +17,7 @@ switches to the selected window.
 |---|---|
 | Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. Command or Control closes the panel without a switch. |
 | Item | App icon + window title. If the title is empty, use the app name. |
-| Windows | Standard windows of all Spaces (the cache does not filter by Space), minimized windows, windows of hidden apps, full-screen windows (no filter). |
+| Windows | Standard windows of all Spaces that the app reports (the cache does not filter by Space; some apps report only the current Space, see the README FAQ), minimized windows, windows of hidden apps, full-screen windows (no filter, same limit). |
 | Order | MRU (most recently used first). Start-up order comes from `CGWindowList` z-order. |
 | Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
 | Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |
