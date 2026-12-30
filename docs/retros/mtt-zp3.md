@@ -296,3 +296,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Installing the Developer ID release replaced the permission entry for the shared bundle ID and blocked all e2e.
 - Slowed us: Two agents blocked before the cause was found.
 - Change: Debug builds use a separate bundle ID.
+
+## 2026-12-30 mtt-zp3.110: Observability: Apple built-in signals behind boundary wrappers
+- Went wrong: none beyond the child issues
+- Slowed us: Child .110.2 waited until after 0.1.0.
+- Change: none
