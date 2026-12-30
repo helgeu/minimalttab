@@ -313,8 +313,10 @@ func run(_ args: [String]) throws {
     guard let bar: AXUIElement = axValue(axApp, "AXExtrasMenuBar"),
       let extras: [AXUIElement] = axValue(bar, kAXChildrenAttribute), let item = extras.first
     else { throw Failure(message: "no status item for pid \(pid)") }
-    guard AXUIElementPerformAction(item, kAXPressAction as CFString) == .success else {
-      throw Failure(message: "could not press the status item")
+    let pressed = AXUIElementPerformAction(item, kAXPressAction as CFString)
+    // The press starts menu tracking; the call can report cannotComplete although the menu opens.
+    guard pressed == .success || pressed == .cannotComplete else {
+      throw Failure(message: "could not press the status item (\(pressed.rawValue))")
     }
     var target: AXUIElement?
     for _ in 0..<20 where target == nil {
@@ -324,8 +326,9 @@ func run(_ args: [String]) throws {
       target = entries.first { (axValue($0, kAXTitleAttribute) as String?) == title }
     }
     guard let entry = target else { throw Failure(message: "menu item not found: \(title)") }
-    guard AXUIElementPerformAction(entry, kAXPressAction as CFString) == .success else {
-      throw Failure(message: "could not press \(title)")
+    let done = AXUIElementPerformAction(entry, kAXPressAction as CFString)
+    guard done == .success || done == .cannotComplete else {
+      throw Failure(message: "could not press \(title) (\(done.rawValue))")
     }
     emit(["pressed": title])
   case "top-window":
