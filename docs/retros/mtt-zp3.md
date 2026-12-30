@@ -226,3 +226,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: Four review rounds requested changes: security import -f openssl rejected the OpenSSL 3+ PKCS#8 key after the cert was issued; a --cer timeout dead end could burn a cert; the app-specific password was in notarytool argv; a test needed /usr/bin/expect, which the Linux lint job did not have.
 - Slowed us: The PR was CONFLICTING with main, so CI did not run and the APPROVE at 292fc8f could not be posted (mtt-zp3.145).
 - Change: Before an implementer writes a flow around Apple or OpenSSL tools, measure the tool behaviour in a throwaway keychain, as the reviewer did.
+
+## 2026-12-30 mtt-zp3.125: Your action: create the Developer ID Application certificate and export a .p12
+- Went wrong: The signing verification agent's redaction failed and printed the owner's name and team ID in its local session output; mtt-zp3.143 tracks it.
+- Slowed us: nothing
+- Change: nothing
