@@ -241,6 +241,10 @@ for flags in "" "--skip-cert" "--cer /x.cer"; do
   expect_out "Nothing changed" "dry run $flags"
   [ ! -e "$LOG/argv.log" ] || fail "dry run called a tool: $(cat "$LOG/argv.log")"
   expect_no_tmp "dry run"
+  case "$flags" in
+    "") [[ "$out" != *"export: warn"* ]] || fail "new-key dry run must not show the export step" ;;
+    *) expect_out "export: warn" "dry run $flags shows the export step" ;;
+  esac
 done
 
 # ---- full run: key first, certificate secrets before notary, stdin only ----

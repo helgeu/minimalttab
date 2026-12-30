@@ -108,6 +108,14 @@ contains "$OUTTXT" "+ xcrun notarytool submit" "dry run prints notarytool"
 if [ -e "$TMP/out" ]; then fail "dry run wrote to the output folder"; fi
 contains "$OUTTXT" "developer-id" "dry run prints the plist"
 if ls -d "$TMP"/release.* >/dev/null 2>&1; then fail "dry run made a temp dir"; fi
+contains "$OUTTXT" "write .sha256" "notarized dry run mentions .sha256"
+run_release "$SCRIPT" --version 1.2.3 --build 7 --skip-notarize --dry-run
+lacks "$OUTTXT" ".sha256" "skip-notarize dry run must not mention .sha256"
+
+# The dry-run cleanup must not remove a relative path: make a folder named like the dry-run work path.
+mkdir -p "$TMP/cwd/<work>"
+(cd "$TMP/cwd" && env PATH="$BIN:$PATH" STUB_LOG="$TMP/calls" RELEASE_OUT="$TMP/out" TMPDIR="$TMP" "$SCRIPT" --version 1.2.3 --build 7 --dry-run >/dev/null 2>&1)
+if [ ! -d "$TMP/cwd/<work>" ]; then fail "dry run removed a relative <work> folder"; fi
 
 # ---- Skip notarize: order and arguments --------------------------------------
 run_release "$SCRIPT" --version 1.2.3 --build 7 --skip-notarize
@@ -153,6 +161,14 @@ run_release env NOTARY_PROFILE=other "$SCRIPT" --version 1.2.3 --build 7 --keych
 contains "$CALLS" "--keychain-profile other --keychain /tmp/ci.keychain-db" "profile and keychain override"
 run_release env APPLE_TEAM_ID=ZZZZZ99999 "$SCRIPT" --version 1.2.3 --build 7 --skip-notarize
 if [ "$RC" -ne 1 ]; then fail "team without identity must fail (exit $RC)"; fi
+
+# A skip-notarize run keeps the notarized app of an earlier run.
+run_release "$SCRIPT" --version 1.2.3 --build 7
+echo keep >"$TMP/out/MinimAltTab.app/marker"
+RC=0; PATH="$BIN:$PATH" STUB_LOG="$TMP/calls" RELEASE_OUT="$TMP/out" TMPDIR="$TMP" "$SCRIPT" --version 1.2.3 --build 7 --skip-notarize >/dev/null 2>&1 || RC=$?
+eq "$RC" 0 "skip-notarize after notarize exit"
+if [ ! -f "$TMP/out/MinimAltTab.app/marker" ]; then fail "skip-notarize replaced the notarized app"; fi
+if [ ! -f "$TMP/out/MinimAltTab-1.2.3.dmg.sha256" ]; then fail "skip-notarize removed the notarized sha256"; fi
 
 # ---- Failures ----------------------------------------------------------------
 no_outputs() { # $1 = name
