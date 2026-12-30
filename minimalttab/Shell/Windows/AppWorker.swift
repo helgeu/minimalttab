@@ -95,7 +95,8 @@ final class AppWorker: @unchecked Sendable {
   /// Safe from any thread. Reads the focused window of the app and delivers its
   /// id and the center of its frame (global display coordinates, top-left origin).
   /// It reads a few attributes. It does not read the whole window list, unless
-  /// the focused window is new. An app with no focused window delivers nil.
+  /// the focused window is new. Any failed read (no focused
+  /// window or an AX error) delivers nil, so the stored focus centre never goes stale.
   func requestFocusRead() {
     queue.async { [self] in
       guard !stopped else { return }

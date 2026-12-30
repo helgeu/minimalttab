@@ -94,9 +94,10 @@ enum PanelDisplay {
 }
 
 /// Identifies a display setup: the sorted UUIDs of the connected displays.
+/// Duplicates stay: two identical monitors can report the same UUID.
 enum DisplaySetup {
   static func key(_ displays: [DisplayID]) -> String {
-    Set(displays.map(\.uuid)).sorted().joined(separator: ",")
+    displays.map(\.uuid).sorted().joined(separator: ",")
   }
 }
 

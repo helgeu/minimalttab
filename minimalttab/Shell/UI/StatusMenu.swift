@@ -25,6 +25,7 @@ func makeStatusMenu(
   menu.addItem(.separator())
   let displays = NSMenuItem(title: PanelDisplay.menuTitle, action: nil, keyEquivalent: "")
   let submenu = NSMenu(title: PanelDisplay.menuTitle)
+  submenu.autoenablesItems = false
   for entry in displayEntries {
     let item = NSMenuItem(title: entry.title, action: chooseDisplay, keyEquivalent: "")
     item.target = target

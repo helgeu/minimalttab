@@ -96,7 +96,8 @@ final class PanelDisplayTests: XCTestCase {
 
   func testSetupKeyIsSortedAndOrderIndependent() {
     XCTAssertEqual(DisplaySetup.key([c, a, b]), "A,B,C")
-    XCTAssertEqual(DisplaySetup.key([b, a]), DisplaySetup.key([a, b, a]))
+    XCTAssertNotEqual(DisplaySetup.key([a, a, b]), DisplaySetup.key([a, b]))
+    XCTAssertEqual(DisplaySetup.key([a, b, a]), "A,A,B")
     XCTAssertEqual(DisplaySetup.key([]), "")
   }
 
