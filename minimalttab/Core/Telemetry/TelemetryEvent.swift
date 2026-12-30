@@ -13,7 +13,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case axSubscribeFailed(pid: Pid, notification: AXNotificationName, code: AXCode)
   case axUnresponsive(pid: Pid, code: AXCode)
   case axResponsive(pid: Pid)
-  case panelShown(raw: Count, listed: Count, step: Int)
+  case panelShown(raw: Count, listed: Count, step: Int, visible: Count)
 
   var name: String {
     switch self {
@@ -76,8 +76,11 @@ enum TelemetryEvent: Equatable, Sendable {
       [("pid", "\(pid.value)"), ("code", "\(code.value)")]
     case .axResponsive(let pid):
       [("pid", "\(pid.value)")]
-    case .panelShown(let raw, let listed, let step):
-      [("raw", "\(raw.value)"), ("listed", "\(listed.value)"), ("step", "\(step)")]
+    case .panelShown(let raw, let listed, let step, let visible):
+      [
+        ("raw", "\(raw.value)"), ("listed", "\(listed.value)"), ("step", "\(step)"),
+        ("visible", "\(visible.value)"),
+      ]
     }
   }
 

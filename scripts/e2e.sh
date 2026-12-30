@@ -473,6 +473,24 @@ scenario_panel() {
   count="$(echo "$lines" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
     | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p")"
   soft_eq "${count:-none}" "5" "cached fixture windows (Alpha, Beta minimized, 3 opened while busy, never focused)"
+  # More windows than the minimum row cap: the panel lists all of them (raw = listed)
+  # and shows between 12 rows and all rows (the cap depends on the display).
+  local n
+  for n in $(seq 1 9); do fx open "Extra$n"; done
+  sleep 4
+  e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
+  sleep 0.3
+  send_keys opt-down tab opt-up
+  sleep 1
+  local line raw listed visible
+  line="$(telemetry_log "$app_pid" | grep 'evt=panel.shown' | tail -n 1)"
+  echo "$line"
+  raw="$(echo "$line" | sed -n 's/.* raw=\([0-9]*\) .*/\1/p')"
+  listed="$(echo "$line" | sed -n 's/.* listed=\([0-9]*\) .*/\1/p')"
+  visible="$(echo "$line" | sed -n 's/.* visible=\([0-9]*\).*/\1/p')"
+  soft_eq "$([ "${raw:-0}" -ge 14 ] && echo yes || echo no)" "yes" "panel.shown raw >= 14 (got ${raw:-none})"
+  soft_eq "${listed:-none}" "${raw:-none}" "panel.shown listed equals raw"
+  soft_eq "$([ "${visible:-0}" -ge 12 ] && [ "${visible:-0}" -le "${listed:-0}" ] && echo yes || echo no)" "yes" "panel.shown visible between 12 and listed (got ${visible:-none})"
   [ "$FAILURES" = 0 ] || die "panel: $FAILURES assertion(s) failed"
   echo "e2e panel: PASS"
 }
