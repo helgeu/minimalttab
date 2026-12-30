@@ -35,6 +35,7 @@ enum TelemetryEvent: Equatable, Sendable {
 
   var level: TelemetryLevel {
     switch self {
+    case .cacheGap: .debug
     case .appLaunched, .appTerminated: .info
     default: .notice
     }
