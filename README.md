@@ -134,6 +134,9 @@ and open the app. Then remove MinimAltTab from the permission list, add it again
 **Option+Tab does nothing in a password field.** macOS secure input blocks all key
 listeners there. This is a macOS rule.
 
+**The panel closes when the screen locks, the Mac sleeps, or you switch user.** Nothing
+is switched. Press Option+Tab again after you come back.
+
 **A window is missing.** The list holds only standard windows. Dialogs, panels, and
 tool windows are not in it. Some apps tell macOS only about the windows of the current Space. MinimAltTab remembers
 a window that it has seen. It keeps the window while macOS still answers for it and the app has

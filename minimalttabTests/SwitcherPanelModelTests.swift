@@ -116,11 +116,25 @@ final class SwitcherPanelModelTests: XCTestCase {
     }
   }
 
-  func testEverySystemInterruptionResetsWithoutCommit() {
+  func testEverySystemInterruptionResetsWithoutCommitWhenOptionIsUp() {
     for reason in SystemInterruption.allCases {
-      let (state, effects) = reduce(.active(step: 3), reason.event)
+      let event = reason.event(optionHeld: false)
+      XCTAssertEqual(event, .reset)
+      let (state, effects) = reduce(.active(step: 3), event ?? .optionReleased)
       XCTAssertEqual(state, .idle)
       XCTAssertEqual(effects, [.hide])
+    }
+  }
+
+  func testSleepAndUserSwitchResetEvenWhenOptionIsHeld() {
+    for reason in [SystemInterruption.sessionResigned, .screensSleep, .systemSleep] {
+      XCTAssertEqual(reason.event(optionHeld: true), .reset)
+    }
+  }
+
+  func testWakeAndSessionActiveKeepThePanelWhenOptionIsHeld() {
+    for reason in [SystemInterruption.sessionBecameActive, .screensWake] {
+      XCTAssertNil(reason.event(optionHeld: true))
     }
   }
 
