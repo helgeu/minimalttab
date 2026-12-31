@@ -1,0 +1,8 @@
+# Step checks: mtt-zp3.110.3
+
+One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.md.
+
+## 2026-12-31 mtt-zp3.110.3.2: Telemetry: write evt=switch.end with outcome and ms
+- Went wrong: nothing
+- Slowed us: check.sh runs took over 10 minutes with many agents in parallel
+- Change: nothing
