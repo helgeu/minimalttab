@@ -86,7 +86,11 @@ permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) e
   one key), `shift-tab`. The helper checks the whole spec before it posts.
 - **`minimalttab --dump-windows`** (Debug builds only): prints the window cache
   as JSON (`schemaVersion`, `windows`, `mru`) and exits. It runs as its own
-  process. Titles in the dump are real, so keep the output local.
+  process. Titles in the dump are real, so keep the output local. When an app's
+  latest window read failed, or none finished, it prints `ax read failed: ...`
+  lines on stderr, prints no JSON, and exits 3 (an empty list never hides a
+  failure). `--allow-ax-failures` prints the JSON and exits 0 after the same
+  report; `compare-windows.sh` and the e2e permission check use it.
 
 ## A window seems to be missing from the panel
 
