@@ -13,3 +13,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Slowed us: Its retro was never written until mtt-cse.2 came back.
 - Change: Action items mtt-cse.4 to mtt-cse.13 wait for the owner.
 - Retro: docs/retros/2026-12-30.md
+
+## 2026-12-31 mtt-cse.11: Keep incident retros at P2 under functionality-first; raise a recurrence to P1
+- Went wrong: nothing
+- Slowed us: nothing
+- Change: Rule recorded: incident retros are P2 or higher; a returning incident gets P1.
