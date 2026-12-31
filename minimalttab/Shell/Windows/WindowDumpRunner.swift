@@ -8,8 +8,20 @@
   enum WindowDumpRunner {
     /// Exit code when an app window read failed or never finished. The dump is not printed.
     static let axFailureExitCode: Int32 = 3
+    /// Exit code when a `--require-pid` value is missing or not a number.
+    static let usageExitCode: Int32 = 2
 
     static func run(arguments: [String] = CommandLine.arguments) -> Int32 {
+      // `--require-pid <pid>` (repeatable): only a failed read of these pids fails the dump.
+      // A failure in another app prints as a note. Without it every app is required.
+      let required: Set<Int32>?
+      switch RequirePidArguments.parse(arguments) {
+      case .allApps: required = nil
+      case .pids(let pids): required = pids
+      case .invalid(let message):
+        FileHandle.standardError.write(Data(message.utf8))
+        return usageExitCode
+      }
       let settleSeconds = settle(in: arguments) ?? 2.0
       guard AXIsProcessTrusted() else {
         FileHandle.standardError.write(
@@ -23,7 +35,7 @@
       while Date() < deadline {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
       }
-      let decision = ledger.decision(required: requiredPids(in: arguments))
+      let decision = ledger.decision(required: required)
       if !decision.report.isEmpty {
         FileHandle.standardError.write(Data(decision.report.utf8))
         if !decision.blocking.isEmpty && !arguments.contains("--allow-ax-failures") {
@@ -38,17 +50,6 @@
         FileHandle.standardError.write(Data("dump failed: \(error)\n".utf8))
         return 1
       }
-    }
-
-    /// `--require-pid <pid>` (repeatable): only a failed read of these pids fails the dump.
-    /// A failure in another app prints as a note. Without it every app is required.
-    private static func requiredPids(in arguments: [String]) -> Set<Int32>? {
-      var pids = Set<Int32>()
-      for (index, argument) in arguments.enumerated()
-      where argument == "--require-pid" && index + 1 < arguments.count {
-        if let pid = Int32(arguments[index + 1]) { pids.insert(pid) }
-      }
-      return pids.isEmpty ? nil : pids
     }
 
     /// `--allow-ax-failures` prints the dump and exits 0 after the same stderr report.
