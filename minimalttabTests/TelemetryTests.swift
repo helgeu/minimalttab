@@ -15,6 +15,7 @@ final class TelemetryTests: XCTestCase {
       .spaceChanged(apps: Count(9)),
       .cacheSeeded(onScreen: Count(6), numbers: .available),
       .hotkeyEffect(.select(step: -2)),
+      .switchEnd(outcome: .shown, ms: Milliseconds(41)),
       .tapCreated, .tapFailed, .tapDisabled(reason: .userInput), .tapStopped,
       .focus(pid: Pid(7), steps: Count(3)), .focusObserved(pid: Pid(7)),
       .focusTargetGone(pid: Pid(7)),
@@ -49,7 +50,8 @@ final class TelemetryTests: XCTestCase {
       .axReadFailed,
       .axRoleReadFailed, .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown,
       .appStarted, .cacheChange, .spaceChanged,
-      .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect, .focus,
+      .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect,
+      .switchEnd, .focus,
       .focusObserved,
       .focusTargetGone, .permissionChanged, .settingsOpenFailed, .loginItemFailed,
       .updateDisabled, .statusIconFallback:
@@ -70,6 +72,22 @@ final class TelemetryTests: XCTestCase {
         pid: Pid(7), app: AppName(safari), windows: Count(3), ms: Milliseconds(41)
       ).message,
       "evt=ax.read pid=7 app=Safari windows=3 ms=41")
+  }
+
+  func testSwitchEndLine() {
+    XCTAssertEqual(
+      TelemetryEvent.switchEnd(outcome: .shown, ms: Milliseconds(41)).message,
+      "evt=switch.end outcome=shown ms=41")
+    XCTAssertEqual(
+      TelemetryEvent.switchEnd(outcome: .superseded, ms: Milliseconds(0)).level, .notice)
+  }
+
+  func testMillisecondsRoundToNearestAndClampAtZero() {
+    XCTAssertEqual(Milliseconds(elapsed: .microseconds(41_400)).value, 41)
+    XCTAssertEqual(Milliseconds(elapsed: .microseconds(41_500)).value, 42)
+    XCTAssertEqual(Milliseconds(elapsed: .seconds(2)).value, 2000)
+    XCTAssertEqual(Milliseconds(elapsed: .zero).value, 0)
+    XCTAssertEqual(Milliseconds(elapsed: .milliseconds(-5)).value, 0)
   }
 
   func testSpaceChangedLine() {

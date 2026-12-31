@@ -19,6 +19,14 @@ struct Count: Equatable, Sendable {
 struct Milliseconds: Equatable, Sendable {
   let value: Int
   init(_ value: Int) { self.value = value }
+
+  /// Whole milliseconds, rounded to the nearest. A negative duration gives 0.
+  init(elapsed: Duration) {
+    let parts = elapsed.components
+    let wholeMilliseconds = (parts.attoseconds + 500_000_000_000_000) / 1_000_000_000_000_000
+    let rounded = parts.seconds * 1000 + wholeMilliseconds
+    self.value = Int(max(rounded, 0))
+  }
 }
 
 struct Attempt: Equatable, Sendable {
