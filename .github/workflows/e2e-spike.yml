@@ -69,7 +69,7 @@ jobs:
         id: hotkey
         continue-on-error: true
         run: scripts/e2e.sh hotkey 2>&1 | tee build/ci/hotkey.txt; exit "${PIPESTATUS[0]}"
-      - name: e2e windows (expected to fail until the cache fix merges)
+      - name: e2e windows
         id: windows
         continue-on-error: true
         run: scripts/e2e.sh windows 2>&1 | tee build/ci/windows.txt; exit "${PIPESTATUS[0]}"
