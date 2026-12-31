@@ -71,14 +71,15 @@ final class WindowCacheStoreTests: XCTestCase {
   }
 
   func testFocusOfOlderRunIsDroppedAndOfNewRunIsAccepted() throws {
+    guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
+      throw XCTSkip("no frontmost app (headless runner)")
+    }
     let store = makeStore()
     store.start()
     let oldRun = store.currentRun
     store.stop()
     store.start()
     defer { store.stop() }
-    let front = try XCTUnwrap(
-      NSWorkspace.shared.frontmostApplication?.processIdentifier, "no frontmost app")
     let center = CGPoint(x: 5, y: 5)
     store.deliverFocus(run: oldRun, pid: front, id: 1, center: center)
     XCTAssertNil(store.focusedWindowCenter)

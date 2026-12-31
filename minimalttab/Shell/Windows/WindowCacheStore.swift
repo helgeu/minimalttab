@@ -14,7 +14,7 @@ final class WindowCacheStore {
   private var awaitingFirstRead: Set<Int32> = []
   private var seeded = false
   private var runGeneration = RunGeneration()
-  private static let runGenerationSeconds: TimeInterval = 3
+  private static let seedDeadlineSeconds: TimeInterval = 3
 
   init(observer: WindowCacheObserver = .silent) {
     self.observer = observer
@@ -47,7 +47,7 @@ final class WindowCacheStore {
     let run = runGeneration.begin()
     NSWorkspace.shared.runningApplications.forEach(register)
     observer.started(workers.count)
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.runGenerationSeconds) { [weak self] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.seedDeadlineSeconds) { [weak self] in
       MainActor.assumeIsolated {
         guard let self, self.runGeneration.isCurrent(run) else { return }
         self.seed()
