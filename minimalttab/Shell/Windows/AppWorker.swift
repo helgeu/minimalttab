@@ -29,6 +29,7 @@ final class AppWorker: @unchecked Sendable {
 
   private var known: [(element: AXUIElement, id: UInt64)] = []
   private var destroyed: [AXUIElement] = []
+  private var created: [AXUIElement] = []
   private var failingSince: [UInt64: Int] = [:]
   private var counter: UInt64 = 0
   private var refreshPending = false
@@ -102,6 +103,17 @@ final class AppWorker: @unchecked Sendable {
     queue.async { [self] in
       guard !stopped else { return }
       destroyed.append(gone)
+    }
+    requestRefresh()
+  }
+
+  /// Safe from any thread. Records the window of a created notification, then refreshes.
+  /// The window list may omit the new window, for example on another Space.
+  func noteCreated(_ element: AXUIElement) {
+    nonisolated(unsafe) let new = element
+    queue.async { [self] in
+      guard !stopped else { return }
+      created = SpaceRefresh.appendingDistinct(new, to: created) { CFEqual($0, $1) }
     }
     requestRefresh()
   }
@@ -216,17 +228,10 @@ final class AppWorker: @unchecked Sendable {
       retryLater(result)
       return
     }
-    var entries = elements.map { element -> (element: AXUIElement, id: UInt64) in
-      if let match = known.first(where: { CFEqual($0.element, element) }) { return match }
-      counter += 1
-      AXUIElementSetMessagingTimeout(element, Self.timeout)
-      let id = UInt64(pid) << 32 | counter
-      windowSubscriptions[id] = SubscriptionRetry(pending: Self.windowNotifications)
-      subscriptionRounds.reset()
-      return (element, id)
-    }
+    var entries = elements.map { entry(for: $0) }
     entries += offSpaceEntries(listed: entries)
     known = entries
+    created = []
     destroyed = destroyed.filter { gone in entries.contains { CFEqual($0.element, gone) } }
     windowSubscriptions = windowSubscriptions.filter { id, _ in entries.contains { $0.id == id } }
     deminiaturizeSubscribed = deminiaturizeSubscribed.filter { id in
@@ -258,12 +263,32 @@ final class AppWorker: @unchecked Sendable {
     deliver(pid, resolution.windows)
   }
 
-  /// Known windows that the new list omits. The app may omit a window on another Space.
-  /// Keep one while its element answers a role read and the app has not destroyed it.
+  /// The known entry of a window, or a new entry with the next id.
+  private func entry(for element: AXUIElement) -> (element: AXUIElement, id: UInt64) {
+    if let match = known.first(where: { CFEqual($0.element, element) }) { return match }
+    counter += 1
+    AXUIElementSetMessagingTimeout(element, Self.timeout)
+    let id = UInt64(pid) << 32 | counter
+    windowSubscriptions[id] = SubscriptionRetry(pending: Self.windowNotifications)
+    subscriptionRounds.reset()
+    return (element, id)
+  }
+
+  /// Windows that the new list omits: known ones and ones from created notifications.
+  /// The app may omit a window on another Space. Keep one while its element answers a role
+  /// read and the app has not destroyed it.
   private func offSpaceEntries(
     listed: [(element: AXUIElement, id: UInt64)]
   ) -> [(element: AXUIElement, id: UInt64)] {
-    let missing = known.filter { old in !listed.contains { CFEqual($0.element, old.element) } }
+    var createdEntries: [(element: AXUIElement, id: UInt64)] = []
+    for element in created {
+      let seen = listed + createdEntries
+      createdEntries.append(seen.first { CFEqual($0.element, element) } ?? entry(for: element))
+    }
+    let pool = known + createdEntries.filter { new in !known.contains { $0.id == new.id } }
+    let omitted = SpaceRefresh.omitted(
+      listed: listed.map(\.id), known: known.map(\.id), created: createdEntries.map(\.id))
+    let missing = omitted.compactMap { id in pool.first { $0.id == id } }
     let now = Self.nowMilliseconds()
     let probes = missing.map { entry -> KnownWindowProbe in
       var role: CFTypeRef?
@@ -397,6 +422,8 @@ private func appObserverCallback(
   } else if notification as String == kAXWindowDeminiaturizedNotification {
     worker.noteDeminiaturized()
     worker.requestRefresh()
+  } else if notification as String == kAXWindowCreatedNotification {
+    worker.noteCreated(element)
   } else {
     worker.requestRefresh()
   }
