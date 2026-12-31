@@ -38,3 +38,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: the implementer amended the wrong commit locally (recovered via reflog, nothing pushed)
 - Slowed us: run lock waits behind other agents' e2e
 - Change: nothing
+
+## 2026-12-31 mtt-zp3.149: Squash merges can create gitleaks findings that no PR commit shows
+- Went wrong: nothing
+- Slowed us: check.sh runs took over 10 minutes with many agents in parallel
+- Change: nothing
