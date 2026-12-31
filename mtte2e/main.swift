@@ -344,6 +344,33 @@ func run(_ args: [String]) throws {
       try pressOnce()
     }
     emit(["pressed": title])
+  case "menu-state":
+    // Open the status menu of --pid and list "title=enabled" for each item, then close the menu.
+    try requireTrusted()
+    guard let pid = requestedPid else { throw Failure(message: "usage: menu-state --pid <pid>") }
+    let axApp = AXUIElementCreateApplication(pid)
+    guard let bar: AXUIElement = axValue(axApp, "AXExtrasMenuBar"),
+      let extras: [AXUIElement] = axValue(bar, kAXChildrenAttribute), let item = extras.first
+    else { throw Failure(message: "no status item for pid \(pid)") }
+    let pressed = AXUIElementPerformAction(item, kAXPressAction as CFString)
+    guard pressed == .success || pressed == .cannotComplete else {
+      throw Failure(message: "could not press the status item (\(pressed.rawValue))")
+    }
+    var lines: [String] = []
+    for _ in 0..<20 where lines.isEmpty {
+      usleep(50_000)
+      let menus: [AXUIElement] = axValue(item, kAXChildrenAttribute) ?? []
+      lines = menus.flatMap { axValue($0, kAXChildrenAttribute) ?? [] }.compactMap {
+        (entry: AXUIElement) -> String? in
+        let title: String = axValue(entry, kAXTitleAttribute) ?? ""
+        guard !title.isEmpty else { return nil }
+        return "\(title)=\((axValue(entry, kAXEnabledAttribute) as Bool?) ?? false)"
+      }
+    }
+    for menu in (axValue(item, kAXChildrenAttribute) as [AXUIElement]?) ?? [] {
+      _ = AXUIElementPerformAction(menu, "AXCancel" as CFString)
+    }
+    emit(["items": lines.joined(separator: "|")])
   case "status-item":
     // Size and position of the status item of --pid, for the smoke check.
     try requireTrusted()
