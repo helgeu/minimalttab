@@ -15,6 +15,7 @@ eq() { if [ "$1" != "$2" ]; then fail "$3 (got '$1', want '$2')"; fi; }
 contains() { if ! grep -qF -- "$2" <<<"$1"; then fail "$3 (missing '$2')"; fi; }
 lacks() { if grep -qF -- "$2" <<<"$1"; then fail "$3 (found '$2')"; fi; }
 
+command -v xmllint >/dev/null 2>&1 || { echo "FAIL: xmllint missing (install libxml2-utils)" >&2; exit 1; }
 SHA=0123456789abcdef0123456789abcdef01234567
 eq "$(version_from_dmg MinimAltTab-1.2.3.dmg)" "1.2.3" "version from dmg"
 if version_from_dmg MinimAltTab-1.2.3-unnotarized.dmg >/dev/null; then fail "unnotarized dmg must be refused"; fi
@@ -24,6 +25,26 @@ eq "$(check_run "$ok_json")" "$SHA" "good run gives the sha"
 for bad in '"workflowName":"Release"/"workflowName":"CI"' '"headBranch":"main"/"headBranch":"x"' '"conclusion":"success"/"conclusion":"failure"'; do
   if check_run "${ok_json/${bad%%/*}/${bad#*/}}" >/dev/null 2>&1; then fail "run must be refused: $bad"; fi
 done
+
+# Fixture appcasts with fake signatures. The stub dmg has 4 bytes ("dmg\n"). Build number: 77.
+make_appcast() { # $1 = file; env overrides: V (build), SV, URL, LEN, SIG, BID, ITEMS, FEEDSIG, DESC
+  local items="${ITEMS:-1}" i
+  {
+    echo '<?xml version="1.0" encoding="utf-8"?>'
+    echo '<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0"><channel>'
+    echo "<title>MinimAltTab</title>"
+    echo "<sparkle:bundleIdentifier>${BID-io.github.helgeu.minimalttab}</sparkle:bundleIdentifier>"
+    for ((i = 0; i < items; i++)); do
+      echo "<item><title>1.2.3</title><sparkle:version>${V-77}</sparkle:version>"
+      echo "<sparkle:shortVersionString>${SV-1.2.3}</sparkle:shortVersionString>"
+      echo "<description sparkle:format=\"markdown\"><![CDATA[${DESC-- A fix}]]></description>"
+      echo "<enclosure url=\"${URL-https://github.com/helgeu/minimalttab/releases/download/v1.2.3/MinimAltTab-1.2.3.dmg}\" length=\"${LEN-4}\" type=\"application/octet-stream\" ${SIG-sparkle:edSignature=\"ZmFrZXNpZw==\"}/></item>"
+    done
+    printf '</channel></rss>'
+    if [ "${FEEDSIG-yes}" = yes ]; then printf '<!-- sparkle-signatures:\nedSignature: ZmFrZWZlZWRzaWc=\nlength: 100\n-->\n'; fi
+  } >"$1"
+}
+make_appcast "$TMP/good.xml"
 
 BIN="$TMP/bin"
 mkdir -p "$BIN"
@@ -43,9 +64,16 @@ case \"\$1 \$2\" in
     mkdir -p \"\$d/MinimAltTab-1.2.3\"
     echo dmg >\"\$d/MinimAltTab-1.2.3/MinimAltTab-1.2.3.dmg\"
     (cd \"\$d/MinimAltTab-1.2.3\" && shasum -a 256 MinimAltTab-1.2.3.dmg >MinimAltTab-1.2.3.dmg.sha256)
+    cp \"\${STUB_APPCAST:-$TMP/good.xml}\" \"\$d/MinimAltTab-1.2.3/appcast.xml\"
+    if [ -n \"\${STUB_NO_APPCAST:-}\" ]; then rm \"\$d/MinimAltTab-1.2.3/appcast.xml\"; fi
     if [ -n \"\${STUB_BAD_SUM:-}\" ]; then echo 'bad' >\"\$d/MinimAltTab-1.2.3/MinimAltTab-1.2.3.dmg\"; fi ;;
   'release view') [ -n \"\${STUB_RELEASE_EXISTS:-}\" ] ;;
 esac"
+
+stub hdiutil "$LOG
+case \"\$1\" in attach) while [ \$# -gt 0 ]; do if [ \"\$1\" = -mountpoint ]; then mkdir -p \"\$2\"; fi; shift; done ;; esac"
+# shellcheck disable=SC2016
+stub plutil 'echo "${STUB_BUILD:-77}"'
 
 run_publish() {
   : >"$TMP/calls"
@@ -81,6 +109,43 @@ eq "$RC" 1 "existing release exit"; contains "$OUTTXT" "already exists" "existin
 lacks "$CALLS" "release create" "no second release"
 run_publish env STUB_TAG_EXISTS=1 "$SCRIPT" --run 42
 eq "$RC" 1 "existing tag exit"; lacks "$CALLS" "release create" "no release over an existing tag"
+
+# Appcast checks
+run_publish "$SCRIPT" --run 42
+contains "$CALLS" "appcast.xml --target $SHA" "real run uploads appcast.xml"
+run_publish env STUB_NO_APPCAST=1 "$SCRIPT" --run 42
+eq "$RC" 1 "missing appcast exit"; contains "$OUTTXT" "no appcast.xml" "missing appcast message"
+lacks "$CALLS" "release create" "no release without appcast"
+refused() { # $1 = label, $2 = message part; env for make_appcast is set by the caller
+  make_appcast "$TMP/bad.xml"
+  run_publish env STUB_APPCAST="$TMP/bad.xml" "$SCRIPT" --run 42
+  eq "$RC" 1 "$1 exit"; contains "$OUTTXT" "$2" "$1 message"
+  lacks "$CALLS" "release create" "no release for $1"
+}
+ITEMS=2 refused "two items" "exactly one item"
+ITEMS=0 refused "no item" "exactly one item"
+V=76 refused "old build number" "sparkle:version is '76'"
+SV=9.9.9 refused "wrong short version" "shortVersionString is '9.9.9'"
+URL=https://example.com/a.dmg refused "wrong url" "enclosure url is"
+LEN=5 refused "wrong length" "enclosure length is '5'"
+SIG='' refused "no dmg signature" "no sparkle:edSignature"
+BID=com.other refused "wrong bundle id" "bundleIdentifier is 'com.other'"
+DESC='' refused "no notes" "no embedded release notes"
+FEEDSIG=no refused "no feed signature" "no feed signature"
+echo '<rss' >"$TMP/broken.xml"
+run_publish env STUB_APPCAST="$TMP/broken.xml" "$SCRIPT" --run 42
+eq "$RC" 1 "broken xml exit"; contains "$OUTTXT" "not valid XML" "broken xml message"
+
+# --notes-file
+printf 'notes\n' >"$TMP/notes.md"
+run_publish "$SCRIPT" --run 42 --notes-file "$TMP/notes.md" --dry-run
+eq "$RC" 0 "notes dry run exit"
+contains "$OUTTXT" "--notes-file $TMP/notes.md" "notes file goes to gh"
+lacks "$OUTTXT" "--generate-notes" "no generated notes with a notes file"
+run_publish "$SCRIPT" --run 42 --dry-run
+contains "$OUTTXT" "--generate-notes" "default stays generated notes"
+run_publish "$SCRIPT" --run 42 --notes-file "$TMP/none.md" --dry-run
+eq "$RC" 1 "missing notes file exit"
 
 if [ "$fails" -ne 0 ]; then exit 1; fi
 echo "publish tests ok"

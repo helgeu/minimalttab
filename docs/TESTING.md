@@ -309,6 +309,17 @@ hotkey did. Open TextEdit with an empty document.
    shows `show step=1`, then `hide` (reset, no commit). Release both keys.
    Press Option+Tab again. The log shows `show step=1` (not `select`).
 
+## Signed appcast (release run)
+
+`release.yml` runs `scripts/release-notes.sh` and `scripts/appcast.sh` after the dmg step. The secret
+`SPARKLE_ED_PRIVATE_KEY` reaches `generate_appcast` only on stdin. Script tests use stub tools and a fake key:
+`scripts/tests/appcast.test.sh`, `release-notes.test.sh`, `publish.test.sh`. A real release run must prove:
+
+1. The artifact holds `appcast.xml` and `MinimAltTab-X.Y.Z.md`.
+2. The run log shows no key, signing identity, or team ID.
+3. `scripts/publish.sh --run <id> --dry-run` accepts the appcast.
+4. `sign_update --verify appcast.xml` accepts the feed (key from the owner's keychain).
+
 ## Homebrew cask: bump after a release
 
 The cask is in the repo `helgeu/homebrew-tap`, file `Casks/minimalttab.rb`. Do this after each
