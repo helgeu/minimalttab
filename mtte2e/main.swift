@@ -334,14 +334,23 @@ func run(_ args: [String]) throws {
     }
     emit(["pressed": title])
   case "top-window":
-    // The frontmost on-screen window of layer 0 to 8, as CoreGraphics lists it.
+    // The frontmost on-screen window of layer 0. Floating windows of other apps (layer > 0,
+    // such as Outlook) do not count. `--own <pid>` also counts the windows of that app at
+    // layers 0 to 8. `--pid` keeps only the windows of that app at layers 0 to 8, so the
+    // caller can read its level.
+    var own: Int?
+    if let index = rest.firstIndex(of: "--own"), index + 1 < rest.count {
+      own = Int(rest[index + 1])
+    }
     let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
     let list = (all as? [[String: Any]]) ?? []
     let top = list.first { window in
       let layer = (window[kCGWindowLayer as String] as? Int) ?? -1
       let bounds = (window[kCGWindowBounds as String] as? [String: Double]) ?? [:]
       let big = (bounds["Width"] ?? 0) >= 50 && (bounds["Height"] ?? 0) >= 50
-      return (0...8).contains(layer) && big
+      let owner = (window[kCGWindowOwnerPID as String] as? Int) ?? -1
+      if let pid = requestedPid { return owner == Int(pid) && (0...8).contains(layer) && big }
+      return (layer == 0 || (owner == own && (0...8).contains(layer))) && big
     }
     emit([
       "pid": (top?[kCGWindowOwnerPID as String] as? Int) ?? -1,

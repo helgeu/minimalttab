@@ -25,6 +25,7 @@ final class DialogWindow: NSWindow {
 @MainActor
 final class FixtureDelegate: NSObject, NSApplicationDelegate {
   private var windows: [NSWindow] = []
+  private var floating: NSPanel?
   private let pidFile: String?
   private let textFile: String?
   private let titles: [String]
@@ -99,6 +100,19 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     windows.append(dialog)
   }
 
+  /// A window above layer 0, like the floating window of Outlook. It never takes focus.
+  private func openFloating() {
+    guard floating == nil else { return }
+    let panel = NSPanel(
+      contentRect: NSRect(x: 300, y: 300, width: 300, height: 200),
+      styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+    panel.title = "Floating"
+    panel.level = .floating
+    panel.isReleasedWhenClosed = false
+    panel.orderFrontRegardless()
+    floating = panel
+  }
+
   private func handle(action: String, title: String?) {
     let target = windows.first { $0.title == title }
     switch action {
@@ -120,6 +134,10 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
       }
     case "clear-text":
       (NSApp.keyWindow?.firstResponder as? NSTextView)?.string = ""
+    case "float": openFloating()
+    case "unfloat":
+      floating?.close()
+      floating = nil
     case "quit": NSApp.terminate(nil)
     default: break
     }

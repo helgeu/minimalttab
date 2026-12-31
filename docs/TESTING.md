@@ -58,7 +58,7 @@ scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/e2e.sh startup    # start-up order of stacked fixture windows
 scripts/e2e.sh record     # record AX state of the fixture into build/records
-scripts/e2e.sh about      # one click on About MinimAltTab puts the panel in front, also after two quick clicks (6 rounds)
+scripts/e2e.sh about      # one click on About MinimAltTab puts the panel in front (only layer-0 windows count; the fixture shows a floating window), also after two quick clicks (6 rounds)
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
 scripts/stop.sh                        # stop the instance this worktree started
 ```
@@ -73,7 +73,7 @@ permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) e
   window per name (`--windows "Alpha,Beta"`; titles must be unique). Each window
   has an editable text view. It writes its PID to `build/fixture.pid`. It takes
   commands through a distributed notification: `minimize`, `unminimize`, `hide`,
-  `unhide`, `close`, `open`, `busy`, `dialog`, `clear-text`, `report-text`, `quit`. Every command carries
+  `unhide`, `close`, `open`, `busy`, `dialog`, `float` (a layer-3 window), `unfloat`, `clear-text`, `report-text`, `quit`. Every command carries
   the target PID, so fixtures of other worktrees ignore it.
 - **`mtte2e`** (`mtte2e/`): the helper. One JSON object per call. Non-zero exit
   on failure. Add `--field <key>` to print one raw value.
