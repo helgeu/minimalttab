@@ -67,6 +67,7 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 | Command or Control (panel open) | Close the panel. No change. |
 
 - The most recent window is first. The list wraps around.
+- A window that never got focus goes behind the used windows, in the order it appeared.
 - The panel grows with the window list, up to 80% of the display height, and at least 12
   rows (fewer on a display too short for 12). If more windows exist, the panel shows `↑ N more` and `↓ N more` lines for
   the windows above and below the visible rows. The rows scroll with the selection.

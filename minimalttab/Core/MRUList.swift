@@ -18,7 +18,8 @@ struct MRUList: Equatable, Sendable {
   }
 
   /// Drops ids that are not in `ids`. Appends new ids at the back, in the given
-  /// order. A new window has no use history, so it ranks below known windows.
+  /// order. A new window has no use history, so it ranks below known windows
+  /// (PLAN.md decision "Never-focused windows"). Known windows keep their order.
   func reconciled(with ids: [UInt64]) -> MRUList {
     let live = Set(ids)
     return MRUList(order: order.filter(live.contains) + ids)
