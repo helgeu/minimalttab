@@ -331,3 +331,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: First 0.2.0 run leaked the identity name in an xcodebuild env dump; fixed by PR #103; run deleted
 - Slowed us: one extra build and PR
 - Change: none
+
+## 2026-12-31 mtt-zp3.160: Dump: fail only for required pids (--require-pid), so a hung foreign app does not fail e2e
+- Went wrong: A failed read of an unrelated app failed whole e2e runs
+- Slowed us: nothing
+- Change: nothing
