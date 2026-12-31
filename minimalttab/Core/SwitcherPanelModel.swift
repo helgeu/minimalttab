@@ -1,10 +1,28 @@
 struct PanelRow: Equatable, Sendable, Identifiable {
   let id: UInt64
   let pid: Int32
+  let bundleID: String?
   let title: String
   let isMinimized: Bool
   let isAppHidden: Bool
   let isSelected: Bool
+}
+
+/// Where the panel may take a row icon from.
+enum PanelIconSource: Equatable, Sendable {
+  case runningApp(pid: Int32)
+  case bundleID(String)
+  case symbol
+
+  /// The sources to try, best first. Pid 0 or below is no process (a demo row, or
+  /// the kernel), so it gets no running-app source. The symbol is always last.
+  static func sources(pid: Int32, bundleID: String?) -> [PanelIconSource] {
+    var result: [PanelIconSource] = []
+    if pid > 0 { result.append(.runningApp(pid: pid)) }
+    if let bundleID, !bundleID.isEmpty { result.append(.bundleID(bundleID)) }
+    result.append(.symbol)
+    return result
+  }
 }
 
 struct PanelModel: Equatable, Sendable {
@@ -97,7 +115,8 @@ enum SwitcherList {
       rows: range.map { index in
         let window = windows[index]
         return PanelRow(
-          id: window.id, pid: window.pid, title: WindowRules.displayTitle(window),
+          id: window.id, pid: window.pid, bundleID: window.bundleID,
+          title: WindowRules.displayTitle(window),
           isMinimized: window.isMinimized, isAppHidden: window.isAppHidden,
           isSelected: index == selected)
       },
