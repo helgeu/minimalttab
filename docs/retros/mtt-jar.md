@@ -71,3 +71,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: check.sh runs took over 10 minutes with many agents in parallel
 - Change: nothing
+
+## 2027-01-01 mtt-jar.23: SeedDeadline: rename to RunGeneration; it now stamps worker results, not only the seed timer
+- Went wrong: nothing
+- Slowed us: check.sh runs took over 10 minutes with many agents in parallel
+- Change: nothing
