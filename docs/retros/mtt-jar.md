@@ -36,3 +36,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The first question about the icon was answered with a wrong premise (we thought the icon was hidden).
 - Slowed us: nothing
 - Change: none
+
+## 2026-12-31 mtt-zp3.110.4: Telemetry: app.launched not logged for apps registered at start-up
+- Went wrong: the bug was filed against build 332edae, which predates the fix
+- Slowed us: nothing
+- Change: nothing
