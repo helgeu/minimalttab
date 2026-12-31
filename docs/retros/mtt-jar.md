@@ -61,3 +61,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: check.sh runs took over 10 minutes with many agents in parallel
 - Change: nothing
+
+## 2027-01-01 mtt-jar.21: PermissionMenuTests: add macOS 27.1 case to the pane table
+- Went wrong: nothing
+- Slowed us: check.sh runs took over 10 minutes with many agents in parallel
+- Change: nothing
