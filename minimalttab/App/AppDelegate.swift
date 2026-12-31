@@ -15,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private lazy var loginItem: LoginItemService = ObservedLoginItem(
     inner: MainAppLoginItem(), sink: sink)
   private var updater: Updater?
+  private let updateDot = makeUpdateDot()
   private var permission: PermissionState = .notAllowed
   private lazy var switcher = SwitcherController(
     panel: ObservedPanel(inner: SwitcherPanel(), sink: sink, trace: trace),
@@ -46,12 +47,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     item.button?.image = NSImage(
       systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
     statusItem = item
+    item.button?.addSubview(updateDot)
     NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
     ) { [weak self] _ in
       MainActor.assumeIsolated { self?.rebuildMenu(self?.permission ?? .notAllowed) }
     }
-    updater = Updater(sink: sink)
+    let updater = Updater(sink: sink)
+    updater.onChange = { [weak self] in
+      guard let self else { return }
+      self.rebuildMenu(self.permission)
+    }
+    self.updater = updater
     observeInterruptions()
     let monitor = PermissionMonitor(
       onChange: SystemObserver.permissionChanged(by: sink) { [weak self] state in
@@ -67,6 +74,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc func showAbout() {
     AboutPanel.show()
+  }
+
+  @objc func checkForUpdates() {
+    updater?.checkForUpdates()
+  }
+
+  @objc func toggleAutomaticChecks() {
+    updater?.toggleAutomaticChecks()
   }
 
   private func observeInterruptions() {
@@ -146,6 +161,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private func rebuildMenu(_ state: PermissionState) {
     permission = state
     let key = currentSetupKey
+    let updates =
+      updater?.menuState
+      ?? UpdateMenuState.make(
+        UpdateMenuInput(
+          policy: .disabled(.noFeed), canCheck: false, automaticChecks: false, availableVersion: nil
+        ))
+    updateDot.isHidden = !updates.showDot
     statusItem?.menu = makeStatusMenu(
       version: AppInfo.versionString(from: Bundle.main.infoDictionary),
       permission: state, loginStatus: loginItem.status,
@@ -153,8 +175,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         choice: displaySetting.choice(for: key), lastName: displaySetting.lastName(for: key),
         displays: DisplayProvider.connected),
       canForgetSetups: displaySetting.memory.hasOtherSetups(than: key),
+      updateItems: updates.items,
       target: self,
       showAbout: #selector(showAbout),
+      checkForUpdates: #selector(checkForUpdates),
+      toggleAutomaticChecks: #selector(toggleAutomaticChecks),
       openSettings: #selector(openPermissionSettings),
       toggleLogin: #selector(toggleLaunchAtLogin),
       chooseDisplay: #selector(chooseDisplay(_:)),
@@ -164,4 +189,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       if let menu = statusItem?.menu { debugWindows.attach(to: menu) }
     #endif
   }
+}
+
+@MainActor
+private func makeUpdateDot() -> NSView {
+  let size: CGFloat = 6
+  let dot = NSView(frame: NSRect(x: 15, y: 13, width: size, height: size))
+  dot.wantsLayer = true
+  dot.layer?.cornerRadius = size / 2
+  dot.layer?.backgroundColor = NSColor.systemOrange.cgColor
+  dot.isHidden = true
+  dot.setAccessibilityElement(false)
+  return dot
 }
