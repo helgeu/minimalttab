@@ -59,7 +59,8 @@ require_permission() {
   case "$scenario" in
     smoke | record) return 0 ;;
   esac
-  if ! run_dump --settle 0 >/dev/null 2>&1; then
+  # --allow-ax-failures: with --settle 0 no app has finished a read; only the permission counts.
+  if ! run_dump --settle 0 --allow-ax-failures >/dev/null 2>&1; then
     echo "e2e BLOCKED: MinimAltTab Dev.app has no System & App Protection Override permission." >&2
     echo "App: $APP" >&2
     permission_help
@@ -674,7 +675,7 @@ scenario_coverage() {
   e2e fixture minimize Delta --pid "$pid2" >/dev/null
   e2e fixture hide --pid "$pid2" >/dev/null
   for attempt in $(seq 1 8); do
-    run_dump --settle 3 >"$COVERAGE_DUMP" || die "coverage: dump failed"
+    run_dump --settle 3 >"$COVERAGE_DUMP" || die "coverage: dump failed (permission or AX read failure; see stderr above)"
     state="$(states)"
     [ "$state" = "$expected" ] && break
     echo "  attempt $attempt: not yet ($state)"
