@@ -35,6 +35,8 @@ decide() {
     include "required-checks";
     def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
+    def checked: (.body // "") | gsub("(?s)```.*?```"; "")
+      | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[[xX]\\]");
     . as $s
     | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
     | [
@@ -45,6 +47,7 @@ decide() {
          elif ($r | sha7) != ($s.headRefOid[0:7]) and ($s.cleanMerge != true) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
          else empty end),
         (if ($s | unchecked) then "REFUSE: the PR body has an unchecked [ ] item" else empty end),
+        (if ($s | unchecked | not) and ($s | checked | not) then "REFUSE: the PR body has no acceptance items; add \"- [x]\" items" else empty end),
         (if $r != null and ($r | unchecked) then "REFUSE: the latest review has an unchecked [ ] item" else empty end),
         (if $s.mergeStateStatus == "DIRTY" then "REFUSE: the PR has merge conflicts" else empty end),
         ($s.checks | check_problems($mode)),
