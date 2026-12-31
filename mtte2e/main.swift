@@ -231,6 +231,7 @@ func run(_ args: [String]) throws {
     }
     emit([
       "bundleID": bundleID,
+      "isHidden": target.isHidden,
       "windows": list.map { ["title": $0.title, "isMinimized": $0.minimized] },
       "titles": list.map(\.title).joined(separator: ","),
       "minimizedTitles": list.filter(\.minimized).map(\.title).joined(separator: ","),

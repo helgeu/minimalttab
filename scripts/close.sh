@@ -183,7 +183,10 @@ ensure_retros_worktree() {
 }
 
 commit_and_publish() {
-  local file="$1" branch="$2" epic="$3"
+  local file="$1" branch="$2" epic="$3" body
+  body="Step checks for closed issues of $epic, written by scripts/close.sh. The epic retro reviews and merges this PR.
+
+- [x] step check for $id recorded in $file"
   run git -C "$RETROS_DIR" add "$file"
   run git -C "$RETROS_DIR" commit \
     -m "docs: add step check for $id" \
@@ -195,10 +198,10 @@ commit_and_publish() {
     run git -C "$RETROS_DIR" push -u origin "$branch"
   fi
   if [ "$dry" = 1 ]; then
-    echo "+ gh pr list --head $branch --state open  # when none: gh pr create --draft --head $branch --title \"docs: step checks for $epic\""
+    echo "+ gh pr list --head $branch --state open  # when none: gh pr create --draft --head $branch --title \"docs: step checks for $epic\" --body \"$body\""
   elif [ -z "$(gh pr list --head "$branch" --state open --json number -q '.[].number')" ]; then
     gh pr create --draft --head "$branch" --title "docs: step checks for $epic" \
-      --body "Step checks for closed issues of $epic, written by scripts/close.sh. The epic retro reviews and merges this PR."
+      --body "$body"
   fi
 }
 

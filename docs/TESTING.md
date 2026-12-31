@@ -56,6 +56,9 @@ scripts/e2e.sh orderout   # fixture hides a window with orderOut: the cache drop
 scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
+scripts/e2e.sh toggle3    # quick toggle with 3 windows
+scripts/e2e.sh multiapp   # Option+Tab across two fixture apps
+scripts/e2e.sh hiddenapp  # Option+Tab to a window of a hidden app
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/e2e.sh startup    # start-up order of stacked fixture windows
 scripts/e2e.sh record     # record AX state of the fixture into build/records
@@ -87,7 +90,11 @@ permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) e
   one key), `shift-tab`. The helper checks the whole spec before it posts.
 - **`minimalttab --dump-windows`** (Debug builds only): prints the window cache
   as JSON (`schemaVersion`, `windows`, `mru`) and exits. It runs as its own
-  process. Titles in the dump are real, so keep the output local.
+  process. Titles in the dump are real, so keep the output local. When an app's
+  latest window read failed, or none finished, it prints `ax read failed: ...`
+  lines on stderr, prints no JSON, and exits 3 (an empty list never hides a
+  failure). `--allow-ax-failures` prints the JSON and exits 0 after the same
+  report; `compare-windows.sh` and the e2e permission check use it.
 
 ## A window seems to be missing from the panel
 
@@ -108,6 +115,9 @@ Spaces and full screen are not scriptable, so no scenario covers a window on ano
 | `panel` | Starts MinimAltTab and the fixture with Alpha and Beta. Minimizes Beta and fronts Alpha. Then `fixture.sh busy on` and `open` of Gamma, Delta and Epsilon: these new windows keep their AX role reads slow for 1.2 s, so MinimAltTab gets -25204 on the role read while the window list read works. After `busy off`, it fronts Alpha, presses Option+Tab and reads `cache.snapshot`. The fixture must have 5 cached windows (`per_app=<pid>:5`). With the old `AppWorker` it has 2. Then it opens 9 more fixture windows and presses Option+Tab again: `panel.shown` has `raw` of 14 or more, `listed` equal to `raw`, and `visible` between 12 and `listed`. The run fails when the fixture is not frontmost (another app took focus); run it again. |
 | `coverage` | Starts two fixture apps (two PIDs): Alpha and Beta, Gamma and Delta. Minimizes Beta and Delta, then hides the second app. The dump must list all four with the right flags: Alpha normal; Beta minimized; Gamma hidden; Delta minimized and hidden. |
 | `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
+| `toggle3` | Fixture with Alpha, Beta, Gamma. Focus Alpha, Gamma, Beta. Option+Tab and release fronts Gamma; a second one fronts Beta. |
+| `multiapp` | Two fixture apps, one window each (Alpha and Gamma). Focus Alpha, then Gamma. Option+Tab fronts Alpha of the other app; the next one fronts Gamma. |
+| `hiddenapp` | As `multiapp`, but the first app is hidden (`isHidden` true) before Option+Tab. The switch unhides it and fronts Alpha. |
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
@@ -167,6 +177,13 @@ Scenarios filter by `processID`, so lines of other instances never count.
    If a lock stays and its owner is alive but stuck, read the owner in
    `${TMPDIR}minimalttab-run.lock/owner` and ask who runs it. Delete the lock
    only after the owner process has ended.
+   **Instance lease.** `scripts/run.sh` releases the run lock when it ends, but the
+   app that it started keeps running. `start_instance` also writes
+   `${TMPDIR}minimalttab-instance.lease` (`<pid> <worktree>`); `stop.sh` removes it. A
+   lease of a dead PID is stale and the next caller ignores it. `scripts/e2e.sh`
+   takes the run lock only when no foreign instance runs. While one runs, e2e holds no lock
+   (the holder needs it to stop its app), names the holder worktree, and polls
+   for `MTT_LOCK_WAIT` seconds (default 60). The old lock format is unchanged.
    **Owner test window.** When the owner tests by hand, the orchestrator tells
    the owner when to test and starts `scripts/owner-window.sh --minutes N
    [--start <worktree>]` through an agent (N is 1 to 60). It takes the lock

@@ -41,6 +41,8 @@ check_file() {
 # shellcheck disable=SC2016
 check_file scripts/README.md '| Script | Purpose |' '| `a.sh` | A. |' '| `b.sh` | B. |' '| `z.sh` | Z. |'
 check_file docs/GOTCHAS.md '# Gotchas' '- Gotcha from A.' '- Gotcha from B.' ''
+check_file docs/PLAN.md '| Area | Decision |' '| Alpha | A. |' '| Beta | B. |' '| Zed | Z. |'
+check_file docs/TESTING.md '## Commands' 'scripts/e2e.sh alpha  # A' 'scripts/e2e.sh beta  # B' 'scripts/e2e.sh zed  # Z'
 
 # Both sides edit the same row: union keeps both versions, so the readme test must catch the duplicate.
 # shellcheck disable=SC2016
