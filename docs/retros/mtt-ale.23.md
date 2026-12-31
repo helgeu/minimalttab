@@ -31,3 +31,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: PR #112 got a docs/PLAN.md conflict once #110 merged; it needs a manual merge and a fresh review
 - Change: nothing
+
+## 2026-12-31 mtt-ale.23.5: Auto-update 3: signed appcast in release.yml, uploaded by publish.sh
+- Went wrong: PR #112 conflicted in docs/PLAN.md after PR #110 merged and needed a re-review; the PR body had no acceptance checkboxes
+- Slowed us: manual merge and fresh review, about 20 min
+- Change: nothing
