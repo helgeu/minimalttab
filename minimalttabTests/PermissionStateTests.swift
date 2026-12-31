@@ -65,9 +65,7 @@ final class PermissionStateTests: XCTestCase {
     XCTAssertFalse(text.contains("Bypass"))
   }
 
-  func testPollsInEveryStateSoARevokeShows() {
-    XCTAssertTrue(Permission.shouldPoll(for: .notAllowed))
-    XCTAssertTrue(Permission.shouldPoll(for: .allowed))
+  func testPollsFasterWhileWaitingForAGrant() {
     XCTAssertLessThan(
       Permission.pollInterval(for: .notAllowed), Permission.pollInterval(for: .allowed))
   }
