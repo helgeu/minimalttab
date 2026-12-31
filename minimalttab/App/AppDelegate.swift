@@ -104,6 +104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       (NSWorkspace.sessionDidResignActiveNotification, .sessionResigned),
       (NSWorkspace.screensDidSleepNotification, .screensSleep),
       (NSWorkspace.willSleepNotification, .systemSleep),
+      (NSWorkspace.sessionDidBecomeActiveNotification, .sessionBecameActive),
+      (NSWorkspace.screensDidWakeNotification, .screensWake),
     ]
     for (name, reason) in names {
       center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
