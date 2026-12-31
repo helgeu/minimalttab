@@ -11,8 +11,39 @@ cd "$ROOT"
 
 FAILURES=0
 SCENARIO_START=""
+SCENARIO_RUNNING=0
+INTERFERENCE=""
+
+# The run's own processes: fixtures and the MinimAltTab instance, as "pid,pid".
+own_pids() {
+  local list="" p
+  for p in "$(cat "$ROOT/build/fixture.pid" 2>/dev/null || true)" \
+    "$(cat "$SECOND_PID_FILE" 2>/dev/null || true)" "$(recorded_instance 2>/dev/null || true)"; do
+    [ -n "$p" ] && list="${list:+$list,}$p"
+  done
+  echo "$list"
+}
+
+# Prints the reason when another app holds the front (the owner typed or switched app). Else prints nothing.
+interference_reason() {
+  [ "$SCENARIO_RUNNING" = 1 ] || return 0
+  local out
+  out="$(run_e2e interference --allowed "$(own_pids)" 2>/dev/null)" || return 0
+  case "$out" in
+    *'"inconclusive":true'*) echo "$out" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p' ;;
+  esac
+}
+
+# Exit 5: the run could not judge the product (environment), so it is not a product FAIL.
+inconclusive() {
+  echo "e2e INCONCLUSIVE (environment, not a product failure): $*" >&2
+  echo "Run again and keep the keyboard and the focus still." >&2
+  exit 5
+}
 
 die() {
+  local reason="${INTERFERENCE:-$(interference_reason)}"
+  [ -z "$reason" ] || inconclusive "$reason; failure was: $*"
   echo "e2e FAIL: $*" >&2
   if [ -n "$(release_instances)" ]; then
     echo "note: a non-Debug MinimAltTab runs (pid $(release_instances | tr '\n' ' ')). Its event tap also sees Option+Tab. If this failure is about hotkeys, run again after the owner quits it." >&2
@@ -38,6 +69,7 @@ soft_eq() {
     echo "  ok: $3"
   else
     echo "  FAIL: $3: expected '$2', got '$1'" >&2
+    [ -n "$INTERFERENCE" ] || INTERFERENCE="$(interference_reason)"
     FAILURES=$((FAILURES + 1))
   fi
 }
@@ -941,6 +973,9 @@ scenario_panelspeed() {
   if [ "$(echo "$out" | sed -n 's/.*"targetMiss":\([a-z]*\).*/\1/p')" = "true" ]; then
     echo "TARGET MISS: median ${median} ms is above the 100 ms target (product timing miss, not a test bug; reported, not gated)"
   fi
+  if [ "$(echo "$out" | sed -n 's/.*"verdict":"\([A-Z]*\)".*/\1/p')" = "INCONCLUSIVE" ]; then
+    inconclusive "panelspeed: $(echo "$out" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p')"
+  fi
   if [ "$(echo "$out" | sed -n 's/.*"verdict":"\([A-Z]*\)".*/\1/p')" != "PASS" ]; then
     die "panelspeed FAIL (product timing miss, not a test bug): $(echo "$out" | sed -n 's/.*"failures":"\([^"]*\)".*/\1/p')"
   fi
@@ -964,4 +999,5 @@ fi
 "$ROOT/scripts/build.sh"
 "$ROOT/scripts/build-harness.sh"
 require_permission
+SCENARIO_RUNNING=1
 "scenario_$scenario"

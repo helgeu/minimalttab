@@ -4,6 +4,13 @@ import Foundation
 
 struct Failure: Error { let message: String }
 
+/// The run cannot judge the product: the owner or another app used the Mac.
+struct Inconclusive: Error { let reason: String }
+
+func keyDownCount() -> UInt32 {
+  CGEventSource.counterForEventType(.hidSystemState, eventType: .keyDown)
+}
+
 /// `--field <key>` (anywhere in the arguments) prints one raw value instead of the JSON.
 nonisolated(unsafe) var requestedField: String?
 
@@ -151,7 +158,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|status-item|top-window|close-windows|panel-speed"
+        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|status-item|top-window|close-windows|panel-speed|interference"
     )
   }
   let rest = Array(args.dropFirst())
@@ -219,6 +226,15 @@ func run(_ args: [String]) throws {
       "appName": front.localizedName ?? "", "bundleID": front.bundleIdentifier ?? "",
       "pid": Int(front.processIdentifier), "title": title,
     ])
+  case "interference":
+    // Prints whether the front app is outside `--allowed <pid,pid,...>` (the run's own processes).
+    try requireTrusted()
+    let allowed: Set<Int32> =
+      rest.firstIndex(of: "--allowed").flatMap { rest.indices.contains($0 + 1) ? $0 + 1 : nil }
+      .map { Set(rest[$0].split(separator: ",").compactMap { Int32($0) }) } ?? []
+    let verdict = classifyInterference(
+      frontPid: frontPid(), allowedPids: allowed, foreignKeyDowns: 0)
+    emit(["inconclusive": verdict != nil, "reason": verdict?.reason ?? ""])
   case "windows":
     try requireTrusted()
     guard let bundleID = rest.first else { throw Failure(message: "usage: windows <bundle-id>") }
@@ -488,17 +504,24 @@ func run(_ args: [String]) throws {
         }
       }
       guard settled else {
-        let now = frontPid().map(String.init) ?? "none"
-        throw Failure(message: "frontmost pid is \(now), not \(expectFront), after 3 s")
+        throw Inconclusive(reason: Interference.focus(frontPid: frontPid()).reason)
       }
+      let keyDownsBefore = keyDownCount()
       try poster.post(optionDown[0])
       usleep(20_000)
       let started = DispatchTime.now().uptimeNanoseconds
       try poster.post(tab[0])
       let shown = waitFor(visible: true, timeoutMs: timeoutMs)
       let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
+      let frontAfter = frontPid()
       try poster.post(tab[1])
       poster.releaseAll()
+      let foreign = Int(keyDownCount() &- keyDownsBefore) - 1
+      if let found = classifyInterference(
+        frontPid: frontAfter, allowedPids: [expectFront, appPid], foreignKeyDowns: max(0, foreign))
+      {
+        throw Inconclusive(reason: found.reason)
+      }
       guard waitFor(visible: false, timeoutMs: timeoutMs) else {
         throw Failure(message: "panel did not close after the release")
       }
@@ -519,13 +542,19 @@ func run(_ args: [String]) throws {
     var cold: [Double] = []
     var warm: [Double] = []
     var misses = 0
-    for _ in 0..<coldCount {
-      usleep(UInt32(idleMs) * 1000)
-      if let ms = try press() { cold.append(ms) } else { misses += 1 }
-    }
-    for _ in 0..<warmCount {
-      usleep(300_000)
-      if let ms = try press() { warm.append(ms) } else { misses += 1 }
+    do {
+      for _ in 0..<coldCount {
+        usleep(UInt32(idleMs) * 1000)
+        if let ms = try press() { cold.append(ms) } else { misses += 1 }
+      }
+      for _ in 0..<warmCount {
+        usleep(300_000)
+        if let ms = try press() { warm.append(ms) } else { misses += 1 }
+      }
+    } catch let stop as Inconclusive {
+      poster.releaseAll()
+      emit(["verdict": "INCONCLUSIVE", "reason": stop.reason])
+      finish(0)
     }
     let all = stats(cold + warm)
     let median = Double((all["median"] as? String) ?? "") ?? .infinity

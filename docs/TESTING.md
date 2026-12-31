@@ -71,7 +71,7 @@ scripts/stop.sh                        # stop the instance this worktree started
 
 Each run builds the app and the harness first. Output on success ends with
 `e2e <scenario>: PASS`. A failure prints `e2e FAIL: ...` and exits 1. A missing
-permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). The owner's installed release does not block e2e.
+permission exits 3. When the owner or another app takes the focus or types during a run, it prints `e2e INCONCLUSIVE (environment, not a product failure): <reason>` and exits 5 (see "Safety" rule 7). A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). The owner's installed release does not block e2e.
 
 ## What the harness has
 
@@ -205,12 +205,14 @@ Scenarios filter by `processID`, so lines of other instances never count.
 5. **Fixture titles in reports.** Use only the fixture titles (Alpha, Beta,
    Gamma) in PRs, notes, and reports. Keep real window titles local.
 6. **Short scenarios.** The owner may be at the Mac, so keep each scenario short.
+7. **INCONCLUSIVE, not FAIL (exit 5).** On each failure, `e2e.sh` asks `mtte2e interference --allowed <own pids>` for the front app. The own pids are the fixtures and the MinimAltTab instance. If another app is in front (the owner's terminal, Ghostty, Teams), the run prints INCONCLUSIVE with the reason and the original failure, and exits 5. `soft_eq` samples this at the first failed check, so a later refocus does not hide it. `panelspeed` also checks the front app after each press and counts key-down events that the helper did not post; either one ends the scenario with INCONCLUSIVE. Limit: a key press into a fixture window that keeps the focus shows only in `panelspeed`. Decision logic: `mtte2e/Interference.swift`, test `minimalttabTests/InterferenceTests.swift`.
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
 | `e2e BLOCKED` exit 3 | The named app (`mtte2e.app` or `MinimAltTab Dev.app`) has no System & App Protection Override. Add it once (see Prerequisites). Do not grant the terminal. |
+| `e2e INCONCLUSIVE` exit 5 | The owner or another app used the keyboard or focus. Run again and keep still. Not a product bug. |
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |
