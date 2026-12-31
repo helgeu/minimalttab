@@ -16,3 +16,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The first upgrade saw a stale local tap copy, because the owner's setup does not auto-update brew.
 - Slowed us: nothing
 - Change: nothing
+
+## 2026-12-31 mtt-ac2.4: required-checks.jq: use only the newest run of each required check
+- Went wrong: the fix had to merge with its own merge.sh, because main's gate had the bug it fixes; the first title used fix and failed pr-title
+- Slowed us: three review rounds and a retitle
+- Change: nothing
