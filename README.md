@@ -128,6 +128,8 @@ Without Homebrew:
 ## Troubleshooting and FAQ
 
 **The menu says Not allowed.** Follow "First run". Use the setting name for your macOS version.
+If you remove MinimAltTab from the list while it runs, the menu shows Not allowed within 5 seconds
+and Option+Tab stops. Allow it again; the menu shows Allowed within 2 seconds.
 
 **The menu says Allowed, but Option+Tab does nothing.** MinimAltTab turns its key
 listener on again when macOS stops it. If it still does nothing, quit
