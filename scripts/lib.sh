@@ -46,6 +46,10 @@ RUN_LOCK_DIR="${TMPDIR:?TMPDIR must be set}/minimalttab-run.lock"
 export INSTANCE_FILE="$ROOT/build/instance.pid"
 export APP_BINARY="$APP/Contents/MacOS/MinimAltTab Dev"
 export FIXTURE_PID_FILE="$ROOT/build/fixture.pid"
+# Instance lease: "<pid> <worktree>" of the app that a script started. It sits
+# next to the run lock, so all worktrees see it. start_instance writes it;
+# stop_own_instance removes it; a lease of a dead PID is stale.
+INSTANCE_LEASE="${TMPDIR:?TMPDIR must be set}/minimalttab-instance.lease"
 
 pid_alive() {
   [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null
@@ -180,6 +184,63 @@ stop_own_instance() {
   rm -f "$INSTANCE_FILE"
   [ -n "$pid" ] || return 0
   terminate_pid "$pid"
+  release_instance_lease "$pid"
+}
+
+release_instance_lease() {
+  [ "$(cut -d' ' -f1 "$INSTANCE_LEASE" 2>/dev/null || true)" = "${1:-}" ] && rm -f "$INSTANCE_LEASE"
+  return 0
+}
+
+# Prints the worktree that holds the lease for <pid>, or "unknown worktree".
+# A lease of a dead PID is removed (liveness check only; nothing is stopped).
+instance_lease_holder() {
+  local lease_pid lease_wt
+  read -r lease_pid lease_wt <"$INSTANCE_LEASE" 2>/dev/null || true
+  if [ -n "$lease_pid" ] && ! pid_alive "$lease_pid"; then
+    rm -f "$INSTANCE_LEASE"
+    lease_pid=""
+  fi
+  if [ "$lease_pid" = "${1:-}" ] && [ -n "$lease_wt" ]; then
+    echo "$lease_wt"
+  else
+    echo "unknown worktree"
+  fi
+}
+
+# PIDs of running Debug instances that this worktree did not start.
+foreign_instances() {
+  local own pid
+  own="$(recorded_instance)"
+  for pid in $(running_instances); do
+    [ "$pid" = "$own" ] || echo "$pid"
+  done
+  return 0
+}
+
+# Usage: acquire_run_lock_when_free [wait-seconds]. Takes the run lock once no
+# foreign instance runs. While one runs, it holds no lock (the holder needs the
+# lock to stop its app), names the holder, and polls. Fails after the wait.
+acquire_run_lock_when_free() {
+  local wait_s="${1:-${MTT_LOCK_WAIT:-60}}" waited=0 announced=0 pid
+  [ "${MTT_RUN_LOCK_HELD:-}" = "1" ] && return 0
+  while :; do
+    acquire_run_lock || return 1
+    pid="$(foreign_instances | head -n 1)"
+    [ -n "$pid" ] || return 0
+    release_run_lock
+    unset MTT_RUN_LOCK_HELD
+    if [ "$announced" = 0 ]; then
+      echo "instance lease: MinimAltTab pid $pid runs from $(instance_lease_holder "$pid"); waiting up to ${wait_s}s for it to stop" >&2
+      announced=1
+    fi
+    if [ "$waited" -ge "$wait_s" ]; then
+      echo "instance lease: pid $pid from $(instance_lease_holder "$pid") still runs after ${wait_s}s; giving up" >&2
+      return 1
+    fi
+    sleep 1
+    waited=$((waited + 1))
+  done
 }
 
 # Refuse to start when an instance that we did not start is running.
@@ -221,6 +282,7 @@ start_instance() {
   done
   [ -n "$pid" ] || { echo "MinimAltTab (our binary) did not start" >&2; return 1; }
   echo "$pid" >"$INSTANCE_FILE"
+  echo "$pid $ROOT" >"$INSTANCE_LEASE"
   echo "started MinimAltTab pid $pid"
 }
 

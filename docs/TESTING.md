@@ -170,6 +170,13 @@ Scenarios filter by `processID`, so lines of other instances never count.
    If a lock stays and its owner is alive but stuck, read the owner in
    `${TMPDIR}minimalttab-run.lock/owner` and ask who runs it. Delete the lock
    only after the owner process has ended.
+   **Instance lease.** `scripts/run.sh` releases the run lock when it ends, but the
+   app that it started keeps running. `start_instance` also writes
+   `${TMPDIR}minimalttab-instance.lease` (`<pid> <worktree>`); `stop.sh` removes it. A
+   lease of a dead PID is stale and the next caller ignores it. `scripts/e2e.sh`
+   takes the run lock only when no foreign instance runs. While one runs, e2e holds no lock
+   (the holder needs it to stop its app), names the holder worktree, and polls
+   for `MTT_LOCK_WAIT` seconds (default 60). The old lock format is unchanged.
    **Owner test window.** When the owner tests by hand, the orchestrator tells
    the owner when to test and starts `scripts/owner-window.sh --minutes N
    [--start <worktree>]` through an agent (N is 1 to 60). It takes the lock
