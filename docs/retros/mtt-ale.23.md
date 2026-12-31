@@ -16,3 +16,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The first test used macOS-only stat and lsof, and the Linux lint job caught it
 - Slowed us: One review round
 - Change: none
+
+## 2026-12-31 mtt-ale.23.1: Your decision: auto-update behaviour (5 choices)
+- Went wrong: nothing
+- Slowed us: The owner decision round.
+- Change: nothing
