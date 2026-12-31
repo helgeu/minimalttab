@@ -7,6 +7,7 @@ final class HotkeyTap {
   private var source: CFRunLoopSource?
   private var state = SwitcherState.idle
   private var swallowedTabDown = false
+  private var swallowedEscDown = false
 
   /// Receives every effect. Set before `start()`.
   var onEffect: @MainActor (SwitcherEffect) -> Void = { _ in }
@@ -51,6 +52,7 @@ final class HotkeyTap {
     tap = nil
     source = nil
     swallowedTabDown = false
+    swallowedEscDown = false
     apply(.reset)
     report(.stopped)
   }
@@ -71,6 +73,7 @@ final class HotkeyTap {
       // A Tab held across the disable can deliver a lone key-up to the front app.
       // This is acceptable: a lone key-up is harmless, and a stuck flag is worse.
       swallowedTabDown = false
+      swallowedEscDown = false
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
       // Key events may be lost while the tap was off. Check the real modifier state.
       let current = Self.modifiers(CGEventSource.flagsState(.combinedSessionState))
@@ -87,9 +90,10 @@ final class HotkeyTap {
 
   private func decide(kind: Hotkey.InputKind, keyCode: Int64, modifiers: KeyModifiers) -> Bool {
     let decision = Hotkey.decide(
-      state: state, swallowedTabDown: swallowedTabDown,
+      state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
       input: Hotkey.Input(kind: kind, keyCode: keyCode, modifiers: modifiers))
     swallowedTabDown = decision.swallowedTabDown
+    swallowedEscDown = decision.swallowedEscDown
     decision.events.forEach(apply)
     return decision.swallow
   }
