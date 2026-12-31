@@ -30,6 +30,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case settingsOpenFailed
   case loginItemFailed(code: ErrorCode)
   case updateDisabled(reason: UpdateDisabledReason)
+  case statusIconFallback
 
   var name: String {
     switch self {
@@ -60,6 +61,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .settingsOpenFailed: "settings.open.failed"
     case .loginItemFailed: "login.item.failed"
     case .updateDisabled: "update.disabled"
+    case .statusIconFallback: "status.icon.fallback"
     }
   }
 
@@ -67,7 +69,8 @@ enum TelemetryEvent: Equatable, Sendable {
     switch self {
     case .cacheGap: .debug
     case .cacheChange, .focusObserved: .debug
-    case .tapFailed, .tapDisabled, .settingsOpenFailed, .loginItemFailed: .error
+    case .tapFailed, .tapDisabled, .settingsOpenFailed, .loginItemFailed, .statusIconFallback:
+      .error
     default: .notice
     }
   }
@@ -123,7 +126,7 @@ enum TelemetryEvent: Equatable, Sendable {
       [("total", "\(total.value)")]
     case .cacheSeeded(let onScreen, let numbers):
       [("on_screen", "\(onScreen.value)"), ("numbers", numbers.rawValue)]
-    case .tapCreated, .tapFailed, .tapStopped, .settingsOpenFailed:
+    case .tapCreated, .tapFailed, .tapStopped, .settingsOpenFailed, .statusIconFallback:
       []
     case .tapDisabled(let reason):
       [("reason", reason.rawValue)]

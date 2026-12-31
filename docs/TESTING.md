@@ -58,6 +58,7 @@ scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/e2e.sh startup    # start-up order of stacked fixture windows
 scripts/e2e.sh record     # record AX state of the fixture into build/records
+scripts/e2e.sh updates    # Debug build: the update menu items are disabled with the off line; no Sparkle or network log line
 scripts/e2e.sh about      # one click on About MinimAltTab puts the panel in front, also after two quick clicks (6 rounds)
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
 scripts/stop.sh                        # stop the instance this worktree started
@@ -99,7 +100,7 @@ Spaces and full screen are not scriptable, so no scenario covers a window on ano
 
 | Scenario | What it asserts |
 |---|---|
-| `smoke` | The fixture starts. `activate` makes "Beta" the front window. `keys opt-down tab opt-up` exits 0. No modifier stays down (`modifiers`). Minimizing "Gamma" shows in `windows`. `--dump-windows` prints schema version 1. |
+| `smoke` | The fixture starts. `activate` makes "Beta" the front window. `keys opt-down tab opt-up` exits 0. No modifier stays down (`modifiers`). Minimizing "Gamma" shows in `windows`. `--dump-windows` prints schema version 1. The status item of our own instance has a non-zero size and an on-screen position (`mtte2e status-item`); otherwise the check says "hidden by macOS". |
 | `hotkey` | Starts MinimAltTab and waits for the log `evt=tap.created`. With the fixture in front: Option+Tab inserts no tab and logs `show step=1`, `commit step=1`, `hide`. Option+Tab x3 then Shift+Tab then release logs steps 1, 2, 3, 2 and `commit step=2`. Plain Tab inserts a tab. Option+E gives `é` (it starts with `é`). |
 | `windows` | After minimize: "Beta" has `isMinimized` true. After hide: all fixture windows have `isHidden` true. After unhide and unminimize: both flags are false. It prints all failures, then exits 1. |
 | `mru` | Starts a dump in the background (`--dump-windows --settle 8`). Focusing "Alpha" then "Beta" gives `mru` order Beta, Alpha. A second dump, then focusing "Alpha", gives Alpha, Beta. |
