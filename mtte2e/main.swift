@@ -311,26 +311,37 @@ func run(_ args: [String]) throws {
     guard let pid = requestedPid, let title = rest.first else {
       throw Failure(message: "usage: menu-item <title> --pid <pid>")
     }
-    let axApp = AXUIElementCreateApplication(pid)
-    guard let bar: AXUIElement = axValue(axApp, "AXExtrasMenuBar"),
-      let extras: [AXUIElement] = axValue(bar, kAXChildrenAttribute), let item = extras.first
-    else { throw Failure(message: "no status item for pid \(pid)") }
-    let pressed = AXUIElementPerformAction(item, kAXPressAction as CFString)
-    // The press starts menu tracking; the call can report cannotComplete although the menu opens.
-    guard pressed == .success || pressed == .cannotComplete else {
-      throw Failure(message: "could not press the status item (\(pressed.rawValue))")
+    var gapMs: UInt32?
+    if let index = rest.firstIndex(of: "--again-after-ms"), index + 1 < rest.count {
+      gapMs = UInt32(rest[index + 1])
     }
-    var target: AXUIElement?
-    for _ in 0..<20 where target == nil {
-      usleep(50_000)
-      let menus: [AXUIElement] = axValue(item, kAXChildrenAttribute) ?? []
-      let entries: [AXUIElement] = menus.flatMap { axValue($0, kAXChildrenAttribute) ?? [] }
-      target = entries.first { (axValue($0, kAXTitleAttribute) as String?) == title }
+    func pressOnce() throws {
+      let axApp = AXUIElementCreateApplication(pid)
+      guard let bar: AXUIElement = axValue(axApp, "AXExtrasMenuBar"),
+        let extras: [AXUIElement] = axValue(bar, kAXChildrenAttribute), let item = extras.first
+      else { throw Failure(message: "no status item for pid \(pid)") }
+      let pressed = AXUIElementPerformAction(item, kAXPressAction as CFString)
+      // The press starts menu tracking; the call can report cannotComplete although the menu opens.
+      guard pressed == .success || pressed == .cannotComplete else {
+        throw Failure(message: "could not press the status item (\(pressed.rawValue))")
+      }
+      var target: AXUIElement?
+      for _ in 0..<20 where target == nil {
+        usleep(50_000)
+        let menus: [AXUIElement] = axValue(item, kAXChildrenAttribute) ?? []
+        let entries: [AXUIElement] = menus.flatMap { axValue($0, kAXChildrenAttribute) ?? [] }
+        target = entries.first { (axValue($0, kAXTitleAttribute) as String?) == title }
+      }
+      guard let entry = target else { throw Failure(message: "menu item not found: \(title)") }
+      let done = AXUIElementPerformAction(entry, kAXPressAction as CFString)
+      guard done == .success || done == .cannotComplete else {
+        throw Failure(message: "could not press \(title) (\(done.rawValue))")
+      }
     }
-    guard let entry = target else { throw Failure(message: "menu item not found: \(title)") }
-    let done = AXUIElementPerformAction(entry, kAXPressAction as CFString)
-    guard done == .success || done == .cannotComplete else {
-      throw Failure(message: "could not press \(title) (\(done.rawValue))")
+    try pressOnce()
+    if let gapMs {
+      usleep(gapMs * 1000)
+      try pressOnce()
     }
     emit(["pressed": title])
   case "status-item":

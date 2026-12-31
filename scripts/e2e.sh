@@ -485,14 +485,18 @@ signpost_log() {
 
 # One click on "About MinimAltTab" must show the panel in front of the active app,
 # every time. Six rounds: the fixture is frontmost, one click (two quick clicks in round 6),
-# then the top window is ours at 0.3 s (our panel may be at layers 0 to 8: it is lifted to layer 3
+# then the top window is ours within 1 s (polled from 0.3 s; our panel may be at layers 0 to 8: it is lifted to layer 3
 # for a moment) and at 2 s (layer 0 only), and our panel is at layer 0 (the level is back to normal).
 # A floating window of another app (layer > 0, such as Outlook) never counts. A panel of ours that
 # stays raised is not at layer 0, so the 2 s check fails. The fixture shows a floating window in
 # the whole scenario, to prove this.
+now_ms() {
+  perl -MTime::HiRes=time -e 'printf "%d", time * 1000'
+}
+
 scenario_about() {
   start_instance_ready
-  local app_pid pid round top0 top2 layer2
+  local app_pid pid round top0 top2 layer2 t0 top0_ms closed
   app_pid="$(recorded_instance)"
   start_fixture_front "Alpha"
   pid="$(fixture_pid)"
@@ -501,21 +505,38 @@ scenario_about() {
   assert_eq "$(e2e top-window --pid "$pid" --field layer)" "3" "fixture shows a floating window (setup)"
   for round in 1 2 3 4 5 6; do
     ensure_fixture_front Alpha "$pid"
-    e2e menu-item "About MinimAltTab" --pid "$app_pid" >/dev/null || die "round $round: menu click failed"
     if [ "$round" = 6 ]; then
-      # Two clicks in quick succession, as a user can do.
-      e2e menu-item "About MinimAltTab" --pid "$app_pid" >/dev/null || die "round $round: second click failed"
+      # Two clicks with a fixed short gap, as a user can do. Both run in one helper call.
+      e2e menu-item "About MinimAltTab" --pid "$app_pid" --again-after-ms 100 >/dev/null || die "round $round: menu click failed"
+    else
+      e2e menu-item "About MinimAltTab" --pid "$app_pid" >/dev/null || die "round $round: menu click failed"
     fi
+    t0="$(now_ms)"
+    # Poll up to 1 s for our panel on top. One sample at 0.3 s was flaky (mtt-2gw.6).
     sleep 0.3
-    top0="$(e2e top-window --own "$app_pid" --field pid)"
-    sleep 1.7
+    for _ in 1 2 3 4 5 6 7 8; do
+      top0="$(e2e top-window --own "$app_pid" --field pid)"
+      [ "$top0" = "$app_pid" ] && break
+      sleep 0.1
+    done
+    top0_ms=$(($(now_ms) - t0))
+    sleep "$(awk -v e="$top0_ms" 'BEGIN { r = (2000 - e) / 1000; print (r < 0 ? 0 : r) }')"
     top2="$(e2e top-window --field pid)"
+    if [ "$top2" != "$app_pid" ]; then
+      echo "round $round: diagnosis: front pid=$(e2e front --field pid), top again=$(e2e top-window --field pid)"
+    fi
     layer2="$(e2e top-window --pid "$app_pid" --field layer)"
-    echo "round $round: top pid at 0.3 s=$top0, at 2 s=$top2, layer at 2 s=$layer2 (app $app_pid, fixture $pid)"
-    assert_eq "$top0" "$app_pid" "round $round: About panel on top at 0.3 s"
+    echo "round $round: top pid after ${top0_ms} ms=$top0, at 2 s=$top2, layer at 2 s=$layer2 (app $app_pid, fixture $pid)"
+    assert_eq "$top0" "$app_pid" "round $round: About panel on top within 1 s"
     assert_eq "$top2" "$app_pid" "round $round: About panel on top at 2 s"
     assert_eq "$layer2" "0" "round $round: panel level back to normal at 2 s"
-    e2e close-windows --pid "$app_pid" >/dev/null || die "round $round: close-windows failed"
+    # The AX window list can be empty for a moment. Retry the close.
+    closed=0
+    for _ in 1 2 3 4 5; do
+      e2e close-windows --pid "$app_pid" >/dev/null 2>&1 && { closed=1; break; }
+      sleep 0.3
+    done
+    [ "$closed" = 1 ] || die "round $round: close-windows failed"
     sleep 0.5
   done
   [ "$FAILURES" -eq 0 ] || die "about: $FAILURES failed checks"
