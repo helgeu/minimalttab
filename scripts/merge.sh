@@ -25,7 +25,7 @@ die() { echo "merge: $*" >&2; exit 1; }
 # State shape:
 #   { state, isDraft, mergeStateStatus, body, headRefOid, cleanMerge,
 #     comments: [{body, createdAt}],
-#     checks: [{name, status, conclusion}] }
+#     checks: [{name, status, conclusion, at}] }
 # The review binds to the head commit through the sha7 in its header. Nobody
 # checks who wrote the comment: all agents share one gh account, so the sha7
 # is the guard, not the author.
