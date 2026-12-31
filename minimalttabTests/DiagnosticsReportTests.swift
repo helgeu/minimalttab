@@ -46,6 +46,11 @@ final class DiagnosticsReportTests: XCTestCase {
     XCTAssertTrue(text.contains("evt=focus pid=2 steps=1"))
   }
 
+  func testAttributeFailureLineKeepsItsAttrField() {
+    let line = "evt=ax.attr.failed pid=7 app=Safari window=5 attr=minimized code=-25204 count=2"
+    XCTAssertTrue(render([line]).hasSuffix("\n" + line + "\n"))
+  }
+
   func testCanaryInHeaderFactsIsRedacted() {
     var bad = facts
     bad.eventTap = "jane@example.com"

@@ -63,6 +63,15 @@ final class TelemetryTests: XCTestCase {
     }
   }
 
+  func testReportAllowsEveryFieldKeyOfEveryEvent() {
+    let keys = samples.flatMap { event in
+      event.message.split(separator: " ").dropFirst().compactMap {
+        $0.split(separator: "=", maxSplits: 1).first.map(String.init)
+      }
+    }
+    XCTAssertEqual(Set(keys).subtracting(DiagnosticsReport.allowedKeys), [])
+  }
+
   func testNamesSetEqualsTheNamesOfAllCases() {
     XCTAssertEqual(TelemetryEvent.names, Set(samples.map(\.name)))
   }

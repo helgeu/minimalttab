@@ -22,7 +22,8 @@ enum DiagnosticsReport {
   /// Field names of the event catalogue. A field with another name (such as a title) is dropped.
   static let allowedKeys: Set<String> = [
     "version", "build", "macos", "apps", "total", "per_app", "untracked", "gaps", "pid", "app",
-    "windows", "ms", "code", "attempt", "window", "count", "notification", "raw", "listed",
+    "windows", "ms", "code", "attempt", "window", "attr", "count", "notification", "raw",
+    "listed",
     "step", "visible", "on_screen", "numbers", "reason", "kind", "outcome", "steps", "allowed",
   ]
 
