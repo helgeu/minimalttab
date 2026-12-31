@@ -430,7 +430,8 @@ Not verified:
   issue says metrics are shared only for App Store apps
   (<https://github.com/getsentry/sentry-cocoa/issues/1661>). Not needed for
   this design.
-- Whether `OSLogStore` with the current-process scope returns signpost
-  entries (`OSLogEntrySignpost`) as well as log lines. Issue 3 checks this
-  first. Fallback: the decorator also writes `evt=switch.end ms=<n>`.
+- Checked 2026-12-31 on macOS 27.3.1: `OSLogStore` with the current-process
+  scope returns log lines but no signpost entries. So the fallback applies:
+  `SwitchTrace` also writes `evt=switch.end ms=<n>`. See
+  `docs/plans/diagnostics.md`.
 - WWDC20 session 10168 and WWDC23 session 10226: transcripts not read.
