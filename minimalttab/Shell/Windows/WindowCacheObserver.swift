@@ -7,6 +7,7 @@ struct WindowCacheObserver {
   var workerReport: (RunningAppRecord) -> AppWorkerReport
   var changed: (_ total: Int) -> Void = { _ in }
   var focused: (_ pid: Int32) -> Void = { _ in }
+  var spaceChanged: (_ apps: Int) -> Void = { _ in }
   var seeded: (_ onScreen: Int, _ numbers: WindowNumberSupport) -> Void = { _, _ in }
 
   static let silent = WindowCacheObserver(
@@ -41,6 +42,10 @@ struct WindowCacheObserver {
       focused: {
         sink.event(.focusObserved(pid: Pid($0)))
         focused($0)
+      },
+      spaceChanged: {
+        sink.event(.spaceChanged(apps: Count($0)))
+        spaceChanged($0)
       },
       seeded: {
         sink.event(.cacheSeeded(onScreen: Count($0), numbers: $1))

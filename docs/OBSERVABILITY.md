@@ -190,6 +190,7 @@ Copy diagnostics.
 | `permission.changed` | notice | `allowed` | Permission state change |
 | `settings.open.failed` | error | none | System Settings did not open |
 | `login.item.failed` | error | `code` (`ErrorCode`) | SMAppService change failed |
+| `space.changed` | notice | `apps` | Active Space changed. Every app worker reads its window list again (`apps`: worker count). No titles. The app activation also reads the activated app again (mtt-bom.4) |
 | `cache.seeded` | notice | `on_screen`, `numbers` (`available`, `missing`) | Start-up order seeded once |
 
 `debug` lines (per-change cache updates) have the names `cache.change` (`total`)

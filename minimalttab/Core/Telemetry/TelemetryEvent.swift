@@ -18,6 +18,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case panelShown(raw: Count, listed: Count, step: Int, visible: Count)
   case cacheChange(total: Count)
   case cacheSeeded(onScreen: Count, numbers: WindowNumberSupport)
+  case spaceChanged(apps: Count)
   case tapCreated
   case tapFailed
   case tapDisabled(reason: TapDisabledReason)
@@ -49,6 +50,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .panelShown: "panel.shown"
     case .cacheChange: "cache.change"
     case .cacheSeeded: "cache.seeded"
+    case .spaceChanged: "space.changed"
     case .tapCreated: "tap.created"
     case .tapFailed: "tap.failed"
     case .tapDisabled: "tap.disabled"
@@ -126,6 +128,8 @@ enum TelemetryEvent: Equatable, Sendable {
       [("total", "\(total.value)")]
     case .cacheSeeded(let onScreen, let numbers):
       [("on_screen", "\(onScreen.value)"), ("numbers", numbers.rawValue)]
+    case .spaceChanged(let apps):
+      [("apps", "\(apps.value)")]
     case .tapCreated, .tapFailed, .tapStopped, .settingsOpenFailed, .statusIconFallback:
       []
     case .tapDisabled(let reason):
