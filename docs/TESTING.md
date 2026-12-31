@@ -52,6 +52,7 @@ scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
 scripts/e2e.sh panel      # running app lists windows that were never focused
 scripts/e2e.sh offspace   # 2 fixture windows in full screen (own Spaces): held AX elements still answer, cache keeps them, a closed window drops
+scripts/e2e.sh orderout   # fixture hides a window with orderOut: the cache drops it; shown again, it returns
 scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
