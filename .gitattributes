@@ -1,2 +1,4 @@
 scripts/README.md merge=union
 docs/GOTCHAS.md merge=union
+docs/PLAN.md merge=union
+docs/TESTING.md merge=union
