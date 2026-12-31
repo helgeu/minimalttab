@@ -31,3 +31,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: A public key on one agent's branch failed gitleaks in every worktree, because check.sh scans all local refs.
 - Slowed us: Two reviews ran check.sh in clean clones.
 - Change: none yet; the scan-scope trade-off is noted on the bead
+
+## 2026-12-31 mtt-2gw.6: e2e about fails when another app has a floating window (layer > 0)
+- Went wrong: the PR conflicted in docs/TESTING.md and needed a re-review; e2e about failed twice on the merged head because the owner's terminal took the front (tracked in mtt-ale.28)
+- Slowed us: manual merge and fresh review, about 30 min
+- Change: nothing
