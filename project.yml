@@ -55,6 +55,7 @@ targets:
           # https://sparkle-project.org/documentation/sandboxing/ ("Removing XPC Services")
           [ "$ACTION" = "install" ] || exit 0
           fw="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH/Sparkle.framework"
+          if [ ! -d "$fw" ]; then echo "error: $fw is missing in the archive build" >&2; exit 1; fi
           [ -d "$fw/Versions/B/XPCServices" ] || exit 0
           rm -rf "$fw/Versions/B/XPCServices"
           rm -f "$fw/XPCServices"
@@ -96,6 +97,8 @@ targets:
           OTHER_CODE_SIGN_FLAGS: --timestamp
           PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab
           MTT_DISPLAY_NAME: MinimAltTab
+          MTT_SU_FEED_URL: "https://github.com/helgeu/minimalttab/releases/latest/download/appcast.xml"
+          MTT_SU_PUBLIC_ED_KEY: "CzaJbXj2oPkzTP50OTfaLKupzo08WIzAPpMs2e73d7Q="
   minimalttabTests:
     type: bundle.unit-test
     platform: macOS

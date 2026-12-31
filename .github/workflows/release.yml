@@ -137,6 +137,14 @@ jobs:
           (cd build/release && shasum -a 256 -c "MinimAltTab-$VERSION.dmg.sha256")
         env:
           VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
+      - name: Build appcast
+        run: |
+          set -euo pipefail
+          scripts/release-notes.sh --version "$VERSION"
+          scripts/appcast.sh --version "$VERSION"
+        env:
+          VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
+          SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -144,6 +152,8 @@ jobs:
           path: |
             build/release/MinimAltTab-${{ steps.gitversion.outputs.majorMinorPatch }}.dmg
             build/release/MinimAltTab-${{ steps.gitversion.outputs.majorMinorPatch }}.dmg.sha256
+            build/release/MinimAltTab-${{ steps.gitversion.outputs.majorMinorPatch }}.md
+            build/release/appcast.xml
             build/release/notary-log.json
           if-no-files-found: error
           retention-days: 7

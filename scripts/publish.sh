@@ -6,13 +6,14 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 usage() {
   cat >&2 <<'EOF2'
-usage: publish.sh --run <run-id> [--dry-run] [--help]
+usage: publish.sh --run <run-id> [--notes-file <path>] [--dry-run] [--help]
 
   --run ID     Id of a successful Release workflow run on main.
+  --notes-file PATH  Use this file as the release notes. Default: gh --generate-notes.
   --dry-run    Download and check the artifact. Print the gh release command and run nothing.
 
-Downloads the dmg and .sha256 from the run artifact, checks the checksum, and
-creates the release vX.Y.Z with tag vX.Y.Z on the commit that the run built.
+Downloads the dmg, .sha256 and appcast.xml from the run artifact, checks the
+checksum and the appcast, and creates the release vX.Y.Z with tag vX.Y.Z on the commit that the run built.
 Refuses when the run is not a successful Release run on main, when the commit is
 not on origin/main, or when the release or tag already exists.
 EOF2
@@ -21,6 +22,45 @@ EOF2
 # $1 = dmg file name. Prints X.Y.Z when the name is MinimAltTab-X.Y.Z.dmg.
 version_from_dmg() {
   if [[ "$1" =~ ^MinimAltTab-([0-9]+\.[0-9]+\.[0-9]+)\.dmg$ ]]; then echo "${BASH_REMATCH[1]}"; else return 1; fi
+}
+
+# $1 = appcast file, $2 = version, $3 = build number (CFBundleVersion of the app in the dmg), $4 = dmg file.
+# Fails with a message unless the appcast holds exactly the signed item of this release.
+check_appcast() {
+  local f="$1" version="$2" build="$3" dmg="$4" want_url size got
+  want_url="https://github.com/helgeu/minimalttab/releases/download/v$version/$(basename "$dmg")"
+  size="$(wc -c <"$dmg" | tr -d ' ')"
+  xq() { xmllint --xpath "string($1)" "$f" 2>/dev/null; }
+  if ! xmllint --noout "$f" 2>/dev/null; then echo "error: appcast.xml is not valid XML" >&2; return 1; fi
+  got="$(xq 'count(//item)')"
+  if [ "$got" != "1" ]; then echo "error: appcast.xml must hold exactly one item (found $got)" >&2; return 1; fi
+  got="$(xq "//item/*[local-name()='version']")"
+  if [ "$got" != "$build" ]; then echo "error: appcast sparkle:version is '$got', the app build is '$build'" >&2; return 1; fi
+  got="$(xq "//item/*[local-name()='shortVersionString']")"
+  if [ "$got" != "$version" ]; then echo "error: appcast sparkle:shortVersionString is '$got', want '$version'" >&2; return 1; fi
+  got="$(xq '//item/enclosure/@url')"
+  if [ "$got" != "$want_url" ]; then echo "error: appcast enclosure url is '$got', want '$want_url'" >&2; return 1; fi
+  got="$(xq '//item/enclosure/@length')"
+  if [ "$got" != "$size" ]; then echo "error: appcast enclosure length is '$got', the dmg has $size bytes" >&2; return 1; fi
+  got="$(xq "//item/enclosure/@*[local-name()='edSignature']")"
+  if [ -z "$got" ]; then echo "error: appcast enclosure has no sparkle:edSignature" >&2; return 1; fi
+  got="$(xq "//channel/*[local-name()='bundleIdentifier']")"
+  if [ "$got" != "io.github.helgeu.minimalttab" ]; then echo "error: appcast sparkle:bundleIdentifier is '$got'" >&2; return 1; fi
+  got="$(xq '//item/description')"
+  if [ -z "$got" ]; then echo "error: appcast item has no embedded release notes" >&2; return 1; fi
+  if ! grep -Eq '^edSignature: [A-Za-z0-9+/]+=*[[:space:]]*$' "$f"; then
+    echo "error: appcast.xml has no feed signature (sparkle-signatures comment)" >&2; return 1
+  fi
+}
+
+# $1 = dmg file, $2 = scratch folder. Prints CFBundleVersion of the app in the dmg.
+dmg_build_number() {
+  local mnt="$2/mnt" out
+  mkdir -p "$mnt"
+  hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$1" >/dev/null || return 1
+  out="$(plutil -extract CFBundleVersion raw "$mnt/MinimAltTab.app/Contents/Info.plist")" || { hdiutil detach "$mnt" -force -quiet || true; return 1; }
+  hdiutil detach "$mnt" -quiet || hdiutil detach "$mnt" -force -quiet || true
+  echo "$out"
 }
 
 # $1 = run info JSON. Prints the commit sha; fails with a message unless the run qualifies.
@@ -42,16 +82,18 @@ check_run() {
 
 WORK=""
 publish_main() {
-  local run="" dry=0
+  local run="" dry=0 notes=""
   while [ $# -gt 0 ]; do
     case "$1" in
       --run) [ $# -ge 2 ] || { usage; return 2; }; run="$2"; shift 2 ;;
+      --notes-file) [ $# -ge 2 ] || { usage; return 2; }; notes="$2"; shift 2 ;;
       --dry-run) dry=1; shift ;;
       --help | -h) usage; return 0 ;;
       *) usage; return 2 ;;
     esac
   done
   if ! [[ "$run" =~ ^[0-9]+$ ]]; then usage; return 2; fi
+  if [ -n "$notes" ] && [ ! -f "$notes" ]; then echo "error: notes file '$notes' not found" >&2; return 1; fi
 
   local info sha
   info="$(gh run view "$run" --json workflowName,headBranch,headSha,status,conclusion)"
@@ -75,13 +117,22 @@ publish_main() {
   version="$(version_from_dmg "$(basename "$dmg")")" || { echo "error: unexpected dmg name $(basename "$dmg")" >&2; return 1; }
   (cd "$(dirname "$dmg")" && shasum -a 256 -c "$(basename "$sum")") || { echo "error: checksum mismatch" >&2; return 1; }
 
+  local appcast
+  appcast="$(dirname "$dmg")/appcast.xml"
+  [ -f "$appcast" ] || { echo "error: no appcast.xml in the artifact of run $run" >&2; return 1; }
+  local build
+  build="$(dmg_build_number "$dmg" "$work")" || { echo "error: cannot read the app build number in the dmg" >&2; return 1; }
+  check_appcast "$appcast" "$version" "$build" "$dmg" || return 1
+
   local tag="v$version"
   if gh release view "$tag" >/dev/null 2>&1; then echo "error: release $tag already exists" >&2; return 1; fi
   if git -C "$ROOT" ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
     echo "error: tag $tag already exists on origin" >&2; return 1
   fi
 
-  local cmd=(gh release create "$tag" "$dmg" "$sum" --target "$sha" --title "MinimAltTab $version" --generate-notes)
+  local notes_arg=(--generate-notes)
+  if [ -n "$notes" ]; then notes_arg=(--notes-file "$notes"); fi
+  local cmd=(gh release create "$tag" "$dmg" "$sum" "$appcast" --target "$sha" --title "MinimAltTab $version" "${notes_arg[@]}")
   if [ "$dry" -eq 1 ]; then
     echo "+ ${cmd[*]}"
     echo "publish: dry run, nothing created"
