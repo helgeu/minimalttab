@@ -141,6 +141,7 @@ let tap = HotkeyTap(onEvent: handle).observed(by: sink)
 | Focus (`WindowFocuser`) | `focus`, `focus.target.gone` |
 | Permission, login item | `permission.changed`, `settings.open.failed`, `login.item.failed` |
 | Updater (`Updater`) | `update.disabled` |
+| Status item (`AppDelegate`) | `status.icon.fallback` |
 
 Some adapters are classes with callbacks. Two patterns are allowed. If the
 adapter has a protocol or closure port, wrap the port. If the adapter calls
@@ -181,6 +182,7 @@ Copy diagnostics.
 | `tap.disabled` | error | `reason` (`timeout`, `user_input`) | macOS disabled the tap (Q3) |
 | `tap.stopped` | notice | none | Event tap removed |
 | `update.disabled` | notice | `reason` (`debug_build`, `no_feed`, `no_key`) | The updater did not start at launch (`UpdatePolicy`) |
+| `status.icon.fallback` | error | none | The dog face image failed to load; the item shows the system symbol |
 | `hotkey.effect` | notice | `kind` (`show`, `select`, `commit`, `hide`), `step` (not for `hide`) | The tap sent one effect to the switcher |
 | `panel.shown` | notice | `raw`, `listed`, `step`, `visible` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1). `visible`: rows drawn; the rest show as "↑/↓ N more" |
 | `focus` | notice | `pid`, `steps` | Focus plan run |

@@ -23,6 +23,7 @@ switches to the selected window.
 | Private API | Only `_AXUIElementGetWindow`, in one wrapper file, with a fallback. |
 | Window data | Background cache that `AXObserver` events update. Short AX messaging timeout. |
 | App shell | Menu bar app (`LSUIElement`), no Dock icon. Menu: About MinimAltTab, version line, permission pane name (it differs by macOS version), Show panel on (submenu), Launch at login, Quit. |
+| Menu bar icon | A one-colour dog face outline as a template image (macOS draws it light or dark), 22 × 18 pt with @1x and @2x ([HIG: The menu bar](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar)). The system symbol `rectangle.on.rectangle` is the fallback, with the event `status.icon.fallback`. Reason: the owner wants the dog visible in the menu bar; verbatim "Dog outline", then "c: Face". Rejected: keep the two-window symbol; the filled silhouette (a) and the thin outline (b). |
 | Language | Swift 6, strict concurrency, `@MainActor` for UI and AX. |
 | Testing | Unit tests run automatically. Agents check behaviour with e2e scripts; the owner checks only feel. See `docs/TESTING.md`. |
 | Style | Functional core, imperative shell. See `docs/ARCHITECTURE.md`. |
