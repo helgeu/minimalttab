@@ -13,7 +13,8 @@ final class WindowCacheStore {
   private var started = false
   private var awaitingFirstRead: Set<Int32> = []
   private var seeded = false
-  private static let seedDeadline: TimeInterval = 3
+  private var seedDeadline = SeedDeadline()
+  private static let seedDeadlineSeconds: TimeInterval = 3
 
   init(observer: WindowCacheObserver = .silent) {
     self.observer = observer
@@ -39,8 +40,12 @@ final class WindowCacheStore {
     ]
     NSWorkspace.shared.runningApplications.forEach(register)
     observer.started(workers.count)
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.seedDeadline) { [weak self] in
-      MainActor.assumeIsolated { self?.seed() }
+    let run = seedDeadline.begin()
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.seedDeadlineSeconds) { [weak self] in
+      MainActor.assumeIsolated {
+        guard let self, self.seedDeadline.isCurrent(run) else { return }
+        self.seed()
+      }
     }
     seedWhenReady()
   }
@@ -50,6 +55,7 @@ final class WindowCacheStore {
   func stop() {
     guard started else { return }
     started = false
+    seedDeadline.invalidate()
     for token in tokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
     tokens = []
     for worker in workers.values { worker.stop() }
