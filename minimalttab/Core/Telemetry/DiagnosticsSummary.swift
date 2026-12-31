@@ -68,10 +68,11 @@ struct DiagnosticsSummary: Equatable, Sendable {
 }
 
 /// Nearest-rank percentile of samples sorted ascending. Nil for no samples.
-/// `p` below 0 or above 1 clamps to the first or last sample.
+/// `p` below 0 or above 1 clamps to the first or last sample. NaN counts as 0.
 func percentile(_ p: Double, of sorted: [Duration]) -> Duration? {
   guard !sorted.isEmpty else { return nil }
   let count = sorted.count
-  let rank = Int((p * Double(count) - 1e-9).rounded(.up))
+  let clamped = p.isNaN ? 0 : min(max(p, 0), 1)
+  let rank = Int((clamped * Double(count) - 1e-9).rounded(.up))
   return sorted[min(max(rank, 1), count) - 1]
 }
