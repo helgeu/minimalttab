@@ -35,9 +35,15 @@ final class WindowCacheStore {
         $0.dispatch(.appUnhidden(pid: $1.processIdentifier))
       },
       observe(center, NSWorkspace.didActivateApplicationNotification) {
-        $0.workers[$1.processIdentifier]?.requestFocusRead()
+        $0.appActivated(pid: $1.processIdentifier)
       },
     ]
+    tokens.append(
+      center.addObserver(
+        forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main
+      ) { [weak self] _ in
+        MainActor.assumeIsolated { self?.spaceChanged() }
+      })
     NSWorkspace.shared.runningApplications.forEach(register)
     observer.started(workers.count)
     let run = seedDeadline.begin()
@@ -78,6 +84,20 @@ final class WindowCacheStore {
         handler(self, app)
       }
     }
+  }
+
+  /// The activated app may show windows of another Space. Read its list again, then its focus.
+  /// `requestRefresh` waits 100 ms and merges calls, so quick switches give one read per app.
+  private func appActivated(pid: Int32) {
+    guard let worker = workers[pid] else { return }
+    worker.requestRefresh()
+    worker.requestFocusRead()
+  }
+
+  /// A Space switch changes which windows the AX list shows. Read every app again.
+  private func spaceChanged() {
+    observer.spaceChanged(workers.count)
+    for worker in workers.values { worker.requestRefresh() }
   }
 
   func worker(for pid: Int32) -> AppWorker? { workers[pid] }
