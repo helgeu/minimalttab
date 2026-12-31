@@ -943,6 +943,18 @@ scenario_multiapp() {
   wait_front_title Gamma || true
   soft_eq "$(e2e front --field title)" "Gamma" "Option+Tab goes back to the second app"
   soft_eq "$(e2e front --field pid)" "$pid2" "front app is the second fixture"
+  # A window that opens in the background and never gets focus goes behind the used windows
+  # (mtt-zp3.53.5). Order: Gamma, Alpha, Delta. One Option+Tab still fronts Alpha, not Delta.
+  fx open Delta
+  sleep 1.5
+  soft_eq "$(e2e front --field title)" "Gamma" "front window after Delta opened in the background"
+  switch_keys "$pid2"
+  wait_front_title Alpha || true
+  soft_eq "$(e2e front --field title)" "Alpha" "one Option+Tab skips the never-focused Delta"
+  # Order is now Alpha, Gamma, Delta: two Tab presses reach Delta, the last window.
+  e2e keys opt-down tab tab opt-up --expect-front-pid "$pid1" >/dev/null
+  wait_front_title Delta || true
+  soft_eq "$(e2e front --field title)" "Delta" "two Option+Tab presses reach the never-focused Delta"
   e2e modifiers
   soft_eq "$(e2e modifiers --field option)" "false" "option key stuck"
   [ "$FAILURES" = 0 ] || die "multiapp: $FAILURES assertion(s) failed"
