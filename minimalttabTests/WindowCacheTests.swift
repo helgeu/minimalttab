@@ -4,6 +4,8 @@ import XCTest
 
 final class WindowCacheTests: XCTestCase {
   private let app = AppRecord(pid: 10, bundleID: "com.example.a", appName: "Alpha", isHidden: false)
+  private let appC = AppRecord(
+    pid: 30, bundleID: "com.example.c", appName: "Gamma", isHidden: false)
 
   private func window(
     _ id: UInt64, pid: Int32 = 10, title: String = "T", role: String? = "AXWindow",
@@ -293,5 +295,41 @@ extension WindowCacheTests {
       .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]),
       .windowsReplaced(pid: 10, []), .windowsReplaced(pid: 10, [minimized]))
     XCTAssertEqual(c.windows.map(\.id), [1])
+  }
+
+  // MARK: never-focused windows (rule: behind used windows, in order of appearance)
+
+  /// Windows A (1) and B (2) of app 10 were used: A first, then B. The list is [B, A].
+  private func usedAB() -> WindowCache {
+    cache(
+      .appLaunched(app), .appLaunched(appC),
+      .windowsReplaced(pid: 10, [window(1), window(2)]),
+      .windowFocused(pid: 10, id: 1), .windowFocused(pid: 10, id: 2))
+  }
+
+  func testNewBackgroundWindowGoesBehindUsedWindows() {
+    let c = apply(usedAB(), .windowsReplaced(pid: 30, [window(3, pid: 30)]))
+    XCTAssertEqual(c.mru.order, [2, 1, 3])
+  }
+
+  func testNewWindowsKeepOrderOfAppearance() {
+    let two = [window(3, pid: 30), window(4, pid: 30)]
+    var c = apply(usedAB(), .windowsReplaced(pid: 30, two))
+    XCTAssertEqual(c.mru.order, [2, 1, 3, 4])
+    c = apply(c, .windowsReplaced(pid: 30, two + [window(5, pid: 30)]))
+    XCTAssertEqual(c.mru.order, [2, 1, 3, 4, 5])
+  }
+
+  func testFocusMovesNeverFocusedWindowToFront() {
+    let c = apply(
+      apply(usedAB(), .windowsReplaced(pid: 30, [window(3, pid: 30)])),
+      .windowFocused(pid: 30, id: 3))
+    XCTAssertEqual(c.mru.order, [3, 2, 1])
+  }
+
+  func testRereadInNewOrderKeepsNeverFocusedOrder() {
+    var c = apply(usedAB(), .windowsReplaced(pid: 30, [window(3, pid: 30), window(4, pid: 30)]))
+    c = apply(c, .windowsReplaced(pid: 30, [window(4, pid: 30), window(3, pid: 30)]))
+    XCTAssertEqual(c.mru.order, [2, 1, 3, 4])
   }
 }
