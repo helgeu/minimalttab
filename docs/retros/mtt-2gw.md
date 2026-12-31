@@ -26,3 +26,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The owner's grant attempt removed the Debug entry because both builds had the same name.
 - Slowed us: All e2e blocked until the re-grant.
 - Change: Debug builds have their own name.
+
+## 2026-12-31 mtt-2gw.7: check.sh gitleaks fails in every worktree because of PR #112's public key line
+- Went wrong: A public key on one agent's branch failed gitleaks in every worktree, because check.sh scans all local refs.
+- Slowed us: Two reviews ran check.sh in clean clones.
+- Change: none yet; the scan-scope trade-off is noted on the bead
