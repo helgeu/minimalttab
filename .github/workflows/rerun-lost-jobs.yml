@@ -1,0 +1,52 @@
+name: rerun-lost-jobs
+
+# Reruns failed jobs that never got a macOS runner (GitHub capacity), up to 2 times.
+# workflow_run runs in the default-branch context. It never checks out or runs PR code.
+on:
+  workflow_run:
+    workflows: [CI, Release]
+    types: [completed]
+
+permissions: {}
+
+jobs:
+  rerun:
+    name: rerun
+    if: github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      checks: read
+      contents: read
+    concurrency:
+      group: rerun-${{ github.event.workflow_run.id }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Decide and rerun
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+        run: |
+          set -euo pipefail
+          jobs="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" --jq '.jobs[]' | jq -s '.')"
+          out='[]'
+          while read -r job; do
+            id="$(jq -r '.id' <<<"$job")"
+            if jq -e '.conclusion == "failure" or .conclusion == "cancelled"' <<<"$job" >/dev/null; then
+              ann="$(gh api --paginate "repos/$REPO/check-runs/$id/annotations" | jq -s 'add // []')"
+            else
+              ann='[]'
+            fi
+            out="$(jq -c --argjson ann "$ann" '. + [$job_ + {annotations: $ann}]' --argjson job_ "$job" <<<"$out")"
+          done < <(jq -c '.[] | {id, name, conclusion, steps: (.steps // [])}' <<<"$jobs")
+          decision="$(jq -n --argjson attempt "$RUN_ATTEMPT" --argjson jobs "$out" '{run_attempt: $attempt, jobs: $jobs}' | scripts/rerun-decision.sh)"
+          echo "Run $RUN_ID attempt $RUN_ATTEMPT: $decision"
+          if [ "$decision" = "rerun" ]; then
+            gh run rerun "$RUN_ID" --failed -R "$REPO"
+          fi
