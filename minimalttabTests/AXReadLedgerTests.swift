@@ -52,4 +52,41 @@ final class AXReadLedgerTests: XCTestCase {
     ledger.launched(pid: 3, name: "A")
     XCTAssertEqual(ledger.problems.map(\.pid), [3, 9])
   }
+
+  private func mixedLedger() -> AXReadLedger {
+    var ledger = AXReadLedger()
+    ledger.launched(pid: 1, name: "Fixture")
+    ledger.readSucceeded(pid: 1)
+    ledger.launched(pid: 7, name: "Slack")
+    ledger.readFailed(pid: 7, code: -25204, attempt: 3)
+    return ledger
+  }
+
+  func testNoRequiredPidsMeansEveryAppBlocks() {
+    let decision = mixedLedger().decide(required: nil)
+    XCTAssertEqual(decision.blocking.map(\.pid), [7])
+    XCTAssertTrue(decision.ignored.isEmpty)
+  }
+
+  func testFailureOfUnrequiredAppIsOnlyANote() {
+    let decision = mixedLedger().decide(required: [1])
+    XCTAssertTrue(decision.blocking.isEmpty)
+    XCTAssertEqual(decision.ignored.map(\.pid), [7])
+    XCTAssertEqual(
+      decision.report,
+      "note: ignored ax read failure: Slack (pid 7): AXError -25204, attempt 3\n")
+  }
+
+  func testFailureOfRequiredAppBlocks() {
+    let decision = mixedLedger().decide(required: [1, 7])
+    XCTAssertEqual(decision.blocking.map(\.pid), [7])
+    XCTAssertTrue(decision.ignored.isEmpty)
+    XCTAssertTrue(decision.report.hasPrefix("ax read failed: Slack"))
+  }
+
+  func testRequiredPidThatIsNotRunningBlocks() {
+    let decision = mixedLedger().decide(required: [1, 99])
+    XCTAssertEqual(decision.blocking.map(\.pid), [99])
+    XCTAssertTrue(decision.report.contains("required pid 99 is not running"))
+  }
 }

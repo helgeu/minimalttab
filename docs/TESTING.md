@@ -115,6 +115,10 @@ Never give it to the terminal. Without the grant the scenario exits 3 (`e2e BLOC
   lines on stderr, prints no JSON, and exits 3 (an empty list never hides a
   failure). `--allow-ax-failures` prints the JSON and exits 0 after the same
   report; `compare-windows.sh` and the e2e permission check use it.
+  `--require-pid <pid>` (repeatable) makes only those pids count: a failed read in
+  another app (a hung Slack, Teams or Brave) prints `note: ignored ax read failure: ...`
+  and does not change the exit code. A required pid that does not run fails. `e2e.sh`
+  passes the fixture pid(s) and the MinimAltTab pid (`run_dump_required`).
 
 ## A window seems to be missing from the panel
 
