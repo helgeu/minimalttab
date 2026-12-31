@@ -23,5 +23,11 @@ expect "order in list does not matter" 0 \
 expect "missing check is red" 1 "[$lint]"
 expect "runs without times all count" 1 \
   '[{"name":"pr-title","conclusion":"FAILURE"},{"name":"pr-title","conclusion":"SUCCESS"},{"name":"lint","conclusion":"SUCCESS"}]'
+expect "old success, newer untimed queued run is red" 1 \
+  "[$(run pr-title SUCCESS 2026-01-01T00:00:00Z),{\"name\":\"pr-title\",\"status\":\"QUEUED\",\"conclusion\":\"\"},$lint]"
+expect "old success, newer zero-time in-progress run is red" 1 \
+  "[$(run pr-title SUCCESS 2026-01-01T00:00:00Z),{\"name\":\"pr-title\",\"status\":\"IN_PROGRESS\",\"conclusion\":\"\",\"startedAt\":\"0001-01-01T00:00:00Z\"},$lint]"
+expect "old failure, newer queued timed run is red" 1 \
+  "[$(run pr-title FAILURE 2026-01-01T00:00:00Z),{\"name\":\"pr-title\",\"status\":\"QUEUED\",\"conclusion\":\"\",\"startedAt\":\"2026-01-02T00:00:00Z\"},$lint]"
 
 exit "$failed"
