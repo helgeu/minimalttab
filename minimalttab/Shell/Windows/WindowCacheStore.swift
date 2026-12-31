@@ -44,9 +44,9 @@ final class WindowCacheStore {
       ) { [weak self] _ in
         MainActor.assumeIsolated { self?.spaceChanged() }
       })
+    let run = seedDeadline.begin()
     NSWorkspace.shared.runningApplications.forEach(register)
     observer.started(workers.count)
-    let run = seedDeadline.begin()
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.seedDeadlineSeconds) { [weak self] in
       MainActor.assumeIsolated {
         guard let self, self.seedDeadline.isCurrent(run) else { return }
@@ -112,17 +112,21 @@ final class WindowCacheStore {
     dispatch(
       .appLaunched(
         AppRecord(pid: pid, bundleID: app.bundleIdentifier, appName: name, isHidden: app.isHidden)))
+    let run = seedDeadline.generation
     let worker = AppWorker(
       pid: pid,
       deliver: { [weak self] pid, windows in
         DispatchQueue.main.async {
-          MainActor.assumeIsolated { self?.dispatch(.windowsReplaced(pid: pid, windows)) }
+          MainActor.assumeIsolated {
+            guard let self, self.seedDeadline.isCurrent(run) else { return }
+            self.dispatch(.windowsReplaced(pid: pid, windows))
+          }
         }
       },
       deliverFocus: { [weak self] pid, id, center in
         DispatchQueue.main.async {
           MainActor.assumeIsolated {
-            guard let self else { return }
+            guard let self, self.seedDeadline.isCurrent(run) else { return }
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
             self.applyFocus(pid: pid, id: id, center: center)
           }

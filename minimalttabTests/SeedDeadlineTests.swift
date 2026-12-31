@@ -24,4 +24,15 @@ final class SeedDeadlineTests: XCTestCase {
     XCTAssertFalse(deadline.isCurrent(first))
     XCTAssertTrue(deadline.isCurrent(second))
   }
+
+  func testResultStampedAfterStopAndStartIsCurrentButOldStampIsNot() {
+    var deadline = SeedDeadline()
+    _ = deadline.begin()
+    let oldWorkerStamp = deadline.generation
+    deadline.invalidate()
+    _ = deadline.begin()
+    let newWorkerStamp = deadline.generation
+    XCTAssertFalse(deadline.isCurrent(oldWorkerStamp))
+    XCTAssertTrue(deadline.isCurrent(newWorkerStamp))
+  }
 }
