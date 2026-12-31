@@ -90,7 +90,7 @@ final class KeyPoster: @unchecked Sendable {
   private var held: Set<KeyModifier> = []
   private let source = CGEventSource(stateID: .hidSystemState)
 
-  private func post(_ planned: PlannedKeyEvent) throws {
+  func post(_ planned: PlannedKeyEvent) throws {
     guard
       let event = CGEvent(
         keyboardEventSource: source, virtualKey: planned.keyCode, keyDown: planned.down)
@@ -151,7 +151,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|status-item|top-window|close-windows"
+        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|status-item|top-window|close-windows|panel-speed"
     )
   }
   let rest = Array(args.dropFirst())
@@ -420,6 +420,122 @@ func run(_ args: [String]) throws {
       "pid": (top?[kCGWindowOwnerPID as String] as? Int) ?? -1,
       "layer": (top?[kCGWindowLayer as String] as? Int) ?? -1,
       "owner": (top?[kCGWindowOwnerName as String] as? String) ?? "",
+    ])
+  case "panel-speed":
+    // Key-to-panel time: from posting the Tab key of Option+Tab until a window of the app
+    // `--pid` is on screen. `--expect-front-pid` is the fixture that must be in front.
+    // Cold presses follow `--idle-ms` of idle time; warm presses follow each other after 300 ms.
+    try requireTrusted()
+    guard let appPid = requestedPid else {
+      throw Failure(
+        message:
+          "usage: panel-speed --pid <app pid> --expect-front-pid <pid> [--cold N] [--warm N] [--idle-ms N] [--median-limit-ms N] [--p95-limit-ms N]"
+      )
+    }
+    func option(_ name: String, _ fallback: Int) -> Int {
+      guard let index = rest.firstIndex(of: name), index + 1 < rest.count,
+        let value = Int(rest[index + 1])
+      else { return fallback }
+      return value
+    }
+    let expectFront = Int32(option("--expect-front-pid", 0))
+    let coldCount = option("--cold", 5)
+    let warmCount = option("--warm", 20)
+    let idleMs = option("--idle-ms", 3000)
+    let medianLimit = Double(option("--median-limit-ms", 100))
+    let p95Limit = Double(option("--p95-limit-ms", 150))
+    let timeoutMs = 2000
+    // Events: Option down, Tab down, Tab up (with the Option flag set).
+    let planned = try KeySpec.parse(["opt-down", "tab"]).mapError { Failure(message: $0.message) }
+      .get()
+    guard planned.count == 3 else { throw Failure(message: "need Option down, Tab down, Tab up") }
+    let optionDown = [planned[0]]
+    let tab = [planned[1], planned[2]]
+    let poster = KeyPoster()
+    let sources = installSignalHandlers(poster)
+    defer {
+      for source in sources { source.cancel() }
+    }
+    func panelVisible() -> Bool {
+      let all = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID)
+      return ((all as? [[String: Any]]) ?? []).contains { window in
+        let bounds = (window[kCGWindowBounds as String] as? [String: Double]) ?? [:]
+        return (window[kCGWindowOwnerPID as String] as? Int) == Int(appPid)
+          && (bounds["Width"] ?? 0) >= 50 && (bounds["Height"] ?? 0) >= 50
+      }
+    }
+    func waitFor(visible: Bool, timeoutMs: Int) -> Bool {
+      let start = DispatchTime.now().uptimeNanoseconds
+      while panelVisible() != visible {
+        if Int((DispatchTime.now().uptimeNanoseconds - start) / 1_000_000) > timeoutMs {
+          return false
+        }
+        usleep(500)
+      }
+      return true
+    }
+    func press() throws -> Double? {
+      guard waitFor(visible: false, timeoutMs: timeoutMs) else {
+        throw Failure(message: "panel visible before the key press")
+      }
+      var settled = false
+      for _ in 0..<30 where !settled {
+        settled = frontPid() == expectFront
+        if !settled {
+          NSRunningApplication(processIdentifier: expectFront)?.activate()
+          usleep(100_000)
+        }
+      }
+      guard settled else {
+        let now = frontPid().map(String.init) ?? "none"
+        throw Failure(message: "frontmost pid is \(now), not \(expectFront), after 3 s")
+      }
+      try poster.post(optionDown[0])
+      usleep(20_000)
+      let started = DispatchTime.now().uptimeNanoseconds
+      try poster.post(tab[0])
+      let shown = waitFor(visible: true, timeoutMs: timeoutMs)
+      let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
+      try poster.post(tab[1])
+      poster.releaseAll()
+      guard waitFor(visible: false, timeoutMs: timeoutMs) else {
+        throw Failure(message: "panel did not close after the release")
+      }
+      return shown ? elapsed : nil
+    }
+    func stats(_ values: [Double]) -> [String: Any] {
+      let sorted = values.sorted()
+      guard !sorted.isEmpty else { return ["n": 0] }
+      let mid = sorted.count / 2
+      let median = sorted.count % 2 == 1 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2
+      let p95 = sorted[min(sorted.count - 1, Int((Double(sorted.count) * 0.95).rounded(.up)) - 1)]
+      func round1(_ v: Double) -> String { String(format: "%.1f", v) }
+      return [
+        "n": sorted.count, "min": round1(sorted[0]), "median": round1(median),
+        "p95": round1(p95), "max": round1(sorted[sorted.count - 1]),
+      ]
+    }
+    var cold: [Double] = []
+    var warm: [Double] = []
+    var misses = 0
+    for _ in 0..<coldCount {
+      usleep(UInt32(idleMs) * 1000)
+      if let ms = try press() { cold.append(ms) } else { misses += 1 }
+    }
+    for _ in 0..<warmCount {
+      usleep(300_000)
+      if let ms = try press() { warm.append(ms) } else { misses += 1 }
+    }
+    let all = stats(cold + warm)
+    let median = Double((all["median"] as? String) ?? "") ?? .infinity
+    let p95 = Double((all["p95"] as? String) ?? "") ?? .infinity
+    let pass = misses == 0 && median <= medianLimit && p95 <= p95Limit
+    emit([
+      "cold": stats(cold), "warm": stats(warm), "all": all, "misses": misses,
+      "coldSamples": cold.map { String(format: "%.1f", $0) }.joined(separator: ","),
+      "warmSamples": warm.map { String(format: "%.1f", $0) }.joined(separator: ","),
+      "limits": ["medianMs": medianLimit, "p95Ms": p95Limit],
+      "verdict": pass ? "PASS" : "FAIL",
     ])
   case "close-windows":
     try requireTrusted()

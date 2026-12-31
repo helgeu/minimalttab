@@ -861,10 +861,34 @@ scenario_hiddenapp() {
   echo "e2e hiddenapp: PASS"
 }
 
+# Key-to-panel time: Option+Tab key press until the panel is on screen (owner decision
+# 2026-12-31, bead mtt-zp3.53.3). Limits: median <= 100 ms, p95 <= 150 ms over cold
+# (first press after 3 s idle) and warm (repeated) presses. A miss reports FAIL; it hides nothing.
+scenario_panelspeed() {
+  start_instance_ready
+  local app_pid pid out
+  app_pid="$(recorded_instance)"
+  start_fixture_front "Alpha,Beta"
+  pid="$(fixture_pid)"
+  focus_fixture_window Alpha "$pid"
+  sleep 2
+  out="$(MTT_APP_TIMEOUT=150 e2e panel-speed --pid "$app_pid" --expect-front-pid "$pid" --cold 5 --warm 20 \
+    --idle-ms 3000 --median-limit-ms 100 --p95-limit-ms 150)" || die "panel-speed did not run"
+  echo "$out" | sed -n 's/.*"coldSamples":"\([^"]*\)".*/  cold ms: \1/p'
+  echo "$out" | sed -n 's/.*"warmSamples":"\([^"]*\)".*/  warm ms: \1/p'
+  for part in cold warm all; do
+    echo "$out" | sed -n "s/.*\"$part\":{\([^}]*\)}.*/  $part: \1/p"
+  done
+  soft_eq "$(echo "$out" | sed -n 's/.*"verdict":"\([A-Z]*\)".*/\1/p')" "PASS" \
+    "key-to-panel median <= 100 ms and p95 <= 150 ms, no misses"
+  [ "$FAILURES" = 0 ] || die "panelspeed: $FAILURES assertion(s) failed"
+  echo "e2e panelspeed: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | about | updates | toggle3 | multiapp | hiddenapp) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, about, updates, toggle3, multiapp, hiddenapp)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | about | updates | toggle3 | multiapp | hiddenapp | panelspeed) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, about, updates, toggle3, multiapp, hiddenapp, panelspeed)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

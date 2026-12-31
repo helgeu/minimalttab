@@ -57,6 +57,7 @@ scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-onl
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
 scripts/e2e.sh toggle3    # quick toggle with 3 windows
 scripts/e2e.sh multiapp   # Option+Tab across two fixture apps
+scripts/e2e.sh panelspeed # key-to-panel time (median <= 100 ms)
 scripts/e2e.sh hiddenapp  # Option+Tab to a window of a hidden app
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/e2e.sh startup    # start-up order of stacked fixture windows
@@ -117,6 +118,7 @@ Spaces and full screen are not scriptable, so no scenario covers a window on ano
 | `toggle3` | Fixture with Alpha, Beta, Gamma. Focus Alpha, Gamma, Beta. Option+Tab and release fronts Gamma; a second one fronts Beta. |
 | `multiapp` | Two fixture apps, one window each (Alpha and Gamma). Focus Alpha, then Gamma. Option+Tab fronts Alpha of the other app; the next one fronts Gamma. |
 | `hiddenapp` | As `multiapp`, but the first app is hidden (`isHidden` true) before Option+Tab. The switch unhides it and fronts Alpha. |
+| `panelspeed` | Key-to-panel: time from the Tab key post of Option+Tab until a window of MinimAltTab is on screen. 5 cold presses (3 s idle before each) and 20 warm presses (300 ms apart). Prints min, median, p95 and max. PASS needs median <= 100 ms (owner bound), p95 <= 150 ms and no press without a panel within 2 s. A miss prints FAIL. |
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
