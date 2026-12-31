@@ -43,6 +43,7 @@ final class AppWorker: @unchecked Sendable {
   private var lastAttributes: [UInt64: KeptAttributes] = [:]
   private var refreshSlot = RefreshSlot()
   private var roleLog = RoleLogLimiter()
+  private var attributeLog = AttributeLogLimiter()
   private var stopped = false
 
   init(
@@ -252,6 +253,13 @@ final class AppWorker: @unchecked Sendable {
     for line in roleLog.lines(for: resolution.failures, nowSeconds: seconds) {
       let (failure, count) = (line.failure, line.count)
       report(.roleReadFailed(window: failure.windowID, code: failure.code, count: count))
+    }
+    for line in attributeLog.lines(for: resolution.attributeFailures, nowSeconds: seconds) {
+      let (failure, count) = (line.failure, line.count)
+      report(
+        .attributeReadFailed(
+          window: failure.windowID, attribute: failure.attribute, code: failure.code,
+          count: count))
     }
     if failures > 0 { report(.responsive) }
     failures = 0

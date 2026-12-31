@@ -157,6 +157,30 @@ final class RoleLogLimiterTests: XCTestCase {
     XCTAssertEqual(limiter.lines(for: [failure], nowSeconds: 6).map(\.count), [1])
   }
 
+  func testTransientAttributeFailuresAreListedWithTheirCodes() {
+    var read = attributeRead(title: "x", minimized: false, subrole: nil, codes: 0)
+    read.titleCode = -25204
+    read.subroleCode = -25204
+    read.minimizedCode = -25205
+    let result = WindowReadRetry.resolve(reads: [read], lastKnown: [:])
+    XCTAssertEqual(
+      result.attributeFailures,
+      [
+        AttributeFailure(windowID: 1, attribute: .title, code: -25204),
+        AttributeFailure(windowID: 1, attribute: .subrole, code: -25204),
+      ])
+  }
+
+  func testAttributeLogLimiterLimitsPerWindowAndAttribute() {
+    var limiter = AttributeLogLimiter()
+    let title = AttributeFailure(windowID: 1, attribute: .title, code: -25204)
+    let subrole = AttributeFailure(windowID: 1, attribute: .subrole, code: -25204)
+    XCTAssertEqual(limiter.lines(for: [title], nowSeconds: 0).map(\.count), [1])
+    XCTAssertTrue(limiter.lines(for: [title], nowSeconds: 10).isEmpty)
+    XCTAssertEqual(limiter.lines(for: [title, subrole], nowSeconds: 20).map(\.count), [1])
+    XCTAssertEqual(limiter.lines(for: [title], nowSeconds: 60).map(\.count), [3])
+  }
+
   private func attributeRead(
     title: String, minimized: Bool, subrole: String?, codes: Int32
   ) -> WindowRoleRead {

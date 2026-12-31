@@ -134,7 +134,7 @@ let tap = HotkeyTap(onEvent: handle).observed(by: sink)
 
 | Adapter | Decorator records |
 |---|---|
-| AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.role.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, interval `ax.read` |
+| AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.role.failed`, `ax.attr.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, interval `ax.read` |
 | Window cache (`WindowCacheStore`) | `cache.started`, `app.launched`, `app.terminated` |
 | Hotkey tap (`HotkeyTap`) | `hotkey.effect`, `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
 | Switcher panel (`SwitcherController`) | `cache.snapshot`, `panel.shown` (issue 1); intervals `list`, `render`, `switch` end (issue 2) |
@@ -174,6 +174,7 @@ Copy diagnostics.
 | `ax.read` | notice | `pid`, `app`, `windows`, `ms` | One AX window read finished |
 | `ax.read.failed` | notice | `pid`, `app`, `code`, `attempt` | AX read returned an error |
 | `ax.role.failed` | notice | `pid`, `app`, `window`, `code`, `count` | The role read of one window failed while the window list read worked. The first failure of a window logs at once. Later ones log at most once per minute; `count` is the number of failures since the last line. The worker keeps the last good role, or holds a new window back and reads again (mtt-zp3.77) |
+| `ax.attr.failed` | notice | `pid`, `app`, `window`, `attr`, `code`, `count` | The title, minimized or subrole read of one window failed with a transient error while the window list read worked. `attr` is `title`, `minimized` or `subrole`. The log never carries the value. The first failure of a window and attribute logs at once. Later ones log at most once per minute; `count` is the number of failures since the last line. The worker keeps the last good value and reads again (mtt-jar.3) |
 | `ax.subscribe.failed` | notice | `pid`, `notification`, `code` | AXObserver subscribe failed |
 | `ax.unresponsive` | notice | `pid`, `code` | AX timeout for an app |
 | `ax.responsive` | notice | `pid` | App answers AX again |
