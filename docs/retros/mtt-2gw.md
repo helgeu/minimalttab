@@ -36,3 +36,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: the PR conflicted in docs/TESTING.md and needed a re-review; e2e about failed twice on the merged head because the owner's terminal took the front (tracked in mtt-ale.28)
 - Slowed us: manual merge and fresh review, about 30 min
 - Change: nothing
+
+## 2026-12-31 mtt-zp3.157: Dump and coverage: surface AX read failures instead of an empty list
+- Went wrong: nothing
+- Slowed us: check.sh format failure on the first run
+- Change: nothing
