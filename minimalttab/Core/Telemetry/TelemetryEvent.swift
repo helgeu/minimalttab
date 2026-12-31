@@ -37,6 +37,18 @@ enum TelemetryEvent: Equatable, Sendable {
   case updateDisabled(reason: UpdateDisabledReason)
   case statusIconFallback
 
+  /// Every event name. `TelemetryTests` checks that it equals the names of all cases.
+  static let names: Set<String> = [
+    "app.started", "cache.started", "cache.snapshot", "cache.gap", "app.launched",
+    "app.terminated", "ax.read", "ax.read.failed", "ax.role.failed", "ax.attr.failed",
+    "ax.subscribe.failed", "ax.unresponsive", "ax.responsive", "panel.shown", "cache.change",
+    "cache.seeded",
+    "space.changed", "tap.created", "tap.failed", "tap.disabled", "tap.stopped",
+    "hotkey.effect", "switch.end", "focus", "focus.observed", "focus.target.gone",
+    "permission.changed", "settings.open.failed", "login.item.failed", "update.disabled",
+    "status.icon.fallback",
+  ]
+
   var name: String {
     switch self {
     case .appStarted: "app.started"
