@@ -63,6 +63,7 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 | Tab (Option held) | Select the next window. |
 | Shift+Tab (Option held) | Select the previous window. |
 | Release Option | Go to the selected window. |
+| Esc (Option held, panel open) | Close the panel. No change. Esc does not reach the app in front. |
 | Command or Control (panel open) | Close the panel. No change. |
 
 - The most recent window is first. The list wraps around.

@@ -15,7 +15,7 @@ switches to the selected window.
 
 | Area | Decision |
 |---|---|
-| Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. Command or Control closes the panel without a switch. |
+| Hotkey | Option+Tab opens and moves forward. Shift+Tab moves back. Releasing Option switches. Esc (Option held, panel open) closes the panel without a switch; the tap swallows Esc, and releasing Option afterwards does nothing. Esc with no panel passes through. Command or Control also closes the panel without a switch. Reason: Esc is the key users expect for cancel on macOS; the owner chose it on 2026-12-31 (verbatim: "Esc cancels, recommended)"). Rejected: B, release Option on the current window (needs a two-step habit: go back to the start window first); C, keep only Command or Control (not discoverable, and the modifier reaches the front app). |
 | Item | App icon + window title. If the title is empty, use the app name. |
 | Windows | Standard windows of all Spaces that the app reports (the cache does not filter by Space; some apps report only the current Space, see the README FAQ), minimized windows, windows of hidden apps, full-screen windows (no filter, same limit). |
 | Off-Space windows | The cache keeps a known window that the app stops listing, while a role read on its element succeeds and no destroyed notification arrived (max 64 per app). Reason: the owner has 18 Brave windows, 2 in full screen, and the panel showed 2 (mtt-zp3.121); AX lists fewer windows once a window moves to another Space. Rejected: private Space API (owner rule "missing windows agree": no private API); only a documented limit (loses windows the app already told us about); polling CG (CG off-screen entries include ghosts). |

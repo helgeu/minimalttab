@@ -50,6 +50,7 @@ func reduce(_ state: SwitcherState, _ event: SwitcherEvent) -> (SwitcherState, [
 
 enum Hotkey {
   static let tabKeyCode: Int64 = 48
+  static let escapeKeyCode: Int64 = 53
 
   /// Swallow a Tab key-down (and repeat) only when Option is held and Command and Control are not.
   static func shouldSwallow(keyCode: Int64, modifiers: KeyModifiers) -> Bool {
@@ -74,6 +75,7 @@ enum Hotkey {
     let swallow: Bool
     let events: [SwitcherEvent]
     let swallowedTabDown: Bool
+    var swallowedEscDown = false
   }
 
   /// Decides what to do with one key event. Rules, in order:
@@ -81,7 +83,11 @@ enum Hotkey {
   /// 2. Active and Option not held: commit (the Option release was missed or just happened).
   /// 3. Tab key-up is swallowed if and only if its key-down was swallowed.
   /// 4. Tab key-down is swallowed by `shouldSwallow` and opens or advances the session.
-  static func decide(state: SwitcherState, swallowedTabDown: Bool, input: Input) -> Decision {
+  /// 5. Escape key-down with the panel open and Option held cancels (reset, no commit) and is
+  ///    swallowed. Its repeats and its key-up are swallowed too. Escape passes through otherwise.
+  static func decide(
+    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool = false, input: Input
+  ) -> Decision {
     let guardEvents: [SwitcherEvent]
     if state.isActive && !input.modifiers.isDisjoint(with: [.command, .control]) {
       guardEvents = [.reset]
@@ -90,8 +96,15 @@ enum Hotkey {
     } else {
       guardEvents = []
     }
+    if input.keyCode == escapeKeyCode {
+      return decideEscape(
+        state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
+        guardEvents: guardEvents, input: input)
+    }
     guard input.keyCode == tabKeyCode else {
-      return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
+      return Decision(
+        swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown,
+        swallowedEscDown: swallowedEscDown)
     }
     switch input.kind {
     case .keyUp:
@@ -103,6 +116,30 @@ enum Hotkey {
       return Decision(swallow: false, events: guardEvents, swallowedTabDown: false)
     case .flagsChanged:
       return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
+    }
+  }
+
+  private static func decideEscape(
+    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool,
+    guardEvents: [SwitcherEvent], input: Input
+  ) -> Decision {
+    switch input.kind {
+    case .keyUp:
+      return Decision(
+        swallow: swallowedEscDown, events: guardEvents, swallowedTabDown: swallowedTabDown)
+    case .keyDown:
+      let cancels =
+        state.isActive && guardEvents.isEmpty && input.modifiers.contains(.option)
+      if cancels || swallowedEscDown {
+        return Decision(
+          swallow: true, events: cancels ? [.reset] : guardEvents,
+          swallowedTabDown: swallowedTabDown, swallowedEscDown: true)
+      }
+      return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
+    case .flagsChanged:
+      return Decision(
+        swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown,
+        swallowedEscDown: swallowedEscDown)
     }
   }
 
