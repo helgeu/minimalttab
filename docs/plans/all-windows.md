@@ -110,13 +110,14 @@ later step for that gap; it needs its own owner decision (rows without titles).
 2. `Core`: pure rule `SpaceRefresh` (or extend `OffSpaceKeep`): given a known list,
    a new AX list, and a set of elements from created notifications, return the
    merged list. Unit tests: a created element that the list omits is kept; a seen
-   element the list omits is kept (existing tests stay green). Tests fail on old code.
+   element the list omits is kept (existing tests stay green). Only the created-window test fails on old code; the seen-window test already passes.
    Files: `minimalttab/Core/`, `minimalttabTests/`.
 3. Shell: `AppWorker` adds the element from `kAXWindowCreatedNotification` to `known`
    before the refresh. Files: `AppWorker.swift`.
-4. Shell: one observer of `NSWorkspace.activeSpaceDidChangeNotification` calls
-   `requestRefresh()` on every worker; `didActivateApplicationNotification` refreshes
-   that app. Telemetry event `space.changed` with refresh latency. Files:
+4. Shell: extend the existing `didActivateApplicationNotification` observer at
+   `WindowCacheStore` (it refreshes that app) and add one observer of
+   `NSWorkspace.activeSpaceDidChangeNotification` that calls `requestRefresh()` on
+   every worker. Telemetry event `space.changed` with refresh latency. Files:
    `WindowCacheStore.swift` (or a new `SpaceObserver.swift`), `docs/OBSERVABILITY.md`.
 5. e2e scenario `fullscreen-start`: start the fixture, put 2 windows in full screen,
    make a full-screen window the active Space, then start MinimAltTab; leave full
