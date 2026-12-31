@@ -10,6 +10,7 @@ func makeStatusMenu(
   chooseDisplay: Selector, forgetSetups: Selector
 ) -> NSMenu {
   let menu = NSMenu()
+  menu.autoenablesItems = false
   let title = NSMenuItem(title: "MinimAltTab \(version)", action: nil, keyEquivalent: "")
   title.isEnabled = false
   menu.addItem(title)

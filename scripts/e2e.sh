@@ -493,6 +493,35 @@ scenario_about() {
   echo "e2e about: PASS"
 }
 
+# The Debug build has the updater off: the menu shows the off line and both update items
+# disabled, and the app makes no network request and logs no Sparkle line.
+scenario_updates() {
+  start_instance_ready
+  local app_pid items net
+  app_pid="$(recorded_instance)"
+  items="$(e2e menu-state --pid "$app_pid" --field items)" || die "menu-state failed"
+  echo "menu items: $items"
+  case "|$items|" in
+    *"|Updates are off in MinimAltTab Dev=false|"*) ;;
+    *) FAILURES=$((FAILURES + 1)); echo "e2e FAIL: off line missing or enabled" >&2 ;;
+  esac
+  case "|$items|" in
+    *"|Check for Updates…=false|"*) ;;
+    *) FAILURES=$((FAILURES + 1)); echo "e2e FAIL: Check for Updates… missing or enabled" >&2 ;;
+  esac
+  case "|$items|" in
+    *"|Check automatically=false|"*) ;;
+    *) FAILURES=$((FAILURES + 1)); echo "e2e FAIL: Check automatically missing or enabled" >&2 ;;
+  esac
+  soft_eq "$(telemetry_log "$app_pid" | grep -c 'evt=update.disabled reason=debug_build' || true)" "1" "update.disabled logged once"
+  net="$(/usr/bin/log show --style compact --info --debug --start "$SCENARIO_START" \
+    --predicate "processID == $app_pid" 2>/dev/null \
+    | grep -Ei 'sparkle|appcast|SUUpdater|nw_connection|nw_endpoint|CFNetwork|github\.com' || true)"
+  soft_eq "$(printf '%s' "$net" | grep -c . || true)" "0" "Sparkle or network log lines from the app"
+  [ "$FAILURES" -eq 0 ] || die "updates: $FAILURES failed checks"
+  echo "e2e updates: PASS"
+}
+
 scenario_telemetry() {
   start_instance_ready
   local app_pid lines
@@ -702,8 +731,8 @@ scenario_offspace() {
 
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | about) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, about)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | about | updates) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, about, updates)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT
