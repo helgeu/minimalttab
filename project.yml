@@ -102,7 +102,7 @@ targets:
   minimalttabTests:
     type: bundle.unit-test
     platform: macOS
-    sources: [minimalttabTests, mtte2e/KeySpec.swift]
+    sources: [minimalttabTests, mtte2e/KeySpec.swift, mtte2e/Interference.swift]
     dependencies:
       - target: minimalttab
     settings:
