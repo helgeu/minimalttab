@@ -191,6 +191,7 @@ func run(_ args: [String]) throws {
   }
   let rest = Array(args.dropFirst())
   switch command {
+  case "capture": try runCapture(rest)
   case "trusted":
     let trusted = AXIsProcessTrusted()
     emit(["trusted": trusted])

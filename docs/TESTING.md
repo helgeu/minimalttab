@@ -65,6 +65,7 @@ scripts/e2e.sh startup    # start-up order of stacked fixture windows
 scripts/e2e.sh record     # record AX state of the fixture into build/records
 scripts/e2e.sh updates    # Debug build: the update menu items are disabled with the off line; no Sparkle or network log line
 scripts/e2e.sh about      # one click on About MinimAltTab puts the panel in front (only layer-0 windows count; the fixture shows a floating window), also after two quick clicks (6 rounds)
+scripts/e2e.sh screenshot # PNG of the panel in $TMPDIR/opencode (fixtures; MTT_SHOT_LIVE=1: real windows). Needs Screen Recording for mtte2e.app
 scripts/fixture.sh start Alpha,Beta    # fixture by hand; also: text, quit, ...
 scripts/stop.sh                        # stop the instance this worktree started
 ```
@@ -72,6 +73,24 @@ scripts/stop.sh                        # stop the instance this worktree started
 Each run builds the app and the harness first. Output on success ends with
 `e2e <scenario>: PASS`. A failure prints `e2e FAIL: ...` and exits 1. A missing
 permission exits 3. When the owner or another app types, clicks or scrolls during a run, it prints `e2e INCONCLUSIVE (environment, not a product failure): <reason>` and exits 5 (see "Safety" rule 7). A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). The owner's installed release does not block e2e.
+
+## Screenshot of the panel
+
+`scripts/e2e.sh screenshot` opens the panel with Option+Tab, holds Option for 8 s, and saves a PNG of the
+panel window only. The PNG has native (Retina) resolution and no shadow. It is for the README and release
+images. The default shows 4 fixture windows and writes `$TMPDIR/opencode/panel.png`. With `MTT_SHOT_LIVE=1`
+it shows the real windows of the owner and writes `panel-live.png` (titles are private: do not publish it
+before the owner checks it). `MTT_SHOT_OUT=<path>` sets the output file.
+
+The capture is `mtte2e capture (--window-id <id> | --pid <pid>) --out <png>` (ScreenCaptureKit).
+`mtte2e capture --check` prints the permission and exits 3 when it is missing. The command asks for the
+permission only with `--request`.
+
+One-time grant (the owner): System Settings, Privacy & Security, Screen & System Audio Recording
+(named Screen Recording on older macOS). Click +, add `build/Build/Products/Debug/mtte2e.app`, switch it
+on. Quit and reopen is not needed: every `mtte2e` call is a new process. The grant follows bundle ID
+`io.github.helgeu.mtte2e` and the signing identity, like the Accessibility grant, so rebuilds keep it.
+Never give it to the terminal. Without the grant the scenario exits 3 (`e2e BLOCKED`) before it opens any window.
 
 ## What the harness has
 
