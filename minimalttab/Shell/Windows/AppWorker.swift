@@ -113,7 +113,7 @@ final class AppWorker: @unchecked Sendable {
     nonisolated(unsafe) let new = element
     queue.async { [self] in
       guard !stopped else { return }
-      created.append(new)
+      created = SpaceRefresh.appendingDistinct(new, to: created) { CFEqual($0, $1) }
     }
     requestRefresh()
   }
@@ -280,8 +280,10 @@ final class AppWorker: @unchecked Sendable {
   private func offSpaceEntries(
     listed: [(element: AXUIElement, id: UInt64)]
   ) -> [(element: AXUIElement, id: UInt64)] {
-    let createdEntries = created.map { element in
-      listed.first { CFEqual($0.element, element) } ?? entry(for: element)
+    var createdEntries: [(element: AXUIElement, id: UInt64)] = []
+    for element in created {
+      let seen = listed + createdEntries
+      createdEntries.append(seen.first { CFEqual($0.element, element) } ?? entry(for: element))
     }
     let pool = known + createdEntries.filter { new in !known.contains { $0.id == new.id } }
     let omitted = SpaceRefresh.omitted(

@@ -9,4 +9,12 @@ enum SpaceRefresh {
     var seen = Set(listed)
     return (known + created).filter { seen.insert($0).inserted }
   }
+
+  /// `items` with `item` added at the end, unless `same` already matches an item.
+  /// A worker uses it so two created notifications for one window give one element.
+  static func appendingDistinct<T>(
+    _ item: T, to items: [T], same: (T, T) -> Bool
+  ) -> [T] {
+    items.contains { same($0, item) } ? items : items + [item]
+  }
 }

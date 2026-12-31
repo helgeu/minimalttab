@@ -22,4 +22,14 @@ final class SpaceRefreshTests: XCTestCase {
   func testKnownWindowsComeBeforeCreatedWindows() {
     XCTAssertEqual(SpaceRefresh.omitted(listed: [], known: [5, 4], created: [1]), [5, 4, 1])
   }
+
+  func testSameElementTwiceIsAddedOnce() {
+    let once = SpaceRefresh.appendingDistinct(7, to: [], same: ==)
+    XCTAssertEqual(SpaceRefresh.appendingDistinct(7, to: once, same: ==), [7])
+  }
+
+  func testDifferentElementsAreBothKeptInOrder() {
+    let items = SpaceRefresh.appendingDistinct(8, to: [7], same: ==)
+    XCTAssertEqual(SpaceRefresh.appendingDistinct(9, to: items, same: ==), [7, 8, 9])
+  }
 }
