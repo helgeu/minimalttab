@@ -206,4 +206,22 @@ final class RoleLogLimiterTests: XCTestCase {
     XCTAssertEqual(result.windows.first?.title, "")
     XCTAssertEqual(result.windows.first?.isMinimized, false)
   }
+
+  func testFailedAttributeReadAloneNeedsARetry() {
+    let result = WindowReadRetry.resolve(
+      reads: [attributeRead(title: "", minimized: false, subrole: nil, codes: -25204)],
+      lastKnown: [1: "AXWindow"])
+    XCTAssertTrue(result.heldBack.isEmpty)
+    XCTAssertEqual(result.attributeFailed, [1])
+    XCTAssertTrue(result.needsRetry)
+  }
+
+  func testGoodAndFinalAttributeReadsNeedNoRetry() {
+    for code in [Int32(0), -25212] {
+      let result = WindowReadRetry.resolve(
+        reads: [attributeRead(title: "A", minimized: false, subrole: nil, codes: code)],
+        lastKnown: [1: "AXWindow"])
+      XCTAssertFalse(result.needsRetry)
+    }
+  }
 }
