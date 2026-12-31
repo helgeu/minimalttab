@@ -9,6 +9,8 @@ import Sparkle
 final class Updater: NSObject, SPUStandardUserDriverDelegate {
   let policy: UpdatePolicy
   var onChange: () -> Void = {}
+  // Implicitly unwrapped: the controller needs `self` as user driver delegate, so it exists
+  // only after `super.init()`. `init` sets it before anything else can read it.
   private var controller: SPUStandardUpdaterController!
   private var reminder = UpdateReminder()
   private var canCheckObservation: NSKeyValueObservation?

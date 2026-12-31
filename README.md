@@ -83,8 +83,8 @@ Click the menu bar item.
   the releases, the issue list, and the MIT license.
 - **Check for Updates…**: looks for a new version. When a scheduled check finds one, the item
   reads **Update to X.Y.Z…** and a small dot shows on the menu bar icon. Every update asks first.
-- **Check automatically**: checkmark item. Off until you choose it (the first time, macOS asks
-  once on the second launch). The Debug build and builds without an update feed show both items off.
+- **Check automatically**: checkmark item. Off until you choose it (the first time, Sparkle asks
+  once, on the second launch). The Debug build and builds without an update feed show both items off.
 - **Show panel on**: Active display, Main display, or one named display. The choice is remembered per set of connected displays (the last 20 sets). A new set starts with Active display. "Forget other setups" clears the others.
 - **Launch at login**: starts MinimAltTab when you log in. macOS can ask you to approve
   it in System Settings, General, Login Items & Extensions.
@@ -147,13 +147,14 @@ app needs.
 **Can I change the shortcut?** Not yet.
 
 **How do updates work, and what about Homebrew?** The app asks before it installs an update and
-never installs one silently. A Homebrew install also updates itself, so `brew upgrade` skips it
-unless you add `--greedy`.
+never installs one silently. From the release that sets `auto_updates true` in the Homebrew cask, a Homebrew install also
+updates itself, so `brew upgrade` skips it unless you add `--greedy`.
 
 ## Privacy
 
-The app contacts only github.com, only to check for updates, and only after you turn on
-Check automatically or click Check for Updates. It collects no data and sends no system profile. It writes logs only to the
+The app contacts only GitHub (github.com and its download host
+`release-assets.githubusercontent.com`), only to check for and download updates, and only after you
+turn on Check automatically or click Check for Updates. It collects no data and sends no system profile. It writes logs only to the
 macOS system log. Your settings are in the macOS user defaults for
 `io.github.helgeu.minimalttab`.
 
