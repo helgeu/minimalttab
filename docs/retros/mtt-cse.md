@@ -33,3 +33,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: the original error could not be reproduced and the new test also passes on the old code; the reviewer edited a script in its own worktree
 - Slowed us: several vale-commit retries on the commit message
 - Change: nothing
+
+## 2026-12-31 mtt-cse.20: Run lock: hold an instance lease while a worktree's MinimAltTab runs, so e2e waits instead of failing
+- Went wrong: the implementer amended the wrong commit locally (recovered via reflog, nothing pushed)
+- Slowed us: run lock waits behind other agents' e2e
+- Change: nothing
