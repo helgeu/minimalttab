@@ -150,6 +150,19 @@ final class WindowCacheTests: XCTestCase {
     XCTAssertEqual(after.windows.map(\.id), [1])
   }
 
+  func testSecondSeedIsANoOp() {
+    var first = window(1)
+    first.windowID = 101
+    var second = window(2)
+    second.windowID = 102
+    let seeded = apply(
+      cache(.appLaunched(app), .windowsReplaced(pid: 10, [first, second])),
+      .seeded(frontToBack: [101, 102]))
+    XCTAssertEqual(seeded.mru.order, [1, 2])
+    XCTAssertTrue(seeded.isSeeded)
+    XCTAssertEqual(apply(seeded, .seeded(frontToBack: [102, 101])), seeded)
+  }
+
   // MARK: subrole memory (mtt-zp3.18)
 
   func testRememberedRealDialogStaysOutWhenAppHides() {
