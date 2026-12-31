@@ -36,8 +36,12 @@ struct RoleResolution: Equatable, Sendable {
   /// Every transient role failure of this read, for the logs.
   var failures: [RoleFailure]
 
-  /// True when the worker must read the list again to get a role for a held-back window.
-  var needsRetry: Bool { !heldBack.isEmpty }
+  /// Windows whose title, minimized or subrole read failed with a transient error.
+  var attributeFailed: [UInt64] = []
+
+  /// True when the worker must read the list again: a held-back window needs a role,
+  /// or a window shows a kept title, minimized or subrole value that may be stale.
+  var needsRetry: Bool { !heldBack.isEmpty || !attributeFailed.isEmpty }
 }
 
 enum WindowReadRetry {
@@ -56,6 +60,7 @@ enum WindowReadRetry {
     for read in reads {
       var info = read.info
       let id = info.id
+      if hasTransientAttributeFailure(read) { result.attributeFailed.append(id) }
       keepAttributes(&info, read, last: lastAttributes[id])
       result.attributes[id] = KeptAttributes(
         title: info.title, isMinimized: info.isMinimized, subrole: info.subrole)
@@ -74,6 +79,11 @@ enum WindowReadRetry {
       result.windows.append(info)
     }
     return result
+  }
+
+  private static func hasTransientAttributeFailure(_ read: WindowRoleRead) -> Bool {
+    isTransient(code: read.titleCode) || isTransient(code: read.minimizedCode)
+      || isTransient(code: read.subroleCode)
   }
 
   /// A transient failure of the title, minimized or subrole read keeps the last good
