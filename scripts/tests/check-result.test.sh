@@ -14,7 +14,7 @@ bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 R="$TMP/repo"
 mkdir -p "$R/scripts" "$R/.opencode/plugins/guards"
 cp "$HERE/../check.sh" "$HERE/../lib.sh" "$R/scripts/"
-for s in gen format build build-harness test check-guards check-union-dupes; do
+for s in gen format build build-harness test check-guards check-union-dupes gitleaks-tree; do
   printf '#!/usr/bin/env bash\nexit 0\n' >"$R/scripts/$s.sh"
 done
 mkdir "$TMP/bin"
