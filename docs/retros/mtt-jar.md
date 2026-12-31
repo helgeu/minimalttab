@@ -31,3 +31,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: Owner decision round.
 - Change: none
+
+## 2026-12-31 mtt-jar.10: Menu bar icon: a one-colour dog head outline instead of the two-window symbol
+- Went wrong: The first question about the icon was answered with a wrong premise (we thought the icon was hidden).
+- Slowed us: nothing
+- Change: none
