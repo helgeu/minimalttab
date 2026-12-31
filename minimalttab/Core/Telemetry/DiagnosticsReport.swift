@@ -16,8 +16,7 @@ struct DiagnosticsFacts: Equatable, Sendable {
 enum DiagnosticsReport {
   static let maxLines = 2000
   static let maxBytes = 256 * 1024
-  /// Bytes kept free for the `truncated=<n>` line.
-  private static let markerReserve = 32
+  static let maxValueLength = 64
   static let redacted = "<redacted>"
 
   /// Field names of the event catalogue. A field with another name (such as a title) is dropped.
@@ -36,6 +35,7 @@ enum DiagnosticsReport {
   ) -> String {
     let head = header(facts) + "\n\n" + OpenMetrics.render(summary) + "\n"
     let kept = lines.compactMap(sanitize)
+    let markerReserve = "truncated=\(kept.count)\n".utf8.count
     var budget = maxBytes - head.utf8.count - markerReserve
     var chosen: [String] = []
     for line in kept.reversed() {
@@ -48,12 +48,27 @@ enum DiagnosticsReport {
     var text = head
     if cut > 0 { text += "truncated=\(cut)\n" }
     text += chosen.reversed().map { $0 + "\n" }.joined()
-    return text
+    return capped(text, to: maxBytes)
+  }
+
+  /// The longest prefix of `text` that is at most `limit` bytes, cut at a character edge.
+  private static func capped(_ text: String, to limit: Int) -> String {
+    guard text.utf8.count > limit else { return text }
+    var result = ""
+    var used = 0
+    for character in text {
+      used += String(character).utf8.count
+      if used > limit { break }
+      result.append(character)
+    }
+    return result
   }
 
   /// Nil for a line that is not a telemetry line.
   static func sanitize(_ line: String) -> String? {
-    guard TelemetryRecord.parse(message: line) != nil else { return nil }
+    guard let record = TelemetryRecord.parse(message: line),
+      TelemetryEvent.names.contains(record.name)
+    else { return nil }
     let parts = line.split(separator: " ", omittingEmptySubsequences: true)
     var out = [String(parts[0])]
     for part in parts.dropFirst() {
@@ -76,6 +91,7 @@ enum DiagnosticsReport {
   }
 
   private static func safe(_ value: String) -> String {
+    let value = String(value.prefix(maxValueLength))
     let isPath =
       value.hasPrefix("/") || value.hasPrefix("~") || value.contains("/Users/")
       || value.contains("/Volumes/")

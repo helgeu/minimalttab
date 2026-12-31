@@ -59,6 +59,10 @@ final class TelemetryTests: XCTestCase {
     }
   }
 
+  func testNamesSetEqualsTheNamesOfAllCases() {
+    XCTAssertEqual(TelemetryEvent.names, Set(samples.map(\.name)))
+  }
+
   func testSamplesCoverEveryCase() {
     samples.forEach(exhaustive)
     XCTAssertEqual(Set(samples.map(\.name)).count, samples.count)

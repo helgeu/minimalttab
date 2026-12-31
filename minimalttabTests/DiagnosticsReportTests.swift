@@ -34,6 +34,8 @@ final class DiagnosticsReportTests: XCTestCase {
       "evt=ax.read pid=3 app=\(email) windows=1 ms=4",
       "evt=ax.read pid=3 app=/Users/jane/secret windows=1 ms=4",
       "evt=ax.read pid=3 app=Safari windows=1 ms=4",
+      "evt=jane.doe@example.com pid=1",
+      "evt=/Users/jane/x",
       "window title \(title) \(email)",
       "evt=focus note=\(title) mail=\(email)",
     ])
@@ -74,5 +76,21 @@ final class DiagnosticsReportTests: XCTestCase {
   func testDefaultLimitsAre2000LinesAnd256KB() {
     XCTAssertEqual(DiagnosticsReport.maxLines, 2000)
     XCTAssertEqual(DiagnosticsReport.maxBytes, 262_144)
+  }
+
+  func testHugeFactNeverBreaksTheDefaultLimit() {
+    var big = facts
+    big.version = String(repeating: "v", count: 300 * 1024)
+    big.eventTap = String(repeating: "é", count: 300 * 1024)
+    let lines = (0..<5000).map { "evt=focus pid=\($0) steps=1" }
+    let text = DiagnosticsReport.render(facts: big, summary: DiagnosticsSummary(), lines: lines)
+    XCTAssertLessThanOrEqual(text.utf8.count, DiagnosticsReport.maxBytes)
+  }
+
+  func testTinyBudgetNeverExceedsMaxBytes() {
+    let lines = (0..<50).map { "evt=focus pid=\($0) steps=1" }
+    for budget in [0, 10, 100, 400, 700] {
+      XCTAssertLessThanOrEqual(render(lines, maxBytes: budget).utf8.count, budget)
+    }
   }
 }
