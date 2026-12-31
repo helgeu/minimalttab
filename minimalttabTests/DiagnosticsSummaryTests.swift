@@ -164,4 +164,45 @@ final class DiagnosticsSummaryTests: XCTestCase {
     let one = DiagnosticsSummary(counts: [.tapDisabled(reason: "a\"b\\c"): 1])
     XCTAssertTrue(OpenMetrics.render(one).contains(#"{reason="a\"b\\c"} 1"#))
   }
+
+  func testPercentileIsTotalForNonFiniteAndHugeP() {
+    let sorted = ms([3, 5, 9])
+    XCTAssertEqual(percentile(.nan, of: sorted), .milliseconds(3))
+    XCTAssertEqual(percentile(.infinity, of: sorted), .milliseconds(9))
+    XCTAssertEqual(percentile(-.infinity, of: sorted), .milliseconds(3))
+    XCTAssertEqual(percentile(.greatestFiniteMagnitude, of: sorted), .milliseconds(9))
+    XCTAssertEqual(percentile(-.greatestFiniteMagnitude, of: sorted), .milliseconds(3))
+    XCTAssertNil(percentile(.nan, of: []))
+  }
+
+  func testOpenMetricsEscapesNewlineInLabelValue() {
+    let one = DiagnosticsSummary(counts: [.axReadFailed(code: "a\n# EOF\"b"): 1])
+    let text = OpenMetrics.render(one)
+    XCTAssertTrue(text.contains(#"{code="a\n# EOF\"b"} 1"#))
+    XCTAssertEqual(text.components(separatedBy: "\n").filter { $0 == "# EOF" }.count, 1)
+  }
+
+  func testRealFormatterLinesLeakNoTitleOrNotificationName() {
+    let app = RunningAppRecord(pid: 1, displayName: "Secret \"Doc\" \\ x")
+    let events: [TelemetryEvent] = [
+      .axRead(pid: Pid(1), app: AppName(app), windows: Count(2), ms: Milliseconds(41)),
+      .axReadFailed(pid: Pid(1), app: AppName(app), code: AXCode(-25204), attempt: Attempt(1)),
+      .axSubscribeFailed(pid: Pid(1), notification: .titleChanged, code: AXCode(-25205)),
+      .axUnresponsive(pid: Pid(1), code: AXCode(-25204)),
+      .tapDisabled(reason: .userInput),
+      .panelShown(raw: Count(3), listed: Count(3), step: 1, visible: Count(3)),
+      .switchEnd(outcome: .shown, ms: Milliseconds(7)),
+    ]
+    let records = events.map { record($0.message) }
+    let summary = DiagnosticsSummary.fold(records)
+    XCTAssertEqual(summary.counts[.axReadFailed(code: "-25204")], 1)
+    XCTAssertEqual(summary.counts[.axSubscribeFailed(code: "-25205")], 1)
+    XCTAssertEqual(summary.counts[.tapDisabled(reason: "user_input")], 1)
+    XCTAssertEqual(summary.axReadDurations, ms([41]))
+    XCTAssertEqual(summary.switchDurations, ms([7]))
+    let text = OpenMetrics.render(summary)
+    for leak in ["Secret", "Doc", "title_changed", "window"] {
+      XCTAssertFalse(text.contains(leak), leak)
+    }
+  }
 }
