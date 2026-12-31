@@ -13,8 +13,8 @@ final class WindowCacheStore {
   private var started = false
   private var awaitingFirstRead: Set<Int32> = []
   private var seeded = false
-  private var seedDeadline = SeedDeadline()
-  private static let seedDeadlineSeconds: TimeInterval = 3
+  private var runGeneration = RunGeneration()
+  private static let runGenerationSeconds: TimeInterval = 3
 
   init(observer: WindowCacheObserver = .silent) {
     self.observer = observer
@@ -44,12 +44,12 @@ final class WindowCacheStore {
       ) { [weak self] _ in
         MainActor.assumeIsolated { self?.spaceChanged() }
       })
-    let run = seedDeadline.begin()
+    let run = runGeneration.begin()
     NSWorkspace.shared.runningApplications.forEach(register)
     observer.started(workers.count)
-    DispatchQueue.main.asyncAfter(deadline: .now() + Self.seedDeadlineSeconds) { [weak self] in
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.runGenerationSeconds) { [weak self] in
       MainActor.assumeIsolated {
-        guard let self, self.seedDeadline.isCurrent(run) else { return }
+        guard let self, self.runGeneration.isCurrent(run) else { return }
         self.seed()
       }
     }
@@ -61,7 +61,7 @@ final class WindowCacheStore {
   func stop() {
     guard started else { return }
     started = false
-    seedDeadline.invalidate()
+    runGeneration.invalidate()
     for token in tokens { NSWorkspace.shared.notificationCenter.removeObserver(token) }
     tokens = []
     for worker in workers.values { worker.stop() }
@@ -112,29 +112,42 @@ final class WindowCacheStore {
     dispatch(
       .appLaunched(
         AppRecord(pid: pid, bundleID: app.bundleIdentifier, appName: name, isHidden: app.isHidden)))
-    let run = seedDeadline.generation
+    let run = runGeneration.generation
     let worker = AppWorker(
       pid: pid,
       deliver: { [weak self] pid, windows in
         DispatchQueue.main.async {
           MainActor.assumeIsolated {
-            guard let self, self.seedDeadline.isCurrent(run) else { return }
-            self.dispatch(.windowsReplaced(pid: pid, windows))
+            self?.deliverWindows(run: run, pid: pid, windows: windows)
           }
         }
       },
       deliverFocus: { [weak self] pid, id, center in
         DispatchQueue.main.async {
           MainActor.assumeIsolated {
-            guard let self, self.seedDeadline.isCurrent(run) else { return }
-            guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
-            self.applyFocus(pid: pid, id: id, center: center)
+            self?.deliverFocus(run: run, pid: pid, id: id, center: center)
           }
         }
       },
       report: observer.workerReport(record))
     workers[pid] = worker
     worker.start()
+  }
+
+  /// The run of the current start. A worker stamps its results with it.
+  var currentRun: Int { runGeneration.generation }
+
+  /// A window list from a worker of an older run does nothing.
+  func deliverWindows(run: Int, pid: Int32, windows: [WindowInfo]) {
+    guard runGeneration.isCurrent(run) else { return }
+    dispatch(.windowsReplaced(pid: pid, windows))
+  }
+
+  /// A focus result from a worker of an older run, or of a non-frontmost app, does nothing.
+  func deliverFocus(run: Int, pid: Int32, id: UInt64?, center: CGPoint?) {
+    guard runGeneration.isCurrent(run) else { return }
+    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+    applyFocus(pid: pid, id: id, center: center)
   }
 
   private func unregister(_ app: NSRunningApplication) {
