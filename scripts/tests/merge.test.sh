@@ -57,6 +57,8 @@ expect "unchecked item in review" 1 "review has an unchecked" "$(state "$(review
 expect "PR body with zero items" 1 "no acceptance items" "$(state "$APPROVE" "Just text" CLEAN)"
 expect "PR body with only a fenced item" 1 "no acceptance items" "$(state "$APPROVE" $'```\n- [x] a\n```' CLEAN)"
 expect "PR body with all items checked" 0 "^OK" "$(state "$APPROVE" $'- [x] a\n- [x] b' CLEAN)"
+expect "PR body with only a tilde-fenced item" 1 "no acceptance items" "$(state "$APPROVE" $'~~~\n- [x] a\n~~~' CLEAN)"
+expect "unchecked text in a tilde fence is ignored" 0 "^OK" "$(state "$APPROVE" $'- [x] a\n~~~\n- [ ] sample\n~~~' CLEAN)"
 expect "unchecked text in a code fence is ignored" 0 "^OK" "$(state "$APPROVE" $'- [x] a\n```\n- [ ] sample\n```' CLEAN)"
 NO_LINT='[{"name":"check","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"}]'
 RED_CHECK='[{"name":"check","status":"COMPLETED","conclusion":"FAILURE"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]'
