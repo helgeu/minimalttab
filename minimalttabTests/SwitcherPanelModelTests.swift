@@ -152,4 +152,29 @@ final class SwitcherPanelModelTests: XCTestCase {
       focusPlan(for: window(1, minimized: true, hidden: true)),
       [.unhideApp, .unminimize, .raise, .makeMain, .activateApp])
   }
+
+  func testIconSourcesPreferRunningAppThenBundleIDThenSymbol() {
+    XCTAssertEqual(
+      PanelIconSource.sources(pid: 42, bundleID: "com.apple.Notes"),
+      [.runningApp(pid: 42), .bundleID("com.apple.Notes"), .symbol])
+  }
+
+  func testIconSourcesPidZeroFallsThroughToBundleID() {
+    XCTAssertEqual(
+      PanelIconSource.sources(pid: 0, bundleID: "com.apple.Notes"),
+      [.bundleID("com.apple.Notes"), .symbol])
+  }
+
+  func testIconSourcesWithoutBundleIDEndInSymbol() {
+    XCTAssertEqual(PanelIconSource.sources(pid: 0, bundleID: nil), [.symbol])
+    XCTAssertEqual(PanelIconSource.sources(pid: 7, bundleID: ""), [.runningApp(pid: 7), .symbol])
+  }
+
+  func testModelCopiesBundleID() {
+    let info = WindowInfo(
+      id: 1, windowID: nil, pid: 0, bundleID: "com.apple.Notes", appName: "Notes", title: "",
+      isMinimized: false, isAppHidden: false, role: "AXWindow", subrole: "AXStandardWindow")
+    let model = SwitcherList.model(windows: [info, window(2)], step: 0)
+    XCTAssertEqual(model.rows.first?.bundleID, "com.apple.Notes")
+  }
 }

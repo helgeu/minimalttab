@@ -58,4 +58,13 @@ final class UnminimizeWaitTests: XCTestCase {
   func testDrainWithNoSignalTakesNone() {
     XCTAssertEqual(UnminimizeWait.drain { false }, 0)
   }
+
+  func testRunDrainsThenUnminimizesThenWaits() {
+    var log: [String] = []
+    UnminimizeWait.run(
+      drain: { log.append("drain") },
+      unminimize: { log.append("unminimize") },
+      wait: { log.append("wait") })
+    XCTAssertEqual(log, ["drain", "unminimize", "wait"])
+  }
 }

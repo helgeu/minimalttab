@@ -34,4 +34,12 @@ enum UnminimizeWait {
     while tryConsume() { count += 1 }
     return count
   }
+
+  /// The order of the unminimize step: drop stale signals first, so an old
+  /// notification cannot end the wait early; then unminimize; then wait.
+  static func run(drain: () -> Void, unminimize: () -> Void, wait: () -> Void) {
+    drain()
+    unminimize()
+    wait()
+  }
 }

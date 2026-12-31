@@ -35,6 +35,9 @@ final class TelemetryTests: XCTestCase {
       .axRoleReadFailed(
         pid: Pid(7), app: name, window: WindowRef(30_064_771_073), code: AXCode(-25204),
         count: Count(1)),
+      .axAttributeReadFailed(
+        pid: Pid(7), app: name, window: WindowRef(30_064_771_073), attribute: .title,
+        code: AXCode(-25204), count: Count(1)),
       .axSubscribeFailed(pid: Pid(7), notification: .windowCreated, code: AXCode(-25205)),
       .axUnresponsive(pid: Pid(7), code: AXCode(-25204)),
       .axResponsive(pid: Pid(7)),
@@ -48,7 +51,8 @@ final class TelemetryTests: XCTestCase {
     switch event {
     case .cacheStarted, .cacheSnapshot, .cacheGap, .appLaunched, .appTerminated, .axRead,
       .axReadFailed,
-      .axRoleReadFailed, .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown,
+      .axRoleReadFailed, .axAttributeReadFailed, .axSubscribeFailed, .axUnresponsive,
+      .axResponsive, .panelShown,
       .appStarted, .cacheChange, .spaceChanged,
       .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect,
       .switchEnd, .focus,
@@ -209,6 +213,7 @@ final class TelemetryTests: XCTestCase {
     report(.readBegan)
     report(.readFailed(code: -25204, attempt: 1))
     report(.roleReadFailed(window: 5, code: -25204, count: 3))
+    report(.attributeReadFailed(window: 5, attribute: .minimized, code: -25204, count: 2))
     report(.subscribeFailed(notification: "AXWindowCreated", code: -25205))
     report(.unresponsive(code: -25204))
     report(.responsive)
@@ -217,6 +222,7 @@ final class TelemetryTests: XCTestCase {
       [
         "evt=ax.read.failed pid=7 app=Safari code=-25204 attempt=1",
         "evt=ax.role.failed pid=7 app=Safari window=5 code=-25204 count=3",
+        "evt=ax.attr.failed pid=7 app=Safari window=5 attr=minimized code=-25204 count=2",
         "evt=ax.subscribe.failed pid=7 notification=window_created code=-25205",
         "evt=ax.unresponsive pid=7 code=-25204",
         "evt=ax.responsive pid=7",

@@ -108,10 +108,11 @@ final class SwitcherTests: XCTestCase {
   private func decide(
     _ state: SwitcherState, _ kind: Hotkey.InputKind, _ modifiers: KeyModifiers,
     key keyCode: Int64 = Hotkey.tabKeyCode, swallowed: Bool = false,
-    escSwallowed: Bool = false
+    escSwallowed: Bool = false, escPassed: Bool = false
   ) -> Hotkey.Decision {
     Hotkey.decide(
       state: state, swallowedTabDown: swallowed, swallowedEscDown: escSwallowed,
+      passedEscDown: escPassed,
       input: Hotkey.Input(kind: kind, keyCode: keyCode, modifiers: modifiers))
   }
 
@@ -236,7 +237,8 @@ final class SwitcherTests: XCTestCase {
   func testEscapePassesThroughWhenPanelIsClosed() {
     XCTAssertEqual(
       decide(.idle, .keyDown, [.option], key: esc),
-      Hotkey.Decision(swallow: false, events: [], swallowedTabDown: false))
+      Hotkey.Decision(
+        swallow: false, events: [], swallowedTabDown: false, passedEscDown: true))
     XCTAssertFalse(decide(.idle, .keyDown, [], key: esc).swallow)
     XCTAssertFalse(decide(.idle, .keyUp, [], key: esc).swallow)
   }
@@ -253,5 +255,46 @@ final class SwitcherTests: XCTestCase {
       XCTAssertEqual(d.events, [.reset])
       XCTAssertFalse(d.swallow)
     }
+  }
+
+  func testEscapeDownBeforePanelPassesAndMarksPressAsPassed() {
+    let d = decide(.idle, .keyDown, [], key: esc)
+    XCTAssertFalse(d.swallow)
+    XCTAssertTrue(d.passedEscDown)
+  }
+
+  func testHeldEscapeRepeatDoesNotCancelNewPanelAndPassesThrough() {
+    let d = decide(.active(step: 1), .keyDown, [.option], key: esc, escPassed: true)
+    XCTAssertFalse(d.swallow)
+    XCTAssertEqual(d.events, [])
+    XCTAssertFalse(d.swallowedEscDown)
+    XCTAssertTrue(d.passedEscDown)
+  }
+
+  func testHeldEscapeKeyUpPassesAndClearsMark() {
+    let d = decide(.active(step: 1), .keyUp, [.option], key: esc, escPassed: true)
+    XCTAssertFalse(d.swallow)
+    XCTAssertFalse(d.passedEscDown)
+  }
+
+  func testFreshEscapeAfterHeldPressEndsCancelsAgain() {
+    let up = decide(.active(step: 1), .keyUp, [.option], key: esc, escPassed: true)
+    let d = decide(
+      .active(step: 1), .keyDown, [.option], key: esc, escPassed: up.passedEscDown)
+    XCTAssertTrue(d.swallow)
+    XCTAssertEqual(d.events, [.reset])
+  }
+
+  func testTabEventsKeepThePassedEscapeMark() {
+    let d = decide(.active(step: 1), .keyDown, [.option], escPassed: true)
+    XCTAssertTrue(d.passedEscDown)
+  }
+
+  func testEscapeDuringSwitchInProgressCancelsAndTabRestartsAtStepOne() {
+    let cancel = decide(.active(step: 3), .keyDown, [.option], key: esc)
+    XCTAssertEqual(cancel.events, [.reset])
+    let restart = decide(.idle, .keyDown, [.option], swallowed: false)
+    XCTAssertEqual(restart.events, [.tab(shift: false)])
+    XCTAssertEqual(reduce(.idle, .tab(shift: false)).1, [.show(step: 1)])
   }
 }
