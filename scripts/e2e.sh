@@ -164,6 +164,26 @@ wait_for_log_count() {
   echo "  note: hotkey log has fewer than $count lines after 10 s" >&2
 }
 
+# The status item of our own instance must have a non-zero size and an on-screen position.
+# macOS can hide an item (Menu Bar settings, a crowded bar); then this check reports it.
+check_status_item() {
+  require_no_foreign_instance || exit 4
+  start_instance >/dev/null
+  local app_pid item="" width="" onscreen=""
+  app_pid="$(recorded_instance)"
+  for _ in $(seq 1 50); do
+    item="$(e2e status-item --pid "$app_pid" 2>/dev/null || true)"
+    [ -n "$item" ] && break
+    sleep 0.1
+  done
+  [ -n "$item" ] || die "status item: not found in AXExtrasMenuBar (hidden by macOS?)"
+  width="$(e2e status-item --pid "$app_pid" --field width)"
+  onscreen="$(e2e status-item --pid "$app_pid" --field onScreen)"
+  [ "${width%.*}" -gt 0 ] 2>/dev/null || die "status item: width '$width' is not above 0 (hidden by macOS?)"
+  [ "$(e2e status-item --pid "$app_pid" --field height | cut -d. -f1)" -gt 0 ] || die "status item: height is 0 (hidden by macOS?)"
+  assert_eq "$onscreen" "true" "status item on screen (hidden by macOS?)"
+}
+
 scenario_smoke() {
   start_fixture_front "Alpha,Beta,Gamma"
   local pid
@@ -188,6 +208,8 @@ scenario_smoke() {
   local dump
   dump="$(run_dump)"
   assert_eq "$(echo "$dump" | plutil -extract schemaVersion raw -o - -)" "1" "dump schemaVersion"
+
+  check_status_item
   echo "e2e smoke: PASS"
 }
 

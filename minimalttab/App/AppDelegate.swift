@@ -44,8 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     hotkey.onEffect = HotkeyObserver.observed(
       trace: trace, sink: sink, forward: { [switcher] in switcher.run($0) })
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    item.button?.image = NSImage(
-      systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
+    item.button?.image = statusImage()
     statusItem = item
     item.button?.addSubview(updateDot)
     NotificationCenter.default.addObserver(
@@ -70,6 +69,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     rebuildMenu(monitor.state)
     updateServices(monitor.state)
     monitor.start()
+  }
+
+  /// The dog face template image. The system symbol takes over when the asset fails to load.
+  private func statusImage() -> NSImage? {
+    let dog = NSImage(named: "StatusIcon")
+    switch StatusIcon.choose(dogLoaded: dog != nil) {
+    case .dog:
+      dog?.isTemplate = true
+      dog?.accessibilityDescription = "MinimAltTab"
+      return dog
+    case .fallbackSymbol:
+      sink.event(.statusIconFallback)
+      return NSImage(
+        systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
+    }
   }
 
   @objc func showAbout() {
@@ -167,6 +181,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         UpdateMenuInput(
           policy: .disabled(.noFeed), canCheck: false, automaticChecks: false, availableVersion: nil
         ))
+    if let button = statusItem?.button {
+      updateDot.frame = UpdateDotPlacement.frame(inButtonOfSize: button.bounds.size)
+    }
     updateDot.isHidden = !updates.showDot
     statusItem?.menu = makeStatusMenu(
       version: AppInfo.versionString(from: Bundle.main.infoDictionary),
@@ -193,8 +210,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
 @MainActor
 private func makeUpdateDot() -> NSView {
-  let size: CGFloat = 6
-  let dot = NSView(frame: NSRect(x: 15, y: 13, width: size, height: size))
+  let size = UpdateDotPlacement.size
+  let dot = NSView(frame: NSRect(x: 0, y: 0, width: size, height: size))
   dot.wantsLayer = true
   dot.layer?.cornerRadius = size / 2
   dot.layer?.backgroundColor = NSColor.systemOrange.cgColor
