@@ -4,6 +4,31 @@ import Foundation
 
 struct Failure: Error { let message: String }
 
+/// The run cannot judge the product: the owner or another app used the Mac.
+struct Inconclusive: Error { let reason: String }
+
+func inputCounts() -> InputCounts {
+  func count(_ types: [CGEventType]) -> Int {
+    types.reduce(0) {
+      $0 + Int(CGEventSource.counterForEventType(.hidSystemState, eventType: $1))
+    }
+  }
+  return InputCounts(
+    keyDowns: count([.keyDown]),
+    mouseDowns: count([.leftMouseDown, .rightMouseDown, .otherMouseDown]),
+    scrolls: count([.scrollWheel]))
+}
+
+/// `--ledger <path>` (anywhere): every key-down that the harness posts adds one line, so the
+/// scenario can subtract its own input from the system-wide counters.
+nonisolated(unsafe) var ledgerPath: String?
+
+func ledgerPostedKeyDowns() -> Int {
+  guard let path = ledgerPath, let text = try? String(contentsOfFile: path, encoding: .utf8)
+  else { return 0 }
+  return text.split(separator: "\n").count
+}
+
 /// `--field <key>` (anywhere in the arguments) prints one raw value instead of the JSON.
 nonisolated(unsafe) var requestedField: String?
 
@@ -89,6 +114,8 @@ final class KeyPoster: @unchecked Sendable {
   private let lock = NSLock()
   private var held: Set<KeyModifier> = []
   private let source = CGEventSource(stateID: .hidSystemState)
+  /// Key-downs (not modifier changes) that this poster posted. Callers subtract them from the system counter.
+  private(set) var postedKeyDowns = 0
 
   func post(_ planned: PlannedKeyEvent) throws {
     guard
@@ -98,6 +125,14 @@ final class KeyPoster: @unchecked Sendable {
     if planned.modifier != nil { event.type = .flagsChanged }
     event.flags = CGEventFlags(rawValue: planned.flags)
     event.post(tap: .cghidEventTap)
+    if planned.modifier == nil && planned.down {
+      postedKeyDowns += 1
+      if let path = ledgerPath, let handle = FileHandle(forWritingAtPath: path) {
+        handle.seekToEndOfFile()
+        handle.write(Data("k\n".utf8))
+        try? handle.close()
+      }
+    }
     lock.withLock {
       guard let modifier = planned.modifier else { return }
       if planned.down { held.insert(modifier) } else { held.remove(modifier) }
@@ -151,7 +186,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|status-item|top-window|close-windows|panel-speed"
+        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|status-item|top-window|close-windows|panel-speed|interference|input-counts"
     )
   }
   let rest = Array(args.dropFirst())
@@ -220,6 +255,29 @@ func run(_ args: [String]) throws {
       "appName": front.localizedName ?? "", "bundleID": front.bundleIdentifier ?? "",
       "pid": Int(front.processIdentifier), "title": title,
     ])
+  case "input-counts":
+    let now = inputCounts()
+    emit(["csv": "\(now.keyDowns),\(now.mouseDowns),\(now.scrolls)"])
+  case "interference":
+    // Judges a failed check. `--allowed <pid,...>` are the run's own processes; `--baseline k,m,s`
+    // is `input-counts` at scenario start; `--ledger` lists the key-downs that the harness posted.
+    try requireTrusted()
+    func list(_ name: String) -> [Int] {
+      guard let index = rest.firstIndex(of: name), rest.indices.contains(index + 1)
+      else { return [] }
+      return rest[index + 1].split(separator: ",").compactMap { Int($0) }
+    }
+    let allowed = Set(list("--allowed").map { Int32($0) })
+    let base = list("--baseline")
+    let baseline =
+      base.count == 3
+      ? InputCounts(keyDowns: base[0], mouseDowns: base[1], scrolls: base[2]) : inputCounts()
+    let foreign = InputCounts.foreign(
+      baseline: baseline, now: inputCounts(), posted: InputCounts(keyDowns: ledgerPostedKeyDowns()))
+    switch judgeFailure(frontPid: frontPid(), allowedPids: allowed, foreign: foreign) {
+    case .inconclusive(let reason): emit(["inconclusive": true, "reason": reason, "hint": ""])
+    case .product(let hint): emit(["inconclusive": false, "reason": "", "hint": hint ?? ""])
+    }
   case "windows":
     try requireTrusted()
     guard let bundleID = rest.first else { throw Failure(message: "usage: windows <bundle-id>") }
@@ -492,14 +550,26 @@ func run(_ args: [String]) throws {
         let now = frontPid().map(String.init) ?? "none"
         throw Failure(message: "frontmost pid is \(now), not \(expectFront), after 3 s")
       }
+      let inputBefore = inputCounts()
+      let postedBefore = poster.postedKeyDowns
       try poster.post(optionDown[0])
       usleep(20_000)
       let started = DispatchTime.now().uptimeNanoseconds
       try poster.post(tab[0])
       let shown = waitFor(visible: true, timeoutMs: timeoutMs)
       let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000
+      let frontAfter = frontPid()
       try poster.post(tab[1])
       poster.releaseAll()
+      // Own key-downs come from the poster counter (Tab here), so a change of the planned keys cannot shift the result.
+      let foreign = InputCounts.foreign(
+        baseline: inputBefore, now: inputCounts(),
+        posted: InputCounts(keyDowns: poster.postedKeyDowns - postedBefore))
+      if case .inconclusive(let reason) = judgeFailure(
+        frontPid: frontAfter, allowedPids: [expectFront, appPid], foreign: foreign)
+      {
+        throw Inconclusive(reason: reason)
+      }
       guard waitFor(visible: false, timeoutMs: timeoutMs) else {
         throw Failure(message: "panel did not close after the release")
       }
@@ -520,13 +590,19 @@ func run(_ args: [String]) throws {
     var cold: [Double] = []
     var warm: [Double] = []
     var misses = 0
-    for _ in 0..<coldCount {
-      usleep(UInt32(idleMs) * 1000)
-      if let ms = try press() { cold.append(ms) } else { misses += 1 }
-    }
-    for _ in 0..<warmCount {
-      usleep(300_000)
-      if let ms = try press() { warm.append(ms) } else { misses += 1 }
+    do {
+      for _ in 0..<coldCount {
+        usleep(UInt32(idleMs) * 1000)
+        if let ms = try press() { cold.append(ms) } else { misses += 1 }
+      }
+      for _ in 0..<warmCount {
+        usleep(300_000)
+        if let ms = try press() { warm.append(ms) } else { misses += 1 }
+      }
+    } catch let stop as Inconclusive {
+      poster.releaseAll()
+      emit(["verdict": "INCONCLUSIVE", "reason": stop.reason])
+      finish(0)
     }
     let all = stats(cold + warm)
     let median = Double((all["median"] as? String) ?? "") ?? .infinity
@@ -673,6 +749,10 @@ if let index = arguments.firstIndex(of: "--field"), index + 1 < arguments.count 
   arguments.removeSubrange(index...(index + 1))
 }
 
+if let index = arguments.firstIndex(of: "--ledger"), index + 1 < arguments.count {
+  ledgerPath = arguments[index + 1]
+  arguments.removeSubrange(index...(index + 1))
+}
 if let index = arguments.firstIndex(of: "--result-file"), index + 1 < arguments.count {
   resultFile = arguments[index + 1]
   arguments.removeSubrange(index...(index + 1))

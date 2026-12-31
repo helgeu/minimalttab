@@ -11,9 +11,33 @@ cd "$ROOT"
 
 FAILURES=0
 SCENARIO_START=""
+SCENARIO_RUNNING=0
+INTERFERENCE=""
+INTERFERENCE_HINT=""
+INPUT_BASELINE=""
+E2E_LEDGER="$ROOT/build/e2e-posted-keys"
+
+# The run's own processes: fixtures and the MinimAltTab instance, as "pid,pid".
+own_pids() {
+  local list="" p
+  for p in "$(cat "$ROOT/build/fixture.pid" 2>/dev/null || true)" \
+    "$(cat "$SECOND_PID_FILE" 2>/dev/null || true)" "$(recorded_instance 2>/dev/null || true)"; do
+    [ -n "$p" ] && list="${list:+$list,}$p"
+  done
+  echo "$list"
+}
+
+# shellcheck source=scripts/e2e-verdict.sh
+source "$ROOT/scripts/e2e-verdict.sh"
 
 die() {
-  echo "e2e FAIL: $*" >&2
+  if [ -z "$INTERFERENCE" ]; then
+    judge_failure
+    INTERFERENCE="$VERDICT_REASON"
+    INTERFERENCE_HINT="$VERDICT_HINT"
+  fi
+  [ -z "$INTERFERENCE" ] || inconclusive "$INTERFERENCE; failure was: $*"
+  echo "e2e FAIL: $*${INTERFERENCE_HINT:+ ($INTERFERENCE_HINT)}" >&2
   if [ -n "$(release_instances)" ]; then
     echo "note: a non-Debug MinimAltTab runs (pid $(release_instances | tr '\n' ' ')). Its event tap also sees Option+Tab. If this failure is about hotkeys, run again after the owner quits it." >&2
   fi
@@ -49,6 +73,11 @@ soft_eq() {
     echo "  ok: $3"
   else
     echo "  FAIL: $3: expected '$2', got '$1'" >&2
+    if [ -z "$INTERFERENCE" ]; then
+      judge_failure
+      INTERFERENCE="$VERDICT_REASON"
+      INTERFERENCE_HINT="$VERDICT_HINT"
+    fi
     FAILURES=$((FAILURES + 1))
   fi
 }
@@ -88,7 +117,7 @@ fx() {
 }
 
 e2e() {
-  run_e2e "$@"
+  run_e2e "$@" --ledger "$E2E_LEDGER"
 }
 
 # Bring the fixture window to the front. Retries the activation (another app,
@@ -952,6 +981,9 @@ scenario_panelspeed() {
   if [ "$(echo "$out" | sed -n 's/.*"targetMiss":\([a-z]*\).*/\1/p')" = "true" ]; then
     echo "TARGET MISS: median ${median} ms is above the 100 ms target (product timing miss, not a test bug; reported, not gated)"
   fi
+  if [ "$(echo "$out" | sed -n 's/.*"verdict":"\([A-Z]*\)".*/\1/p')" = "INCONCLUSIVE" ]; then
+    inconclusive "panelspeed: $(echo "$out" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p')"
+  fi
   if [ "$(echo "$out" | sed -n 's/.*"verdict":"\([A-Z]*\)".*/\1/p')" != "PASS" ]; then
     die "panelspeed FAIL (product timing miss, not a test bug): $(echo "$out" | sed -n 's/.*"failures":"\([^"]*\)".*/\1/p')"
   fi
@@ -1021,4 +1053,8 @@ fi
 "$ROOT/scripts/build.sh"
 "$ROOT/scripts/build-harness.sh"
 require_permission
+mkdir -p "$ROOT/build"
+: >"$E2E_LEDGER"
+INPUT_BASELINE="$(run_e2e input-counts --field csv)"
+SCENARIO_RUNNING=1
 "scenario_$scenario"

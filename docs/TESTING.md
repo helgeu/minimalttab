@@ -72,7 +72,7 @@ scripts/stop.sh                        # stop the instance this worktree started
 
 Each run builds the app and the harness first. Output on success ends with
 `e2e <scenario>: PASS`. A failure prints `e2e FAIL: ...` and exits 1. A missing
-permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). The owner's installed release does not block e2e.
+permission exits 3. When the owner or another app types, clicks or scrolls during a run, it prints `e2e INCONCLUSIVE (environment, not a product failure): <reason>` and exits 5 (see "Safety" rule 7). A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). The owner's installed release does not block e2e.
 
 ## Screenshot of the panel
 
@@ -224,12 +224,14 @@ Scenarios filter by `processID`, so lines of other instances never count.
 5. **Fixture titles in reports.** Use only the fixture titles (Alpha, Beta,
    Gamma) in PRs, notes, and reports. Keep real window titles local.
 6. **Short scenarios.** The owner may be at the Mac, so keep each scenario short.
+7. **INCONCLUSIVE needs proof of foreign input (exit 5).** On each failure, `e2e.sh` runs `mtte2e interference`. It compares the system-wide HID counters (`CGEventSource.counterForEventType`: key-down, mouse-down, scroll; no Input Monitoring needed) with the values at scenario start, minus the key-downs that the harness posted (a ledger file `build/e2e-posted-keys`, one line per posted key-down). Any foreign key press, click or scroll makes the run print `e2e INCONCLUSIVE (environment, not a product failure): <reason>` and exit 5. A foreign front app alone is a **FAIL**, with the hint `another app is in front (pid N)`: a switcher bug can bring the terminal to the front. `soft_eq` samples this at the first failed check. `panelspeed` also counts foreign input per press (own key-downs come from the poster counter). Not counted: mouse moves (a still mouse is not proven to give zero moves). Decision logic: `mtte2e/Interference.swift` (`judgeFailure`), test `minimalttabTests/InterferenceTests.swift`; shell path: `scripts/e2e-verdict.sh`, test `scripts/tests/e2e-verdict.test.sh` (stubbed helper).
 
 ## Troubleshooting
 
 | Symptom | Cause and fix |
 |---|---|
 | `e2e BLOCKED` exit 3 | The named app (`mtte2e.app` or `MinimAltTab Dev.app`) has no System & App Protection Override. Add it once (see Prerequisites). Do not grant the terminal. |
+| `e2e INCONCLUSIVE` exit 5 | The owner or another app typed, clicked or scrolled during the run. Run again and keep still. Not a product bug. |
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |
