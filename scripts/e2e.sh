@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace|toggle3|multiapp|hiddenapp]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -325,7 +325,7 @@ scenario_switch() {
   soft_eq "$(e2e front --field title)" "Alpha" "front window after Option+Tab"
   soft_eq "$(e2e front --field pid)" "$pid" "front app after Option+Tab"
 
-  echo "case 0: quick toggle (MRU): focus Alpha, focus Beta, Option+Tab once and release"
+  echo "case 4: quick toggle (MRU): focus Alpha, focus Beta, Option+Tab once and release"
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
   sleep 1
   e2e activate "$FIXTURE_BUNDLE_ID" Beta --pid "$pid" >/dev/null
@@ -779,10 +779,91 @@ scenario_offspace() {
   echo "e2e offspace: PASS"
 }
 
+# Focus a window of one fixture app by pid, then wait for it to be the front window.
+focus_fixture_window() {
+  local title="$1" pid="$2"
+  e2e activate "$FIXTURE_BUNDLE_ID" "$title" --pid "$pid" >/dev/null
+  wait_front_title "$title" || die "$title did not become the front window"
+  sleep 1
+}
+
+# Option+Tab and release, with the key guard on the given front pid.
+switch_keys() {
+  e2e keys opt-down tab opt-up --expect-front-pid "$1" >/dev/null
+}
+
+# Three windows: focus Gamma, then Beta. Option+Tab once goes to Gamma, the one before.
+scenario_toggle3() {
+  start_instance_ready
+  local pid
+  start_fixture_front "Alpha,Beta,Gamma"
+  pid="$(fixture_pid)"
+  focus_fixture_window Alpha "$pid"
+  focus_fixture_window Gamma "$pid"
+  focus_fixture_window Beta "$pid"
+  switch_keys "$pid"
+  wait_front_title Gamma || true
+  soft_eq "$(e2e front --field title)" "Gamma" "front window after the quick toggle with 3 windows"
+  switch_keys "$pid"
+  wait_front_title Beta || true
+  soft_eq "$(e2e front --field title)" "Beta" "second quick toggle goes back to Beta"
+  e2e modifiers
+  soft_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  [ "$FAILURES" = 0 ] || die "toggle3: $FAILURES assertion(s) failed"
+  echo "e2e toggle3: PASS"
+}
+
+# Two fixture apps, one window each: Option+Tab goes to the window of the other app, and back.
+scenario_multiapp() {
+  start_instance_ready
+  local pid1 pid2
+  start_fixture_front "Alpha"
+  pid1="$(fixture_pid)"
+  pid2="$(start_second_fixture "Gamma")"
+  sleep 1
+  focus_fixture_window Alpha "$pid1"
+  focus_fixture_window Gamma "$pid2"
+  switch_keys "$pid2"
+  wait_front_title Alpha || true
+  soft_eq "$(e2e front --field title)" "Alpha" "front window after Option+Tab across apps"
+  soft_eq "$(e2e front --field pid)" "$pid1" "front app is the first fixture"
+  switch_keys "$pid1"
+  wait_front_title Gamma || true
+  soft_eq "$(e2e front --field title)" "Gamma" "Option+Tab goes back to the second app"
+  soft_eq "$(e2e front --field pid)" "$pid2" "front app is the second fixture"
+  e2e modifiers
+  soft_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  [ "$FAILURES" = 0 ] || die "multiapp: $FAILURES assertion(s) failed"
+  echo "e2e multiapp: PASS"
+}
+
+# The app of the target window is hidden. Option+Tab unhides it and fronts the window.
+scenario_hiddenapp() {
+  start_instance_ready
+  local pid1 pid2
+  start_fixture_front "Alpha"
+  pid1="$(fixture_pid)"
+  pid2="$(start_second_fixture "Gamma")"
+  sleep 1
+  focus_fixture_window Alpha "$pid1"
+  focus_fixture_window Gamma "$pid2"
+  e2e fixture hide --pid "$pid1" >/dev/null
+  sleep 1.5
+  soft_eq "$(e2e windows "$FIXTURE_BUNDLE_ID" --pid "$pid1" --field isHidden 2>/dev/null || echo unknown)" "true"     "first fixture is hidden before the switch"
+  switch_keys "$pid2"
+  wait_front_title Alpha || true
+  soft_eq "$(e2e front --field title)" "Alpha" "front window after Option+Tab to a hidden app"
+  soft_eq "$(e2e front --field pid)" "$pid1" "front app is the unhidden fixture"
+  e2e modifiers
+  soft_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  [ "$FAILURES" = 0 ] || die "hiddenapp: $FAILURES assertion(s) failed"
+  echo "e2e hiddenapp: PASS"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | about | updates) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, about, updates)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | about | updates | toggle3 | multiapp | hiddenapp) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, about, updates, toggle3, multiapp, hiddenapp)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

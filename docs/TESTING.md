@@ -55,6 +55,9 @@ scripts/e2e.sh offspace   # 2 fixture windows in full screen (own Spaces): held 
 scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
+scripts/e2e.sh toggle3    # quick toggle with 3 windows
+scripts/e2e.sh multiapp   # Option+Tab across two fixture apps
+scripts/e2e.sh hiddenapp  # Option+Tab to a window of a hidden app
 scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.read
 scripts/e2e.sh startup    # start-up order of stacked fixture windows
 scripts/e2e.sh record     # record AX state of the fixture into build/records
@@ -107,6 +110,9 @@ Spaces and full screen are not scriptable, so no scenario covers a window on ano
 | `panel` | Starts MinimAltTab and the fixture with Alpha and Beta. Minimizes Beta and fronts Alpha. Then `fixture.sh busy on` and `open` of Gamma, Delta and Epsilon: these new windows keep their AX role reads slow for 1.2 s, so MinimAltTab gets -25204 on the role read while the window list read works. After `busy off`, it fronts Alpha, presses Option+Tab and reads `cache.snapshot`. The fixture must have 5 cached windows (`per_app=<pid>:5`). With the old `AppWorker` it has 2. Then it opens 9 more fixture windows and presses Option+Tab again: `panel.shown` has `raw` of 14 or more, `listed` equal to `raw`, and `visible` between 12 and `listed`. The run fails when the fixture is not frontmost (another app took focus); run it again. |
 | `coverage` | Starts two fixture apps (two PIDs): Alpha and Beta, Gamma and Delta. Minimizes Beta and Delta, then hides the second app. The dump must list all four with the right flags: Alpha normal; Beta minimized; Gamma hidden; Delta minimized and hidden. |
 | `switch` | Starts MinimAltTab and the fixture with "Alpha" and "Beta". With Beta in front, Option+Tab and release makes Alpha the front window; so does the quick toggle after focusing Alpha, then Beta. With Alpha minimized, Option+Tab and release restores and fronts Alpha. Option+Tab, Tab, Shift+Tab and release also fronts Alpha. `keys` checks the front PID before each key event. |
+| `toggle3` | Fixture with Alpha, Beta, Gamma. Focus Alpha, Gamma, Beta. Option+Tab and release fronts Gamma; a second one fronts Beta. |
+| `multiapp` | Two fixture apps, one window each (Alpha and Gamma). Focus Alpha, then Gamma. Option+Tab fronts Alpha of the other app; the next one fronts Gamma. |
+| `hiddenapp` | As `multiapp`, but the first app is hidden (`isHidden` true) before Option+Tab. The switch unhides it and fronts Alpha. |
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
