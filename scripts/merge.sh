@@ -34,9 +34,9 @@ decide() {
   out="$(jq -r -L "$SCRIPT_DIR" --arg mode "$mode" '
     include "review";
     include "required-checks";
-    def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
+    def unchecked: (.body // "") | gsub("(?s)(```|~~~).*?(```|~~~)"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
-    def checked: (.body // "") | gsub("(?s)```.*?```"; "")
+    def checked: (.body // "") | gsub("(?s)(```|~~~).*?(```|~~~)"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[[xX]\\]");
     . as $s
     | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r

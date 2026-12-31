@@ -197,6 +197,7 @@ squash_merge
 extra_commit
 out="$(cd "$E/repo" && scripts/close.sh t-2 --reason finished --went-wrong "w" --slowed nothing --change nothing --dry-run 2>&1)"
 grep -q 'push -u --force-with-lease' <<<"$out" || { echo "FAIL: dry run hides the force push" >&2; fails=$((fails + 1)); }
+grep -q -- '- \[x\] step check for t-2 recorded in docs/retros/' <<<"$out" || { echo "FAIL: PR body has no checked step-check item" >&2; fails=$((fails + 1)); }
 eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" 2 "dry run changes nothing"
 
 if [ "$fails" -gt 0 ]; then echo "$fails failure(s)" >&2; exit 1; fi
