@@ -23,10 +23,12 @@
       while Date() < deadline {
         RunLoop.main.run(until: Date().addingTimeInterval(0.05))
       }
-      let report = ledger.report
-      if !report.isEmpty {
-        FileHandle.standardError.write(Data(report.utf8))
-        if !arguments.contains("--allow-ax-failures") { return axFailureExitCode }
+      let decision = ledger.decision(required: requiredPids(in: arguments))
+      if !decision.report.isEmpty {
+        FileHandle.standardError.write(Data(decision.report.utf8))
+        if !decision.blocking.isEmpty && !arguments.contains("--allow-ax-failures") {
+          return axFailureExitCode
+        }
       }
       do {
         FileHandle.standardOutput.write(try WindowDump.make(from: store.cache).jsonData())
@@ -36,6 +38,17 @@
         FileHandle.standardError.write(Data("dump failed: \(error)\n".utf8))
         return 1
       }
+    }
+
+    /// `--require-pid <pid>` (repeatable): only a failed read of these pids fails the dump.
+    /// A failure in another app prints as a note. Without it every app is required.
+    private static func requiredPids(in arguments: [String]) -> Set<Int32>? {
+      var pids = Set<Int32>()
+      for (index, argument) in arguments.enumerated()
+      where argument == "--require-pid" && index + 1 < arguments.count {
+        if let pid = Int32(arguments[index + 1]) { pids.insert(pid) }
+      }
+      return pids.isEmpty ? nil : pids
     }
 
     /// `--allow-ax-failures` prints the dump and exits 0 after the same stderr report.
@@ -53,10 +66,10 @@
     private let lock = NSLock()
     private var ledger = AXReadLedger()
 
-    var report: String {
+    func decision(required: Set<Int32>?) -> AXReadLedger.Decision {
       lock.lock()
       defer { lock.unlock() }
-      return ledger.report
+      return ledger.decide(required: required)
     }
 
     private func update(_ change: (inout AXReadLedger) -> Void) {

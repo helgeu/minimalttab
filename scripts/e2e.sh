@@ -116,6 +116,23 @@ fx() {
   "$ROOT/scripts/fixture.sh" "$@"
 }
 
+# The dump fails only when the pids that the scenario needs cannot be read: the fixture,
+# the running MinimAltTab (if any) and each `--also-pid`. A hung foreign app is a note.
+# Usage: run_dump_required [--also-pid N]... [dump args]
+run_dump_required() {
+  local pids=() instance
+  pids+=("$(fixture_pid)")
+  instance="$(recorded_instance)"
+  [ -z "$instance" ] || pids+=("$instance")
+  while [ "${1:-}" = "--also-pid" ]; do
+    pids+=("$2")
+    shift 2
+  done
+  local args=() pid
+  for pid in "${pids[@]}"; do args+=(--require-pid "$pid"); done
+  run_dump "${args[@]}" "$@"
+}
+
 e2e() {
   run_e2e "$@" --ledger "$E2E_LEDGER"
 }
@@ -174,7 +191,7 @@ send_keys_refocus() {
 dump_field() {
   local title="$1" field="$2"
   local dump="$ROOT/build/dump-field.json"
-  run_dump >"$dump" || { echo "missing"; return 0; }
+  run_dump_required >"$dump" || { echo "dump-failed"; echo "  FAIL: dump failed for $title $field (see stderr above)" >&2; return 0; }
   "$E2E_TOOL" dump-window "$title" --pid "$(fixture_pid)" --field "$field" <"$dump" \
     2>/dev/null || echo "missing"
 }
@@ -247,7 +264,7 @@ scenario_smoke() {
     "minimized windows"
 
   local dump
-  dump="$(run_dump)"
+  dump="$(run_dump_required)"
   assert_eq "$(echo "$dump" | plutil -extract schemaVersion raw -o - -)" "1" "dump schemaVersion"
 
   check_status_item
@@ -451,7 +468,7 @@ scenario_mru() {
   local pid out="$ROOT/build/mru-dump.json"
   pid="$(fixture_pid)"
   sleep 1
-  run_dump --settle 8 >"$out" &
+  run_dump_required --settle 8 >"$out" &
   local dump_pid=$!
   sleep 3
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
@@ -463,7 +480,7 @@ scenario_mru() {
   soft_eq "$(plutil -extract mru.0.title raw -o - "$out")" "Beta" "mru[0]"
   soft_eq "$(plutil -extract mru.1.title raw -o - "$out")" "Alpha" "mru[1]"
 
-  run_dump --settle 8 >"$out" &
+  run_dump_required --settle 8 >"$out" &
   dump_pid=$!
   sleep 3
   e2e activate "$FIXTURE_BUNDLE_ID" Alpha --pid "$pid" >/dev/null
@@ -513,7 +530,7 @@ scenario_startup() {
     e2e activate "$FIXTURE_BUNDLE_ID" "$title" --pid "$pid" >/dev/null
     sleep 1
   done
-  run_dump --settle 5 >"$out" || die "startup: dump failed"
+  run_dump_required --settle 5 >"$out" || die "startup: dump failed"
   for i in $(seq 0 40); do
     [ "$(plutil -extract "mru.$i.pid" raw -o - "$out" 2>/dev/null || echo end)" = "end" ] && break
     if [ "$(plutil -extract "mru.$i.pid" raw -o - "$out")" = "$pid" ]; then
@@ -760,7 +777,7 @@ scenario_coverage() {
   e2e fixture minimize Delta --pid "$pid2" >/dev/null
   e2e fixture hide --pid "$pid2" >/dev/null
   for attempt in $(seq 1 8); do
-    run_dump --settle 3 >"$COVERAGE_DUMP" || die "coverage: dump failed (permission or AX read failure; see stderr above)"
+    run_dump_required --also-pid "$pid2" --settle 3 >"$COVERAGE_DUMP" || die "coverage: dump failed (permission or AX read failure; see stderr above)"
     state="$(states)"
     [ "$state" = "$expected" ] && break
     echo "  attempt $attempt: not yet ($state)"
