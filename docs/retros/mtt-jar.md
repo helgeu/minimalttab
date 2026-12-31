@@ -76,3 +76,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: check.sh runs took over 10 minutes with many agents in parallel
 - Change: nothing
+
+## 2027-01-01 mtt-jar.25: WindowCacheStoreTests: focus test fails (XCTUnwrap) when there is no frontmost app, e.g. headless CI; use XCTSkip
+- Went wrong: nothing
+- Slowed us: check.sh runs took over 10 minutes with many agents in parallel
+- Change: nothing
