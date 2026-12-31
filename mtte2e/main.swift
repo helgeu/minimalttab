@@ -151,7 +151,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|top-window|close-windows"
+        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|status-item|top-window|close-windows"
     )
   }
   let rest = Array(args.dropFirst())
@@ -333,6 +333,31 @@ func run(_ args: [String]) throws {
       throw Failure(message: "could not press \(title) (\(done.rawValue))")
     }
     emit(["pressed": title])
+  case "status-item":
+    // Size and position of the status item of --pid, for the smoke check.
+    try requireTrusted()
+    guard let pid = requestedPid else { throw Failure(message: "usage: status-item --pid <pid>") }
+    let axApp = AXUIElementCreateApplication(pid)
+    guard let bar: AXUIElement = axValue(axApp, "AXExtrasMenuBar"),
+      let extras: [AXUIElement] = axValue(bar, kAXChildrenAttribute), let item = extras.first
+    else { throw Failure(message: "no status item for pid \(pid)") }
+    var size = CGSize.zero
+    var origin = CGPoint.zero
+    if let v: AXValue = axValue(item, kAXSizeAttribute) { AXValueGetValue(v, .cgSize, &size) }
+    if let v: AXValue = axValue(item, kAXPositionAttribute) {
+      AXValueGetValue(v, .cgPoint, &origin)
+    }
+    let screens = NSScreen.screens.map { s -> CGRect in
+      // AX uses top-left origin on the primary screen; convert AppKit frames.
+      let top = NSScreen.screens[0].frame.maxY
+      return CGRect(
+        x: s.frame.minX, y: top - s.frame.maxY, width: s.frame.width, height: s.frame.height)
+    }
+    let frame = CGRect(origin: origin, size: size)
+    emit([
+      "width": size.width, "height": size.height, "x": origin.x, "y": origin.y,
+      "onScreen": screens.contains { $0.intersects(frame) },
+    ])
   case "top-window":
     // The frontmost on-screen window of layer 0. Floating windows of other apps (layer > 0,
     // such as Outlook) do not count. `--own <pid>` also counts the windows of that app at

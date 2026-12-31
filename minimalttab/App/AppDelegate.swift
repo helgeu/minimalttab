@@ -43,8 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     hotkey.onEffect = HotkeyObserver.observed(
       trace: trace, sink: sink, forward: { [switcher] in switcher.run($0) })
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    item.button?.image = NSImage(
-      systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
+    item.button?.image = statusImage()
     statusItem = item
     NotificationCenter.default.addObserver(
       forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
@@ -63,6 +62,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     rebuildMenu(monitor.state)
     updateServices(monitor.state)
     monitor.start()
+  }
+
+  /// The dog face template image. The system symbol takes over when the asset fails to load.
+  private func statusImage() -> NSImage? {
+    let dog = NSImage(named: "StatusIcon")
+    switch StatusIcon.choose(dogLoaded: dog != nil) {
+    case .dog:
+      dog?.isTemplate = true
+      dog?.accessibilityDescription = "MinimAltTab"
+      return dog
+    case .fallbackSymbol:
+      sink.event(.statusIconFallback)
+      return NSImage(
+        systemSymbolName: "rectangle.on.rectangle", accessibilityDescription: "MinimAltTab")
+    }
   }
 
   @objc func showAbout() {
