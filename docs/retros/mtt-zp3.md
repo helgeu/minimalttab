@@ -1,6 +1,6 @@
 # Step checks: mtt-zp3
 
-One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.md.
+One entry per issue closed through scripts/close.sh. Written by scripts/close.sh. Format: docs/ai/RETRO.md.
 
 ## 2026-12-28 mtt-zp3.4: Window cache: AX enumeration, AXObserver updates, filtering
 - Went wrong: PR #6 merged with an unchecked acceptance item; real macOS reports AXDialog for minimized/hidden windows (owner check failed, fix PR #8).
@@ -48,6 +48,6 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Change: nothing; check the next 3 hand-offs for a missing file.
 
 ## 2026-12-29 mtt-zp3.6: MRU tracking from focus changes
-- Went wrong: PR #23 review 1 said CHANGES REQUESTED for an open acceptance item (quick-toggle) that was already moved to mtt-zp3.7; no code finding.
+- Went wrong: PR #23 review 1 said CHANGES REQUESTED for an open acceptance item (quick-toggle); the reviewer asked to move it to mtt-zp3.7, and APPROVE followed after the move; no code finding.
 - Slowed us: One review round for a bookkeeping gap.
 - Change: Move acceptance items and update the PR body before requesting review.
