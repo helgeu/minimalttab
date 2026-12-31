@@ -48,6 +48,8 @@ BIN="$TMP/bin"
 FW="$TMP/app/Contents/Frameworks/Sparkle.framework"
 mkdir -p "$BIN" "$FW/Versions/B/Updater.app" "$TMP/app/Contents"
 touch "$FW/Versions/B/Autoupdate" "$TMP/app/Contents/Info.plist"
+mkdir -p "$TMP/app/Contents/MacOS"
+printf 'MZ\001\000harmless text\000' >"$TMP/app/Contents/MacOS/fake"
 # plutil stub: reads "key=value" lines from the fake Info.plist.
 # shellcheck disable=SC2016
 printf '#!/usr/bin/env bash\ngrep "^$2=" "${@: -1}" | cut -d= -f2-\ntest -n "$(grep "^$2=" "${@: -1}")"\n' >"$BIN/plutil"
@@ -84,6 +86,17 @@ rc=0; run_verify || rc=$?
 if [ "$rc" -ne 0 ] || ! has_out "ok: no get-task-allow"; then
   echo "FAIL: a clean stub app must pass (exit $rc)" >&2; fails=$((fails + 1))
 fi
+
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 0 ] || ! has_out "ok: no --demo-windows string in the binary"; then
+  echo "FAIL: a binary without the demo flag must pass (exit $rc)" >&2; fails=$((fails + 1))
+fi
+printf 'MZ\001\000junk\000--demo-windows\000more\000' >"$TMP/app/Contents/MacOS/fake"
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: binary contains the string --demo-windows"; then
+  echo "FAIL: a binary with the demo flag must fail (exit $rc)" >&2; fails=$((fails + 1))
+fi
+printf 'MZ\001\000harmless text\000' >"$TMP/app/Contents/MacOS/fake"
 
 rm -rf "$FW/Versions/B/XPCServices"; mkdir -p "$FW/Versions/B/XPCServices"
 rc=0; run_verify || rc=$?

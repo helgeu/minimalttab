@@ -43,6 +43,21 @@ verify_sparkle() {
   [ "$fails" -eq 0 ]
 }
 
+# $1 = app. Debug-only demo code must not reach the binary. Demo mode reads the
+# flag below; see DemoWindows.flag (one verbatim literal).
+DEMO_FLAG="--demo-windows"
+verify_no_demo_flag() {
+  local bin found=0 hits
+  for bin in "$1"/Contents/MacOS/*; do
+    [ -f "$bin" ] || continue
+    found=1
+    hits="$(strings -a "$bin" | grep -cF -- "$DEMO_FLAG" || true)"
+    if [ "$hits" -gt 0 ]; then echo "FAIL: binary contains the string $DEMO_FLAG"; return 1; fi
+  done
+  if [ "$found" -eq 0 ]; then echo "FAIL: no executable in Contents/MacOS"; return 1; fi
+  echo "ok: no $DEMO_FLAG string in the binary"
+}
+
 usage() { echo "usage: verify-release.sh <app> [--notarized]" >&2; }
 
 verify_main() {
@@ -73,6 +88,7 @@ verify_main() {
   elif has_get_task_allow <<<"$out"; then echo "FAIL: get-task-allow entitlement present"; fails=$((fails + 1)); else echo "ok: no get-task-allow"; fi
 
   if ! verify_sparkle "$app"; then fails=$((fails + 1)); fi
+  if ! verify_no_demo_flag "$app"; then fails=$((fails + 1)); fi
 
   if [ "$notarized" -eq 1 ]; then
     if out="$(spctl -vvv --assess --type exec "$app" 2>&1)"; then echo "ok: spctl assess"; else echo "FAIL: spctl assess"; echo "$out"; fails=$((fails + 1)); fi

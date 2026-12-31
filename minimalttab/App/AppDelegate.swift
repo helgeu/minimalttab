@@ -17,11 +17,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var updater: Updater?
   private let updateDot = makeUpdateDot()
   private var permission: PermissionState = .notAllowed
+  private var switcherFocuser: WindowFocusing {
+    #if DEBUG
+      if DemoWindows.isActive(CommandLine.arguments) { return NoFocus() }
+    #endif
+    return ObservedFocuser(
+      inner: WindowFocuser { [windowCache] in windowCache.worker(for: $0) }, sink: sink)
+  }
+  private var switcherWindows: () -> [WindowInfo] {
+    #if DEBUG
+      if DemoWindows.isActive(CommandLine.arguments) { return { DemoWindows.list } }
+    #endif
+    return PanelObserver.timed(by: sink) { [windowCache] in windowCache.cache.orderedWindows }
+  }
   private lazy var switcher = SwitcherController(
     panel: ObservedPanel(inner: SwitcherPanel(), sink: sink, trace: trace),
-    focuser: ObservedFocuser(
-      inner: WindowFocuser { [windowCache] in windowCache.worker(for: $0) }, sink: sink),
-    windows: PanelObserver.timed(by: sink) { [windowCache] in windowCache.cache.orderedWindows },
+    focuser: switcherFocuser,
+    windows: switcherWindows,
     screen: { [weak self] in self?.panelScreen() },
     didShow: PanelObserver.observed(
       by: sink, cache: { [windowCache] in windowCache.cache },
