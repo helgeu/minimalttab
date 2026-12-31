@@ -26,3 +26,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: the owner did not know what the backup step meant
 - Slowed us: one explanation round
 - Change: explain the purpose of a key before asking the owner to store it
+
+## 2026-12-31 mtt-ale.23.6: Auto-update 4: menu items, opt-in toggle, gentle update reminder
+- Went wrong: nothing
+- Slowed us: PR #112 got a docs/PLAN.md conflict once #110 merged; it needs a manual merge and a fresh review
+- Change: nothing
