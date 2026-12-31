@@ -148,6 +148,8 @@ not closed it, also when the app stops listing it (for example after a full-scre
 opens a new Space). A window that MinimAltTab never saw on the current Space can be missing.
 This can differ per app. macOS has no public way to list such windows.
 
+**Why does a window on another Space show in the list?** The list holds every relevant window of every Space and display, so you can reach a window without a Space switch first. Choose the row and macOS switches to that Space.
+
 **Why is there no App Store version?** The App Sandbox blocks the window API that the
 app needs.
 

@@ -42,6 +42,7 @@
 
 - **Focus changes of background apps are ignored on purpose.** `WindowCacheStore` drops a focused-window change when the app is not frontmost. A background app that raises a window (a dialog, a notification) is not a user focus, so it must not reorder the MRU list. The app is read again on `didActivateApplication`.
 - **Clear the focus centre on any failed focus read.** `AppWorker.requestFocusRead` delivers `nil` for every failure, not only for "no focused window". Otherwise the old centre stays and "Active display" picks a stale display.
+- **A full-screen Space hides other windows from `kAXWindowsAttribute`.** While a full-screen Space is active, the call lists only the on-screen windows. Evidence 2026-12-31: a fresh dump had 11 rows against 28 after the owner left full screen. The worker keeps known and created windows (`OffSpaceKeep`) and reads all apps again on Space change and on activation. A window that no app listed since start can stay missing until the owner leaves full screen (mtt-bom.8).
 
 ## Test harness
 
