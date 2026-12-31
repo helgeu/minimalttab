@@ -37,6 +37,7 @@ final class AppWorker: @unchecked Sendable {
   private var windowSubscriptions: [UInt64: SubscriptionRetry] = [:]
   private var subscriptionRounds = RetryRounds(limit: SubscriptionRetry.maxRounds)
   private var roleRounds = RetryRounds(limit: nil)
+  private var deminiaturizeSubscribed: Set<UInt64> = []
   private var lastRoles: [UInt64: String] = [:]
   private var lastAttributes: [UInt64: KeptAttributes] = [:]
   private var refreshSlot = RefreshSlot()
@@ -161,17 +162,18 @@ final class AppWorker: @unchecked Sendable {
         report(.focusTargetGone)
         return
       }
-      for step in steps { run(step, on: window) }
+      for step in steps { run(step, on: window, id: id) }
     }
   }
 
-  private func run(_ step: FocusStep, on window: AXUIElement) {
+  private func run(_ step: FocusStep, on window: AXUIElement, id: UInt64) {
     switch step {
     case .unhideApp:
       return
     case .unminimize:
+      UnminimizeWait.drain { deminiaturized.wait(timeout: .now()) == .success }
       AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-      waitUntilNotMinimized(window)
+      waitUntilNotMinimized(window, subscribed: deminiaturizeSubscribed.contains(id))
     case .raise:
       AXUIElementPerformAction(window, kAXRaiseAction as CFString)
     case .makeMain:
@@ -183,13 +185,14 @@ final class AppWorker: @unchecked Sendable {
 
   /// Waits for the deminiaturized notification. Each wake-up reads the state again,
   /// so a notification that came early or for another window does no harm.
-  private func waitUntilNotMinimized(_ window: AXUIElement) {
+  private func waitUntilNotMinimized(_ window: AXUIElement, subscribed: Bool) {
     let start = DispatchTime.now()
     while true {
       let nanos = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
       let elapsed = Int(nanos / 1_000_000)
       switch UnminimizeWait.decide(
-        minimized: bool(window, kAXMinimizedAttribute).value, elapsedMilliseconds: elapsed)
+        minimized: bool(window, kAXMinimizedAttribute).value, elapsedMilliseconds: elapsed,
+        subscribed: subscribed)
       {
       case .done, .timedOut:
         return
@@ -226,6 +229,9 @@ final class AppWorker: @unchecked Sendable {
     known = entries
     destroyed = destroyed.filter { gone in entries.contains { CFEqual($0.element, gone) } }
     windowSubscriptions = windowSubscriptions.filter { id, _ in entries.contains { $0.id == id } }
+    deminiaturizeSubscribed = deminiaturizeSubscribed.filter { id in
+      entries.contains { $0.id == id }
+    }
     resubscribe()
     let resolution = WindowReadRetry.resolve(
       reads: entries.map { info(for: $0.element, id: $0.id) }, lastKnown: lastRoles,
@@ -308,12 +314,19 @@ final class AppWorker: @unchecked Sendable {
   }
 
   /// Subscribes to the names that are still pending. Failures that can heal stay pending.
-  private func subscribe(to element: AXUIElement, _ tracker: inout SubscriptionRetry) {
+  private func subscribe(
+    to element: AXUIElement, _ tracker: inout SubscriptionRetry, windowID: UInt64? = nil
+  ) {
     guard let observer else { return }
     let refcon = Unmanaged.passUnretained(self).toOpaque()
     for name in tracker.pending {
       let code = AXObserverAddNotification(observer, element, name as CFString, refcon).rawValue
       tracker.record(name, code: code)
+      if let windowID, name == kAXWindowDeminiaturizedNotification,
+        SubscriptionRetry.succeeded.contains(code)
+      {
+        deminiaturizeSubscribed.insert(windowID)
+      }
       if !SubscriptionRetry.succeeded.contains(code) {
         report(.subscribeFailed(notification: name, code: code))
       }
@@ -324,7 +337,7 @@ final class AppWorker: @unchecked Sendable {
     subscribe(to: app, &appSubscriptions)
     for entry in known {
       guard var tracker = windowSubscriptions[entry.id], !tracker.isComplete else { continue }
-      subscribe(to: entry.element, &tracker)
+      subscribe(to: entry.element, &tracker, windowID: entry.id)
       windowSubscriptions[entry.id] = tracker
     }
     let incomplete =
