@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace|orderout|toggle3|multiapp|hiddenapp]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace|orderout|toggle3|multiapp|hiddenapp|screenshot]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -947,10 +947,50 @@ scenario_panelspeed() {
   echo "e2e panelspeed: PASS"
 }
 
+# Opens the panel and saves a PNG of it (docs/TESTING.md "Screenshot of the panel").
+# Fixture windows by default; MTT_SHOT_LIVE=1 shows the real windows of the owner.
+scenario_screenshot() {
+  e2e capture --check >/dev/null || {
+    echo "e2e BLOCKED: mtte2e.app has no Screen Recording permission (see docs/TESTING.md, Screenshot of the panel)." >&2
+    exit 3
+  }
+  start_instance_ready
+  local app_pid front keys_pid out_dir="${TMPDIR:?}opencode" out
+  app_pid="$(recorded_instance)"
+  mkdir -p "$out_dir"
+  if [ "${MTT_SHOT_LIVE:-}" = "1" ]; then
+    out="${MTT_SHOT_OUT:-$out_dir/panel-live.png}"
+    front="$(e2e front --field pid)"
+    ps -p "$front" -o comm= 2>/dev/null | grep -q loginwindow && die "loginwindow is in front: the Mac is locked"
+    sleep 3
+  else
+    out="${MTT_SHOT_OUT:-$out_dir/panel.png}"
+    local pid1 pid2
+    start_fixture_front "Alpha,Beta"
+    pid1="$(fixture_pid)"
+    pid2="$(start_second_fixture "Gamma,Delta")"
+    sleep 1
+    focus_fixture_window Alpha "$pid1"
+    focus_fixture_window Gamma "$pid2"
+    focus_fixture_window Beta "$pid1"
+    focus_fixture_window Delta "$pid2"
+    front="$pid2"
+  fi
+  e2e keys opt-down tab opt-up --delay-ms 5000 --expect-front-pid "$front" >/dev/null &
+  keys_pid=$!
+  sleep 1.5
+  e2e capture --pid "$app_pid" --out "$out" || die "capture failed"
+  wait "$keys_pid" || true
+  e2e modifiers
+  soft_eq "$(e2e modifiers --field option)" "false" "option key stuck"
+  [ "$FAILURES" = 0 ] || die "screenshot: $FAILURES assertion(s) failed"
+  echo "e2e screenshot: $out"
+}
+
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | orderout | about | updates | toggle3 | multiapp | hiddenapp | panelspeed) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, orderout, about, updates, toggle3, multiapp, hiddenapp, panelspeed)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | orderout | about | updates | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, orderout, about, updates, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT
