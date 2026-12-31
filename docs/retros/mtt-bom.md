@@ -11,3 +11,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The first review found a duplicate-row bug (two created notifications); fixed before merge.
 - Slowed us: The vale hook rejected the first commit; the 72-character subject limit rejected a later one.
 - Change: nothing
+
+## 2026-12-31 mtt-bom.6: Docs: all windows, always (PLAN, GOTCHAS, README FAQ)
+- Went wrong: The first review found a README overclaim; fixed before merge.
+- Slowed us: check.sh runs took over 10 minutes with many agents in parallel.
+- Change: nothing
