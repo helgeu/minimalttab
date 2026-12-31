@@ -21,3 +21,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: The owner decision round.
 - Change: nothing
+
+## 2026-12-31 mtt-ale.23.4: Your action: create the Sparkle update signing key (one script run)
+- Went wrong: the owner did not know what the backup step meant
+- Slowed us: one explanation round
+- Change: explain the purpose of a key before asking the owner to store it
