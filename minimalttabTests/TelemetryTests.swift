@@ -12,6 +12,7 @@ final class TelemetryTests: XCTestCase {
         version: AppVersion("1.2.3"), build: AppVersion("1.2"),
         macos: AppVersion(parts: [27, 2, 1])),
       .cacheChange(total: Count(5)),
+      .spaceChanged(apps: Count(9)),
       .cacheSeeded(onScreen: Count(6), numbers: .available),
       .hotkeyEffect(.select(step: -2)),
       .tapCreated, .tapFailed, .tapDisabled(reason: .userInput), .tapStopped,
@@ -47,7 +48,7 @@ final class TelemetryTests: XCTestCase {
     case .cacheStarted, .cacheSnapshot, .cacheGap, .appLaunched, .appTerminated, .axRead,
       .axReadFailed,
       .axRoleReadFailed, .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown,
-      .appStarted, .cacheChange,
+      .appStarted, .cacheChange, .spaceChanged,
       .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect, .focus,
       .focusObserved,
       .focusTargetGone, .permissionChanged, .settingsOpenFailed, .loginItemFailed,
@@ -69,6 +70,10 @@ final class TelemetryTests: XCTestCase {
         pid: Pid(7), app: AppName(safari), windows: Count(3), ms: Milliseconds(41)
       ).message,
       "evt=ax.read pid=7 app=Safari windows=3 ms=41")
+  }
+
+  func testSpaceChangedLine() {
+    XCTAssertEqual(TelemetryEvent.spaceChanged(apps: Count(9)).message, "evt=space.changed apps=9")
   }
 
   func testSnapshotListsUseDashWhenEmpty() {
