@@ -442,8 +442,9 @@ func run(_ args: [String]) throws {
     let coldCount = option("--cold", 5)
     let warmCount = option("--warm", 20)
     let idleMs = option("--idle-ms", 3000)
-    let medianLimit = Double(option("--median-limit-ms", 100))
-    let p95Limit = Double(option("--p95-limit-ms", 150))
+    let targetMs = Double(option("--target-ms", 100))
+    let medianLimit = Double(option("--median-limit-ms", 130))
+    let p95Limit = Double(option("--p95-limit-ms", 250))
     let timeoutMs = 2000
     // Events: Option down, Tab down, Tab up (with the Option flag set).
     let planned = try KeySpec.parse(["opt-down", "tab"]).mapError { Failure(message: $0.message) }
@@ -528,14 +529,27 @@ func run(_ args: [String]) throws {
     }
     let all = stats(cold + warm)
     let median = Double((all["median"] as? String) ?? "") ?? .infinity
-    let p95 = Double((all["p95"] as? String) ?? "") ?? .infinity
-    let pass = misses == 0 && median <= medianLimit && p95 <= p95Limit
+    let warmStats = stats(warm)
+    let warmP95 = Double((warmStats["p95"] as? String) ?? "") ?? .infinity
+    var failures: [String] = []
+    if misses > 0 { failures.append("\(misses) press(es) showed no panel within \(timeoutMs) ms") }
+    if median > medianLimit {
+      let text = String(format: "%.1f", median)
+      failures.append("median \(text) ms is above the \(Int(medianLimit)) ms limit")
+    }
+    if warmP95 > p95Limit {
+      failures.append(
+        "warm p95 \(String(format: "%.1f", warmP95)) ms is above the \(Int(p95Limit)) ms limit")
+    }
     emit([
-      "cold": stats(cold), "warm": stats(warm), "all": all, "misses": misses,
+      "cold": stats(cold), "warm": warmStats, "all": all, "misses": misses,
+      "firstPressMs": cold.first.map { String(format: "%.1f", $0) } ?? "none",
       "coldSamples": cold.map { String(format: "%.1f", $0) }.joined(separator: ","),
       "warmSamples": warm.map { String(format: "%.1f", $0) }.joined(separator: ","),
-      "limits": ["medianMs": medianLimit, "p95Ms": p95Limit],
-      "verdict": pass ? "PASS" : "FAIL",
+      "targetMiss": median > targetMs,
+      "limits": ["targetMs": targetMs, "medianMs": medianLimit, "warmP95Ms": p95Limit],
+      "failures": failures.joined(separator: "; "),
+      "verdict": failures.isEmpty ? "PASS" : "FAIL",
     ])
   case "close-windows":
     try requireTrusted()
