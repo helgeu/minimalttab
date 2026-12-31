@@ -87,7 +87,6 @@ final class PermissionMonitor {
   private func updatePolling() {
     timer?.invalidate()
     timer = nil
-    guard Permission.shouldPoll(for: state) else { return }
     let interval = Permission.pollInterval(for: state)
     timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
       MainActor.assumeIsolated { self?.refresh() }

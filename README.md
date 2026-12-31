@@ -67,6 +67,7 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 | Command or Control (panel open) | Close the panel. No change. |
 
 - The most recent window is first. The list wraps around.
+- A window that never got focus goes behind the used windows, in the order it appeared.
 - The panel grows with the window list, up to 80% of the display height, and at least 12
   rows (fewer on a display too short for 12). If more windows exist, the panel shows `↑ N more` and `↓ N more` lines for
   the windows above and below the visible rows. The rows scroll with the selection.
@@ -127,6 +128,8 @@ Without Homebrew:
 ## Troubleshooting and FAQ
 
 **The menu says Not allowed.** Follow "First run". Use the setting name for your macOS version.
+If you remove MinimAltTab from the list while it runs, the menu shows Not allowed within 5 seconds
+and Option+Tab stops. Allow it again; the menu shows Allowed within 2 seconds.
 
 **The menu says Allowed, but Option+Tab does nothing.** MinimAltTab turns its key
 listener on again when macOS stops it. If it still does nothing, quit

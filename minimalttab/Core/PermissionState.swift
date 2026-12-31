@@ -56,11 +56,6 @@ enum Permission {
     state == .notAllowed
   }
 
-  /// Polling never stops. A revoke while the app runs shows up at the next poll.
-  static func shouldPoll(for state: PermissionState) -> Bool {
-    true
-  }
-
   /// Seconds between checks. Fast while waiting for a grant; slow once allowed.
   static func pollInterval(for state: PermissionState) -> Double {
     state == .notAllowed ? 2 : 5

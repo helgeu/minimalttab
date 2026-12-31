@@ -52,6 +52,7 @@ scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
 scripts/e2e.sh panel      # running app lists windows that were never focused
 scripts/e2e.sh offspace   # 2 fixture windows in full screen (own Spaces): held AX elements still answer, cache keeps them, a closed window drops
+scripts/e2e.sh orderout   # fixture hides a window with orderOut: the cache drops it; shown again, it returns
 scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
 scripts/e2e.sh switch     # Option+Tab then release focuses the other window
@@ -275,6 +276,14 @@ Setup: run `scripts/reset-permissions.sh`.
    open-settings item is gone. You did not restart the app.
 7. Run `scripts/run.sh` again (rebuild). The menu still shows `Allowed`.
    No new prompt appears.
+8. Revoke: in System Settings, remove or switch off MinimAltTab in `<pane>`. Wait
+   5 seconds (the poll interval while allowed). Open the menu. It shows
+   `<pane>: Not allowed` and `Open <pane> Settings…`. Option+Tab does nothing.
+   The menu is the same one you clicked: open it before the 5 seconds end and
+   keep it open; the items change in place.
+9. Re-grant: allow MinimAltTab in `<pane>` again. Wait 2 seconds (the poll
+   interval while not allowed). The menu shows `<pane>: Allowed`, the
+   open-settings item is gone, and Option+Tab works. You did not restart the app.
 
 ## When must I allow MinimAltTab again?
 

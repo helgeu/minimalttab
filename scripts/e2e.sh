@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace|toggle3|multiapp|hiddenapp]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace|orderout|toggle3|multiapp|hiddenapp]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -797,6 +797,43 @@ scenario_offspace() {
   echo "e2e offspace: PASS"
 }
 
+# A window that the app hides with orderOut (Slack does this on Command+W) must leave the
+# cache, while the cache keeps windows that are only on another Space (mtt-jar.8).
+# AppKit invalidates the AX element of an orderOut window (-25202), so the cache drops it.
+scenario_orderout() {
+  start_instance_ready
+  local app_pid pid count
+  app_pid="$(recorded_instance)"
+  fx start "Alpha,Beta,Gamma"
+  pid="$(fixture_pid)"
+  sleep 3
+  cached_count() {
+    local before after
+    before="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+    ensure_fixture_front_any "$pid"
+    send_keys opt-down tab esc opt-up
+    for _ in $(seq 1 40); do
+      after="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+      [ "$after" -gt "$before" ] && break
+      sleep 0.25
+    done
+    telemetry_log "$app_pid" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
+      | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p"
+  }
+  count="$(cached_count)"
+  soft_eq "${count:-none}" "3" "before orderOut: cached fixture windows"
+  fx orderout Alpha
+  sleep 2
+  count="$(cached_count)"
+  soft_eq "${count:-none}" "2" "after orderOut of Alpha: the hidden window left the cache"
+  fx orderin Alpha
+  sleep 2
+  count="$(cached_count)"
+  soft_eq "${count:-none}" "3" "after Alpha is shown again: cached fixture windows"
+  [ "$FAILURES" = 0 ] || die "orderout: $FAILURES assertion(s) failed"
+  echo "e2e orderout: PASS"
+}
+
 # Focus a window of one fixture app by pid, then wait for it to be the front window.
 focus_fixture_window() {
   local title="$1" pid="$2"
@@ -904,8 +941,8 @@ scenario_panelspeed() {
 
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | about | updates | toggle3 | multiapp | hiddenapp | panelspeed) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, about, updates, toggle3, multiapp, hiddenapp, panelspeed)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | orderout | about | updates | toggle3 | multiapp | hiddenapp | panelspeed) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, orderout, about, updates, toggle3, multiapp, hiddenapp, panelspeed)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT
