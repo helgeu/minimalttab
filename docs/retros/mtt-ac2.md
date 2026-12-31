@@ -11,3 +11,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: The icon script phase from PR #89 dumped its environment into the release log, and the mask missed the shell-escaped identity.
 - Slowed us: The 0.2.0 release run was deleted.
 - Change: Script phases set showEnvVars false, a guard test, extra masks.
+
+## 2026-12-31 mtt-ac2.1: Homebrew: test the cask bump and `brew upgrade` at the first release after 0.1.0
+- Went wrong: The first upgrade saw a stale local tap copy, because the owner's setup does not auto-update brew.
+- Slowed us: nothing
+- Change: nothing
