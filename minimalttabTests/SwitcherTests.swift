@@ -107,10 +107,11 @@ final class SwitcherTests: XCTestCase {
 
   private func decide(
     _ state: SwitcherState, _ kind: Hotkey.InputKind, _ modifiers: KeyModifiers,
-    key keyCode: Int64 = Hotkey.tabKeyCode, swallowed: Bool = false
+    key keyCode: Int64 = Hotkey.tabKeyCode, swallowed: Bool = false,
+    escSwallowed: Bool = false
   ) -> Hotkey.Decision {
     Hotkey.decide(
-      state: state, swallowedTabDown: swallowed,
+      state: state, swallowedTabDown: swallowed, swallowedEscDown: escSwallowed,
       input: Hotkey.Input(kind: kind, keyCode: keyCode, modifiers: modifiers))
   }
 
@@ -200,5 +201,57 @@ final class SwitcherTests: XCTestCase {
     XCTAssertFalse(repeatDown.swallowedTabDown)
     let up = decide(.idle, .keyUp, [.option, .command], swallowed: repeatDown.swallowedTabDown)
     XCTAssertFalse(up.swallow)
+  }
+
+  private let esc = Hotkey.escapeKeyCode
+
+  func testEscapeWithPanelOpenCancelsAndIsSwallowed() {
+    let d = decide(.active(step: 2), .keyDown, [.option], key: esc)
+    XCTAssertTrue(d.swallow)
+    XCTAssertEqual(d.events, [.reset])
+    XCTAssertTrue(d.swallowedEscDown)
+  }
+
+  func testEscapeCancelKeepsShiftHeld() {
+    XCTAssertEqual(
+      decide(.active(step: 1), .keyDown, [.option, .shift], key: esc).events, [.reset])
+  }
+
+  func testCancelEmitsHideWithoutCommitAndReleaseAfterwardsDoesNothing() {
+    let (idle, effects) = reduce(.active(step: 2), .reset)
+    XCTAssertEqual(effects, [.hide])
+    XCTAssertEqual(reduce(idle, .optionReleased).1, [])
+  }
+
+  func testEscapeRepeatAndKeyUpAreSwallowedAfterCancel() {
+    let repeatDown = decide(.idle, .keyDown, [.option], key: esc, escSwallowed: true)
+    XCTAssertTrue(repeatDown.swallow)
+    XCTAssertEqual(repeatDown.events, [])
+    XCTAssertTrue(repeatDown.swallowedEscDown)
+    let up = decide(.idle, .keyUp, [], key: esc, escSwallowed: true)
+    XCTAssertTrue(up.swallow)
+    XCTAssertFalse(up.swallowedEscDown)
+  }
+
+  func testEscapePassesThroughWhenPanelIsClosed() {
+    XCTAssertEqual(
+      decide(.idle, .keyDown, [.option], key: esc),
+      Hotkey.Decision(swallow: false, events: [], swallowedTabDown: false))
+    XCTAssertFalse(decide(.idle, .keyDown, [], key: esc).swallow)
+    XCTAssertFalse(decide(.idle, .keyUp, [], key: esc).swallow)
+  }
+
+  func testEscapeWithoutOptionHeldCommitsAndPassesThrough() {
+    let d = decide(.active(step: 1), .keyDown, [], key: esc)
+    XCTAssertEqual(d.events, [.optionReleased])
+    XCTAssertFalse(d.swallow)
+  }
+
+  func testEscapeWithCommandOrControlStillResetsAndPassesThrough() {
+    for modifier: KeyModifiers in [.command, .control] {
+      let d = decide(.active(step: 1), .keyDown, [.option, modifier], key: esc)
+      XCTAssertEqual(d.events, [.reset])
+      XCTAssertFalse(d.swallow)
+    }
   }
 }
