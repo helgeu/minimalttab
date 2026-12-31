@@ -25,6 +25,7 @@ final class AppWorker: @unchecked Sendable {
   private let deliverFocus: @Sendable (Int32, UInt64?, CGPoint?) -> Void
   private let report: AppWorkerReport
   private var retained: Unmanaged<AppWorker>?
+  private let deminiaturized = DispatchSemaphore(value: 0)
 
   private var known: [(element: AXUIElement, id: UInt64)] = []
   private var destroyed: [AXUIElement] = []
@@ -180,10 +181,27 @@ final class AppWorker: @unchecked Sendable {
     }
   }
 
+  /// Waits for the deminiaturized notification. Each wake-up reads the state again,
+  /// so a notification that came early or for another window does no harm.
   private func waitUntilNotMinimized(_ window: AXUIElement) {
-    for _ in 0..<25 where bool(window, kAXMinimizedAttribute).value ?? false {
-      Thread.sleep(forTimeInterval: 0.02)
+    let start = DispatchTime.now()
+    while true {
+      let nanos = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
+      let elapsed = Int(nanos / 1_000_000)
+      switch UnminimizeWait.decide(
+        minimized: bool(window, kAXMinimizedAttribute).value, elapsedMilliseconds: elapsed)
+      {
+      case .done, .timedOut:
+        return
+      case .wait(let milliseconds):
+        _ = deminiaturized.wait(timeout: .now() + .milliseconds(milliseconds))
+      }
     }
+  }
+
+  /// Safe from any thread. Wakes a wait in `waitUntilNotMinimized`.
+  func noteDeminiaturized() {
+    deminiaturized.signal()
   }
 
   private func refresh() {
@@ -363,6 +381,9 @@ private func appObserverCallback(
     worker.requestFocusRead()
   } else if notification as String == kAXUIElementDestroyedNotification {
     worker.noteDestroyed(element)
+  } else if notification as String == kAXWindowDeminiaturizedNotification {
+    worker.noteDeminiaturized()
+    worker.requestRefresh()
   } else {
     worker.requestRefresh()
   }
