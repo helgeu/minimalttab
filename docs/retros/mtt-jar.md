@@ -46,3 +46,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: run lock waits and one Ghostty focus failure during e2e
 - Change: nothing
+
+## 2026-12-31 mtt-jar.8: Ghost windows: apps that hide with orderOut (e.g. Slack Cmd+W) stay listed — add fixture orderout command + e2e check
+- Went wrong: the run lock and foreign instances blocked e2e runs several times
+- Slowed us: run lock waits
+- Change: nothing
