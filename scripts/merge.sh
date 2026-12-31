@@ -8,7 +8,8 @@
 #      MTT_RETRY_SLEEP (seconds between state reads, default 10; merge-commit reads use half).
 set -euo pipefail
 
-MAIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+MAIN="$(cd "$SCRIPT_DIR/.." && pwd)"
 MAIN="$(cd "$(git -C "$MAIN" rev-parse --git-common-dir)/.." && pwd)"
 
 die() { echo "merge: $*" >&2; exit 1; }
@@ -24,17 +25,19 @@ die() { echo "merge: $*" >&2; exit 1; }
 # State shape:
 #   { state, isDraft, mergeStateStatus, body, headRefOid, cleanMerge,
 #     comments: [{body, createdAt}],
-#     checks: [{name, status, conclusion}] }
+#     checks: [{name, status, conclusion, at}] }
 # The review binds to the head commit through the sha7 in its header. Nobody
 # checks who wrote the comment: all agents share one gh account, so the sha7
 # is the guard, not the author.
 decide() {
   local out mode="${1:?mode required}"
-  out="$(jq -r -L "$(dirname "${BASH_SOURCE[0]}")" --arg mode "$mode" '
+  out="$(jq -r -L "$SCRIPT_DIR" --arg mode "$mode" '
     include "review";
     include "required-checks";
     def unchecked: (.body // "") | gsub("(?s)```.*?```"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[ \\]");
+    def checked: (.body // "") | gsub("(?s)```.*?```"; "")
+      | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[[xX]\\]");
     . as $s
     | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
     | [
@@ -45,6 +48,7 @@ decide() {
          elif ($r | sha7) != ($s.headRefOid[0:7]) and ($s.cleanMerge != true) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
          else empty end),
         (if ($s | unchecked) then "REFUSE: the PR body has an unchecked [ ] item" else empty end),
+        (if ($s | unchecked | not) and ($s | checked | not) then "REFUSE: the PR body has no acceptance items; add \"- [x]\" items" else empty end),
         (if $r != null and ($r | unchecked) then "REFUSE: the latest review has an unchecked [ ] item" else empty end),
         (if $s.mergeStateStatus == "DIRTY" then "REFUSE: the PR has merge conflicts" else empty end),
         ($s.checks | check_problems($mode)),
@@ -89,7 +93,7 @@ clean_merge_chain() {
 # clean_merge_chain accepts the head. Usage: apply_clean_merge <pr>. Uses STATE_JSON.
 apply_clean_merge() {
   local pr="$1" a7 head reason
-  a7="$(jq -r -L "$(dirname "${BASH_SOURCE[0]}")" 'include "review"; [.comments[] | select(is_review)] | sort_by(.createdAt) | last | if . != null and verdict_ok then sha7 else "" end' <<<"$STATE_JSON")"
+  a7="$(jq -r -L "$SCRIPT_DIR" 'include "review"; [.comments[] | select(is_review)] | sort_by(.createdAt) | last | if . != null and verdict_ok then sha7 else "" end' <<<"$STATE_JSON")"
   head="$(jq -r '.headRefOid' <<<"$STATE_JSON")"
   { [ -n "$a7" ] && [ "${head:0:7}" != "$a7" ]; } || return 0
   git -C "$MAIN" fetch -q origin main "pull/$pr/head" 2>/dev/null || { echo "merge: cannot fetch PR head; no clean-merge rule" >&2; return 0; }
@@ -120,7 +124,7 @@ read_mode() {
 fetch_state() {
   local pr="$1" raw
   raw="$(gh pr view "$pr" --json title,state,isDraft,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
-  jq -L "$(dirname "${BASH_SOURCE[0]}")" 'include "required-checks"; {
+  jq -L "$SCRIPT_DIR" 'include "required-checks"; {
     title, state, isDraft, mergeStateStatus, body, headRefName, headRefOid,
     comments: [.comments[] | {body, createdAt}],
     checks: normalize_checks

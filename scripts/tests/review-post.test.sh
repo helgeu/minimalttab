@@ -126,5 +126,9 @@ state="$(jq -n --rawfile rb "$TMP/posted" --arg oid "$HEAD" --argjson ch "$CHECK
   comments: [{body: $rb, createdAt: "2026-12-29T11:00:00Z"}], checks: $ch}')"
 if out="$(decide fast <<<"$state")"; then bad "merge.sh refuses CHANGES REQUESTED"; elif grep -q 'not an exact APPROVE' <<<"$out"; then ok "merge.sh refuses CHANGES REQUESTED as a verdict"; else bad "merge.sh refuses for the wrong reason: $out"; fi
 
+mkdir -p "$TMP/repo/sub"
+rel="$(cd "$TMP/repo/sub" && python3 -c 'import os,sys;print(os.path.relpath(sys.argv[1]))' "$RP")"
+if (cd "$TMP/repo/sub" && "$rel" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" >/dev/null 2>"$TMP/rel.err"); then ok "review-post.sh works by a relative path from another folder"; else bad "relative path call failed: $(cat "$TMP/rel.err")"; fi
+
 [ "$fails" -eq 0 ] || { echo "$fails failed"; exit 1; }
 echo "all passed"

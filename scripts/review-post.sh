@@ -9,8 +9,9 @@
 # PR head from GitHub, writes the header, refuses a body with a "[ ]", posts the
 # comment, and prints the comment URL.
 set -euo pipefail
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=scripts/lib.sh
-source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+source "$SCRIPT_DIR/lib.sh"
 
 die() { echo "review-post: $*" >&2; exit 1; }
 
@@ -59,7 +60,7 @@ if [ "$verdict" = "APPROVE" ]; then
     fast | strict) ;;
     *) die "cannot read .github/merge-mode on origin/main (got '${mode:-none}'); run git fetch origin" ;;
   esac
-  problems="$(jq -r -L "$(dirname "${BASH_SOURCE[0]}")" --arg mode "$mode" 'include "required-checks"; normalize_checks | check_problems($mode)' <<<"$view")" ||
+  problems="$(jq -r -L "$SCRIPT_DIR" --arg mode "$mode" 'include "required-checks"; normalize_checks | check_problems($mode)' <<<"$view")" ||
     die "could not read CI checks"
   [ -z "$problems" ] ||
     die "APPROVE needs the required CI checks green for head ${oid:0:7} ($mode mode):

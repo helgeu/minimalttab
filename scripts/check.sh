@@ -45,6 +45,8 @@ fi
 if [[ "$mode" != "--swift" ]]; then
   step "guards"
   scripts/check-guards.sh
+  step "union dupes"
+  scripts/check-union-dupes.sh
   step "gitleaks"
   gitleaks detect --no-banner --redact
   step "shellcheck"
