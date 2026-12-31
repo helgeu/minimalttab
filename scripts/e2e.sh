@@ -20,7 +20,18 @@ die() {
   exit 1
 }
 
+SHOT_KEYS_PID=""
+
+# Stops the background key poster of the screenshot scenario by PID. The helper releases held keys.
+stop_shot_keys() {
+  local pid="$SHOT_KEYS_PID"
+  [ -n "$pid" ] || return 0
+  SHOT_KEYS_PID=""
+  pid_alive "$pid" && terminate_pid "$pid" || true
+}
+
 cleanup() {
+  stop_shot_keys
   stop_app_runs >/dev/null 2>&1 || true
   "$ROOT/scripts/fixture.sh" quit >/dev/null 2>&1 || true
   stop_second_fixture
@@ -976,10 +987,16 @@ scenario_screenshot() {
     focus_fixture_window Delta "$pid2"
     front="$pid2"
   fi
-  e2e keys opt-down tab opt-up --delay-ms 5000 --expect-front-pid "$front" >/dev/null &
+  e2e keys opt-down tab opt-up --delay-ms 4000 --expect-front-pid "$front" >/dev/null &
   keys_pid=$!
-  sleep 1.5
-  e2e capture --pid "$app_pid" --out "$out" || die "capture failed"
+  SHOT_KEYS_PID="$keys_pid"
+  # The panel shows after the Tab key (one delay after Option down) and stays for one delay.
+  local shot=0
+  for _ in $(seq 1 30); do
+    sleep 0.5
+    if e2e capture --pid "$app_pid" --out "$out" >/dev/null 2>"$out.err"; then shot=1; break; fi
+  done
+  [ "$shot" = 1 ] || die "capture failed: no panel window: $(cat "$out.err" 2>/dev/null)"
   wait "$keys_pid" || true
   e2e modifiers
   soft_eq "$(e2e modifiers --field option)" "false" "option key stuck"

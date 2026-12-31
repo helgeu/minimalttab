@@ -76,7 +76,7 @@ permission exits 3. A foreign Debug instance of MinimAltTab (another worktree) e
 
 ## Screenshot of the panel
 
-`scripts/e2e.sh screenshot` opens the panel with Option+Tab, holds Option for 5 s, and saves a PNG of the
+`scripts/e2e.sh screenshot` opens the panel with Option+Tab, holds Option for 8 s, and saves a PNG of the
 panel window only. The PNG has native (Retina) resolution and no shadow. It is for the README and release
 images. The default shows 4 fixture windows and writes `$TMPDIR/opencode/panel.png`. With `MTT_SHOT_LIVE=1`
 it shows the real windows of the owner and writes `panel-live.png` (titles are private: do not publish it

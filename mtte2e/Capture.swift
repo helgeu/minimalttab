@@ -17,8 +17,9 @@ func runCapture(_ args: [String]) throws {
     return args[index + 1]
   }
   if args.contains("--check") {
-    emit(["screenRecording": CGPreflightScreenCaptureAccess()])
-    if !CGPreflightScreenCaptureAccess() { finish(captureNotGrantedCode) }
+    let granted = CGPreflightScreenCaptureAccess()
+    emit(["screenRecording": granted])
+    if !granted { finish(captureNotGrantedCode) }
     return
   }
   guard let out = value(of: "--out"), value(of: "--window-id") != nil || requestedPid != nil else {
@@ -33,6 +34,7 @@ func runCapture(_ args: [String]) throws {
           + "Privacy & Security, Screen & System Audio Recording\n").utf8))
     finish(captureNotGrantedCode)
   }
+  _ = NSApplication.shared  // connects to the window server; ScreenCaptureKit asserts without it
   let windowID = value(of: "--window-id").flatMap { UInt32($0) }
   let pid = requestedPid
   let box = CaptureBox()
@@ -63,9 +65,16 @@ private final class CaptureBox: @unchecked Sendable {
   var error: String?
 }
 
+private func describe(_ window: SCWindow) -> String {
+  let pid = window.owningApplication?.processID ?? -1
+  return "pid=\(pid) id=\(window.windowID) layer=\(window.windowLayer) "
+    + "size=\(Int(window.frame.width))x\(Int(window.frame.height)) "
+    + "onScreen=\(window.isOnScreen) active=\(window.isActive)"
+}
+
 private func captureWindow(id: UInt32?, pid: Int32?) async throws -> CGImage {
   let content = try await SCShareableContent.excludingDesktopWindows(
-    false, onScreenWindowsOnly: true)
+    false, onScreenWindowsOnly: false)
   let candidates = content.windows.filter { window in
     if let id { return window.windowID == id }
     return window.owningApplication?.processID == pid
@@ -74,7 +83,10 @@ private func captureWindow(id: UInt32?, pid: Int32?) async throws -> CGImage {
     let window = candidates.max(by: {
       $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height
     })
-  else { throw Failure(message: "no on-screen window found") }
+  else {
+    let lines = content.windows.map(describe).joined(separator: "\n  ")
+    throw Failure(message: "no window found (\(content.windows.count) listed):\n  \(lines)")
+  }
   let filter = SCContentFilter(desktopIndependentWindow: window)
   let config = SCStreamConfiguration()
   let scale = CGFloat(filter.pointPixelScale)
