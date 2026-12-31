@@ -51,3 +51,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: the run lock and foreign instances blocked e2e runs several times
 - Slowed us: run lock waits
 - Change: nothing
+
+## 2026-12-31 mtt-jar.19: PermissionMenu tests: cover every macOS pane, not only macOS 26
+- Went wrong: nothing
+- Slowed us: check.sh runs took over 10 minutes with many agents in parallel
+- Change: nothing
