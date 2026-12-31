@@ -119,6 +119,8 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     case "minimize": target?.miniaturize(nil)
     case "unminimize": target?.deminiaturize(nil)
     case "close": target?.close()
+    case "orderout": target?.orderOut(nil)
+    case "orderin": target?.makeKeyAndOrderFront(nil)
     case "fullscreen": target?.toggleFullScreen(nil)
     case "dialog": openDialog()
     case "open":
