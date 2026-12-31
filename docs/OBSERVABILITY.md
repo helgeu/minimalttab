@@ -184,6 +184,7 @@ Copy diagnostics.
 | `update.disabled` | notice | `reason` (`debug_build`, `no_feed`, `no_key`) | The updater did not start at launch (`UpdatePolicy`) |
 | `status.icon.fallback` | error | none | The dog face image failed to load; the item shows the system symbol |
 | `hotkey.effect` | notice | `kind` (`show`, `select`, `commit`, `hide`), `step` (not for `hide`) | The tap sent one effect to the switcher |
+| `switch.end` | notice | `outcome` (`shown`, `cancelled`, `superseded`), `ms` | The `switch` interval ended. `ms` runs from the Option+Tab key-down to the end. Q2 uses only `outcome=shown`. `OSLogStore` returns no signposts, so the fold reads this line |
 | `panel.shown` | notice | `raw`, `listed`, `step`, `visible` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1). `visible`: rows drawn; the rest show as "↑/↓ N more" |
 | `focus` | notice | `pid`, `steps` | Focus plan run |
 | `focus.target.gone` | notice | `pid` | Window closed before focus |
@@ -432,6 +433,6 @@ Not verified:
   this design.
 - Checked 2026-12-31 on macOS 27.3.1: `OSLogStore` with the current-process
   scope returns log lines but no signpost entries. So the fallback applies:
-  `SwitchTrace` also writes `evt=switch.end ms=<n>`. See
+  `SwitchTrace` also writes `evt=switch.end outcome=<o> ms=<n>`. See
   `docs/plans/diagnostics.md`.
 - WWDC20 session 10168 and WWDC23 session 10226: transcripts not read.

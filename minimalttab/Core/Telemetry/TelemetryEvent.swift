@@ -24,6 +24,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case tapDisabled(reason: TapDisabledReason)
   case tapStopped
   case hotkeyEffect(SwitcherEffect)
+  case switchEnd(outcome: SwitchOutcome, ms: Milliseconds)
   case focus(pid: Pid, steps: Count)
   case focusObserved(pid: Pid)
   case focusTargetGone(pid: Pid)
@@ -56,6 +57,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .tapDisabled: "tap.disabled"
     case .tapStopped: "tap.stopped"
     case .hotkeyEffect: "hotkey.effect"
+    case .switchEnd: "switch.end"
     case .focus: "focus"
     case .focusObserved: "focus.observed"
     case .focusTargetGone: "focus.target.gone"
@@ -141,6 +143,8 @@ enum TelemetryEvent: Equatable, Sendable {
       case .commit(let step): [("kind", "commit"), ("step", "\(step)")]
       case .hide: [("kind", "hide")]
       }
+    case .switchEnd(let outcome, let ms):
+      [("outcome", outcome.rawValue), ("ms", "\(ms.value)")]
     case .focus(let pid, let steps):
       [("pid", "\(pid.value)"), ("steps", "\(steps.value)")]
     case .focusObserved(let pid), .focusTargetGone(let pid):
