@@ -31,16 +31,15 @@ func makeStatusMenu(
     menu.addItem(item)
   }
   menu.addItem(.separator())
-  let status = NSMenuItem(
-    title: Permission.statusTitle(for: permission, pane: .current), action: nil, keyEquivalent: "")
+  let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
   status.isEnabled = false
+  status.identifier = permissionStatusID
   menu.addItem(status)
-  if Permission.showsOpenSettings(for: permission) {
-    let open = NSMenuItem(
-      title: Permission.openSettingsTitle(pane: .current), action: openSettings, keyEquivalent: "")
-    open.target = target
-    menu.addItem(open)
-  }
+  let open = NSMenuItem(title: "", action: openSettings, keyEquivalent: "")
+  open.target = target
+  open.identifier = openSettingsID
+  menu.addItem(open)
+  applyPermission(permission, to: menu)
   menu.addItem(.separator())
   let displays = NSMenuItem(title: PanelDisplay.menuTitle, action: nil, keyEquivalent: "")
   let submenu = NSMenu(title: PanelDisplay.menuTitle)
@@ -78,6 +77,8 @@ func makeStatusMenu(
   return menu
 }
 
+private let permissionStatusID = NSUserInterfaceItemIdentifier("permissionStatus")
+private let openSettingsID = NSUserInterfaceItemIdentifier("openPermissionSettings")
 private let loginItemID = NSUserInterfaceItemIdentifier("launchAtLogin")
 private let loginNoteID = NSUserInterfaceItemIdentifier("launchAtLoginNote")
 
@@ -89,4 +90,18 @@ func applyLoginStatus(_ status: LoginItemStatus, to menu: NSMenu) {
   let message = LaunchAtLogin.message(for: status)
   note.title = message ?? ""
   note.isHidden = message == nil
+}
+
+/// Changes the permission items of an existing menu in place. Safe while the menu is open.
+@MainActor
+func applyPermission(_ state: PermissionState, to menu: NSMenu) {
+  let items = PermissionMenuItems(state: state, pane: .current)
+  if let status = menu.items.first(where: { $0.identifier == permissionStatusID }) {
+    status.title = items.statusTitle
+  }
+  if let open = menu.items.first(where: { $0.identifier == openSettingsID }) {
+    open.title = items.openSettingsTitle
+    open.isHidden = !items.openSettingsVisible
+    open.isEnabled = items.openSettingsVisible
+  }
 }

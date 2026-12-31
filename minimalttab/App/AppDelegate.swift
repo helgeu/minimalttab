@@ -61,8 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     observeInterruptions()
     let monitor = PermissionMonitor(
       onChange: SystemObserver.permissionChanged(by: sink) { [weak self] state in
-        self?.rebuildMenu(state)
-        self?.updateServices(state)
+        self?.permissionChanged(state)
       },
       onOpenFailed: SystemObserver.settingsOpenFailed(by: sink))
     self.monitor = monitor
@@ -162,6 +161,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     #if DEBUG
       debugWindows.reload()
     #endif
+  }
+
+  private func permissionChanged(_ state: PermissionState) {
+    permission = state
+    if let menu = statusItem?.menu { applyPermission(state, to: menu) }
+    updateServices(state)
   }
 
   private func updateServices(_ state: PermissionState) {
