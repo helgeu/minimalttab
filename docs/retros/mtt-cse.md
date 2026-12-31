@@ -18,3 +18,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: nothing
 - Change: Rule recorded: incident retros are P2 or higher; a returning incident gets P1.
+
+## 2026-12-31 mtt-cse.17: merge.sh: refuse a PR body with zero acceptance items
+- Went wrong: the brief gave a fix type for a tooling PR, so pr-title failed; the approval failed to post twice because the reviewer's script copy predated PR #115
+- Slowed us: retitle and two failed review posts
+- Change: briefs give chore/ci/build/test types for tooling PRs
