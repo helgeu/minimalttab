@@ -104,11 +104,7 @@ final class WindowCacheStore {
           MainActor.assumeIsolated {
             guard let self else { return }
             guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
-            self.focusedWindowCenter = center
-            if let id {
-              self.observer.focused(pid)
-              self.dispatch(.windowFocused(pid: pid, id: id))
-            }
+            self.applyFocus(pid: pid, id: id, center: center)
           }
         }
       },
@@ -139,7 +135,19 @@ final class WindowCacheStore {
     dispatch(.seeded(frontToBack: order))
   }
 
-  private func dispatch(_ change: WindowChange) {
+  /// A focus result that arrives after `stop` does nothing.
+  func applyFocus(pid: Int32, id: UInt64?, center: CGPoint?) {
+    guard started else { return }
+    focusedWindowCenter = center
+    if let id {
+      observer.focused(pid)
+      dispatch(.windowFocused(pid: pid, id: id))
+    }
+  }
+
+  /// A result that arrives after `stop` does nothing. It must not seed a stopped store.
+  func dispatch(_ change: WindowChange) {
+    guard started else { return }
     switch change {
     case .windowsReplaced(let pid, _), .appTerminated(let pid):
       awaitingFirstRead.remove(pid)
