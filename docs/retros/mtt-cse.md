@@ -23,3 +23,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: the brief gave a fix type for a tooling PR, so pr-title failed; the approval failed to post twice because the reviewer's script copy predated PR #115
 - Slowed us: retitle and two failed review posts
 - Change: briefs give chore/ci/build/test types for tooling PRs
+
+## 2026-12-31 mtt-cse.16: Add merge=union for append-only docs (TESTING.md) and a PLAN.md Decisions duplicate check
+- Went wrong: the implementer wrote a stray file into the main checkout
+- Slowed us: nothing
+- Change: nothing
