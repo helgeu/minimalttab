@@ -11,3 +11,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: nothing
 - Slowed us: The owner needed comparison data before choosing.
 - Change: nothing
+
+## 2026-12-31 mtt-ale.1: Esc cancels the switcher without switching
+- Went wrong: the first e2e hotkey runs failed on a focus race in the new step and one run failed in step 1 for an unproven environment reason
+- Slowed us: run lock waits
+- Change: nothing
