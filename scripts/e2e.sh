@@ -789,7 +789,7 @@ esac
 trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-acquire_run_lock
+acquire_run_lock_when_free
 SCENARIO_START="$(date '+%Y-%m-%d %H:%M:%S')"
 if [ -n "$(fixture_pid)" ]; then
   die "a fixture from this worktree already runs (pid $(fixture_pid)); run scripts/fixture.sh quit"
