@@ -278,14 +278,19 @@ scenario_hotkey() {
   done
 
   echo "step 6: Option+Tab, then Esc cancels, then release Option"
+  ensure_fixture_front Alpha "$(fixture_pid)"
   fx clear-text
+  sleep 0.3
+  local text_before
+  text_before="$(fx text)"
+  assert_eq "$text_before" "" "text cleared before the Esc step"
   send_keys_refocus Alpha opt-down tab esc opt-up
   count=$((count + 2))
   wait_for_log_count "$app_pid" "$count"
   want_all="$want_all"$'\n'$'show step=1\nhide'
   sleep 0.3
   assert_eq "$(hotkey_log "$app_pid")" "$want_all" "log of Option+Tab, Esc (no commit)"
-  assert_eq "$(fx text | od -An -c | tr -d ' ')" "" "Esc swallowed: nothing inserted"
+  assert_eq "$(fx text)" "$text_before" "Esc swallowed: the text is unchanged"
   e2e modifiers
   assert_eq "$(e2e modifiers --field option)" "false" "option key stuck"
   echo "e2e hotkey: PASS"
