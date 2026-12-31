@@ -27,7 +27,7 @@ acquire_run_lock
 [ -d "$APP" ] && [ -d "$E2E_APP" ] || { "$ROOT/scripts/build.sh" && "$ROOT/scripts/build-harness.sh"; }
 
 run_e2e cg-windows >"$work/cg.json" || { echo "compare-windows: cg-windows failed" >&2; exit 1; }
-run_dump --settle 3 >"$work/dump.json" \
+run_dump --settle 3 --allow-ax-failures >"$work/dump.json" \
   || { echo "compare-windows: dump failed (permission for MinimAltTab Dev.app?)" >&2; exit 1; }
 /usr/bin/log show --style compact --info --debug --last "${minutes}m" \
   --predicate 'subsystem == "io.github.helgeu.minimalttab" AND category == "ax"' 2>/dev/null \
