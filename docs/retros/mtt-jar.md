@@ -41,3 +41,8 @@ One entry per closed issue. Written by scripts/close.sh. Format: docs/ai/RETRO.m
 - Went wrong: the bug was filed against build 332edae, which predates the fix
 - Slowed us: nothing
 - Change: nothing
+
+## 2026-12-31 mtt-jar.12: Unminimize wait: drain stale signals; end in 50 ms slices without a deminiaturize subscription
+- Went wrong: nothing
+- Slowed us: run lock waits and one Ghostty focus failure during e2e
+- Change: nothing
