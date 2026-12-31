@@ -15,6 +15,7 @@ eq() { if [ "$1" != "$2" ]; then fail "$3 (got '$1', want '$2')"; fi; }
 contains() { if ! grep -qF -- "$2" <<<"$1"; then fail "$3 (missing '$2')"; fi; }
 lacks() { if grep -qF -- "$2" <<<"$1"; then fail "$3 (found '$2')"; fi; }
 
+command -v xmllint >/dev/null 2>&1 || { echo "FAIL: xmllint missing (install libxml2-utils)" >&2; exit 1; }
 SHA=0123456789abcdef0123456789abcdef01234567
 eq "$(version_from_dmg MinimAltTab-1.2.3.dmg)" "1.2.3" "version from dmg"
 if version_from_dmg MinimAltTab-1.2.3-unnotarized.dmg >/dev/null; then fail "unnotarized dmg must be refused"; fi

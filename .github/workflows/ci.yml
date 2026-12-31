@@ -35,8 +35,8 @@ jobs:
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
         env:
           GH_TOKEN: ${{ github.token }}
-      - name: Install expect
-        run: sudo apt-get install -y expect
+      - name: Install expect and xmllint
+        run: sudo apt-get install -y expect libxml2-utils
       - name: Show versions
         run: |
           gitleaks version

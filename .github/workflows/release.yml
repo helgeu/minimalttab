@@ -137,11 +137,12 @@ jobs:
           (cd build/release && shasum -a 256 -c "MinimAltTab-$VERSION.dmg.sha256")
         env:
           VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
+      - name: Build release notes
+        run: scripts/release-notes.sh --version "$VERSION"
+        env:
+          VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
       - name: Build appcast
-        run: |
-          set -euo pipefail
-          scripts/release-notes.sh --version "$VERSION"
-          scripts/appcast.sh --version "$VERSION"
+        run: scripts/appcast.sh --version "$VERSION"
         env:
           VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}

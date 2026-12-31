@@ -30,6 +30,7 @@ check_appcast() {
   local f="$1" version="$2" build="$3" dmg="$4" want_url size got
   want_url="https://github.com/helgeu/minimalttab/releases/download/v$version/$(basename "$dmg")"
   size="$(wc -c <"$dmg" | tr -d ' ')"
+  if ! command -v xmllint >/dev/null 2>&1; then echo "error: xmllint is missing (macOS has it; on Ubuntu install libxml2-utils)" >&2; return 1; fi
   xq() { xmllint --xpath "string($1)" "$f" 2>/dev/null; }
   if ! xmllint --noout "$f" 2>/dev/null; then echo "error: appcast.xml is not valid XML" >&2; return 1; fi
   got="$(xq 'count(//item)')"
