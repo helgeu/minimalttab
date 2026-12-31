@@ -46,4 +46,43 @@ final class WindowCacheStoreTests: XCTestCase {
     wait(for: [seeded], timeout: 8)
     XCTAssertEqual(seededCount, 1)
   }
+
+  private func window(_ id: UInt64, pid: Int32) -> WindowInfo {
+    WindowInfo(
+      id: id, windowID: nil, pid: pid, bundleID: nil, appName: "", title: "T",
+      isMinimized: false, isAppHidden: false, role: "AXWindow", subrole: "AXStandardWindow")
+  }
+
+  func testWindowListOfOlderRunIsDroppedAndOfNewRunIsAccepted() {
+    let store = makeStore()
+    store.start()
+    let oldRun = store.currentRun
+    store.stop()
+    store.start()
+    defer { store.stop() }
+    let pid: Int32 = 424_242
+    store.dispatch(
+      .appLaunched(AppRecord(pid: pid, bundleID: nil, appName: "Fake", isHidden: false)))
+    let before = store.cache
+    store.deliverWindows(run: oldRun, pid: pid, windows: [window(1, pid: pid)])
+    XCTAssertEqual(store.cache, before)
+    store.deliverWindows(run: store.currentRun, pid: pid, windows: [window(1, pid: pid)])
+    XCTAssertNotEqual(store.cache, before)
+  }
+
+  func testFocusOfOlderRunIsDroppedAndOfNewRunIsAccepted() throws {
+    let store = makeStore()
+    store.start()
+    let oldRun = store.currentRun
+    store.stop()
+    store.start()
+    defer { store.stop() }
+    let front = try XCTUnwrap(
+      NSWorkspace.shared.frontmostApplication?.processIdentifier, "no frontmost app")
+    let center = CGPoint(x: 5, y: 5)
+    store.deliverFocus(run: oldRun, pid: front, id: 1, center: center)
+    XCTAssertNil(store.focusedWindowCenter)
+    store.deliverFocus(run: store.currentRun, pid: front, id: 1, center: center)
+    XCTAssertEqual(store.focusedWindowCenter, center)
+  }
 }
