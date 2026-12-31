@@ -1,7 +1,7 @@
 # Required CI checks. One source of truth for merge.sh and review-post.sh
 # (jq -L scripts; include "required-checks";).
 # A run counts for a required name n when its name is n or starts with "n ".
-# Only the newest run (latest startedAt, else completedAt) of each name must be green.
+# Per exact run name, only the newest run (latest startedAt, else completedAt) of each name must be green.
 # A run that is not COMPLETED always counts. A run with a missing or zero time counts as
 # the newest. Runs with equal times all count.
 def required($mode): if $mode == "strict" then ["check", "pr-title", "lint"] else ["pr-title", "lint"] end;
@@ -12,7 +12,7 @@ def passed($c): $c.status == "COMPLETED" and ($c.conclusion | IN("SUCCESS","SKIP
 def check_problems($mode):
   . as $checks
   | required($mode)[] as $n
-  | ([$checks[] | select(.name == $n or (.name | startswith($n + " ")))] | newest) as $m
+  | ([$checks[] | select(.name == $n or (.name | startswith($n + " ")))] | group_by(.name) | map(newest) | add // []) as $m
   | if ($m | length) == 0 then "REFUSE: required check \($n) is missing"
     elif ($m | all(passed(.)) | not) then "REFUSE: required check \($n) is not green"
     else empty end;

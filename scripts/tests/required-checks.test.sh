@@ -29,5 +29,9 @@ expect "old success, newer zero-time in-progress run is red" 1 \
   "[$(run pr-title SUCCESS 2026-01-01T00:00:00Z),{\"name\":\"pr-title\",\"status\":\"IN_PROGRESS\",\"conclusion\":\"\",\"startedAt\":\"0001-01-01T00:00:00Z\"},$lint]"
 expect "old failure, newer queued timed run is red" 1 \
   "[$(run pr-title FAILURE 2026-01-01T00:00:00Z),{\"name\":\"pr-title\",\"status\":\"QUEUED\",\"conclusion\":\"\",\"startedAt\":\"2026-01-02T00:00:00Z\"},$lint]"
+expect "matrix: old failure of one name stays red" 1 \
+  "[$(run 'pr-title (macos-14)' FAILURE 2026-01-01T00:00:00Z),$(run 'pr-title (macos-15)' SUCCESS 2026-01-01T00:05:00Z),$lint]"
+expect "matrix: two names both green" 0 \
+  "[$(run 'pr-title (a)' SUCCESS 2026-01-01T00:00:00Z),$(run 'pr-title (b)' SUCCESS 2026-01-01T00:05:00Z),$lint]"
 
 exit "$failed"
