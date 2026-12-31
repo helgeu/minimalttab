@@ -183,9 +183,14 @@ final class AppWorker: @unchecked Sendable {
     case .unhideApp:
       return
     case .unminimize:
-      UnminimizeWait.drain { deminiaturized.wait(timeout: .now()) == .success }
-      AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-      waitUntilNotMinimized(window, subscribed: deminiaturizeSubscribed.contains(id))
+      UnminimizeWait.run(
+        drain: { UnminimizeWait.drain { deminiaturized.wait(timeout: .now()) == .success } },
+        unminimize: {
+          AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+        },
+        wait: {
+          waitUntilNotMinimized(window, subscribed: deminiaturizeSubscribed.contains(id))
+        })
     case .raise:
       AXUIElementPerformAction(window, kAXRaiseAction as CFString)
     case .makeMain:
