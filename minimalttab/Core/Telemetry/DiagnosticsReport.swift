@@ -1,0 +1,85 @@
+import Foundation
+
+/// Plain facts about the running app for the report header.
+struct DiagnosticsFacts: Equatable, Sendable {
+  var version: String
+  var build: String
+  var macOS: String
+  var uptimeSeconds: Int
+  var accessibilityAllowed: Bool
+  var eventTap: String
+}
+
+/// Builds the Copy Diagnostics text. It is pure: the shell reads the log and passes the lines in.
+/// Only log lines in the `evt=` format with known field names and safe values reach the text.
+/// A value with an email address or a user path becomes `<redacted>`.
+enum DiagnosticsReport {
+  static let maxLines = 2000
+  static let maxBytes = 256 * 1024
+  /// Bytes kept free for the `truncated=<n>` line.
+  private static let markerReserve = 32
+  static let redacted = "<redacted>"
+
+  /// Field names of the event catalogue. A field with another name (such as a title) is dropped.
+  static let allowedKeys: Set<String> = [
+    "version", "build", "macos", "apps", "total", "per_app", "untracked", "gaps", "pid", "app",
+    "windows", "ms", "code", "attempt", "window", "count", "notification", "raw", "listed",
+    "step", "visible", "on_screen", "numbers", "reason", "kind", "outcome", "steps", "allowed",
+  ]
+
+  /// `lines` are log messages, oldest first. The text has the header, the metrics, and the
+  /// newest lines that fit in `maxLines` and `maxBytes`, after one `truncated=<n>` line when
+  /// older lines were cut.
+  static func render(
+    facts: DiagnosticsFacts, summary: DiagnosticsSummary, lines: [String],
+    maxLines: Int = DiagnosticsReport.maxLines, maxBytes: Int = DiagnosticsReport.maxBytes
+  ) -> String {
+    let head = header(facts) + "\n\n" + OpenMetrics.render(summary) + "\n"
+    let kept = lines.compactMap(sanitize)
+    var budget = maxBytes - head.utf8.count - markerReserve
+    var chosen: [String] = []
+    for line in kept.reversed() {
+      let cost = line.utf8.count + 1
+      guard chosen.count < maxLines, cost <= budget else { break }
+      budget -= cost
+      chosen.append(line)
+    }
+    let cut = kept.count - chosen.count
+    var text = head
+    if cut > 0 { text += "truncated=\(cut)\n" }
+    text += chosen.reversed().map { $0 + "\n" }.joined()
+    return text
+  }
+
+  /// Nil for a line that is not a telemetry line.
+  static func sanitize(_ line: String) -> String? {
+    guard TelemetryRecord.parse(message: line) != nil else { return nil }
+    let parts = line.split(separator: " ", omittingEmptySubsequences: true)
+    var out = [String(parts[0])]
+    for part in parts.dropFirst() {
+      guard let separator = part.firstIndex(of: "=") else { return nil }
+      let key = String(part[..<separator])
+      guard allowedKeys.contains(key) else { continue }
+      out.append("\(key)=\(safe(String(part[part.index(after: separator)...])))")
+    }
+    return out.joined(separator: " ")
+  }
+
+  private static func header(_ facts: DiagnosticsFacts) -> String {
+    [
+      "MinimAltTab diagnostics",
+      "version=\(safe(facts.version)) build=\(safe(facts.build)) macos=\(safe(facts.macOS))",
+      "uptime_s=\(facts.uptimeSeconds)",
+      "accessibility=\(facts.accessibilityAllowed ? "allowed" : "denied")",
+      "event_tap=\(safe(facts.eventTap))",
+    ].joined(separator: "\n")
+  }
+
+  private static func safe(_ value: String) -> String {
+    let isPath =
+      value.hasPrefix("/") || value.hasPrefix("~") || value.contains("/Users/")
+      || value.contains("/Volumes/")
+    let spaced = value.contains(where: \.isWhitespace)
+    return value.contains("@") || isPath || spaced ? redacted : value
+  }
+}
