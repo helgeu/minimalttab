@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
 # Tests for sparkle-watch.sh. Run: scripts/tests/sparkle-watch.test.sh
+#
+# The main-flow tests use a stub gh, so they cannot prove that the real gh accepts a flag form.
+# Measured with gh 2.108.0 (2027-01-01) on the public repo ryomenhaider/daily-data, which has
+# issues by the Actions bot (JSON `author.login` is "app/github-actions"):
+#   gh issue list --author "github-actions[bot]"        -> finds the bot's issues
+#   gh issue list --search 'author:app/github-actions'  -> finds them too
+#   gh issue list --author app/github-actions           -> [] (no error)
+#   gh issue list --author github-actions               -> [] (no error)
+# The script uses the first form. The last section below repeats the measurement against
+# the real gh; it runs only when SPARKLE_WATCH_LIVE=1 (needs network and `gh auth login`).
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 source scripts/tests/lib-test.sh
@@ -50,6 +60,9 @@ state "unparsable latest (double dot)" invalid 2.11.2 2..1
 state "unparsable latest (trailing dot)" invalid 2.11.2 2.12.
 state "unparsable latest (injection)" invalid 2.11.2 '2.12.0"; rm -rf /'
 state "unparsable latest (newline)" invalid 2.11.2 $'2.12.0\nfoo'
+state "32 characters is the longest version" newer 2.11.2 "1$(printf '0%.0s' {1..29}).1"
+state "33 characters is refused" invalid 2.11.2 "1$(printf '0%.0s' {1..30}).1"
+state "long pinned is refused" invalid "1$(printf '0%.0s' {1..30}).1" 2.12.0
 state "unparsable pinned" invalid abc 2.12.0
 state "empty pinned" invalid "" 2.12.0
 
@@ -68,6 +81,17 @@ targets:
   app:
     exactVersion: 7.7.7
 EOF
+cat >"$scratch/comments.yml" <<'EOF'
+packages:
+  # exactVersion: 1.0.0
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+  # exactVersion: 3.0.0
+    #   exactVersion: 4.0.0
+    exactVersion: 2.11.2 # exactVersion: 5.0.0
+EOF
+got="$(pinned_version "$scratch/comments.yml")"
+if [ "$got" = "2.11.2" ]; then ok "pinned_version skips comment lines"; else bad "pinned_version with comments (got $got)"; fi
 got="$(pinned_version "$scratch/project.yml")"
 if [ "$got" = "2.11.2" ]; then ok "pinned_version reads the Sparkle block"; else bad "pinned_version (got $got)"; fi
 got="$(pinned_version project.yml)"
@@ -110,7 +134,7 @@ out="$(run)"
 check_log "newer, no issue: creates one" "issue create -R owner/repo --title Sparkle 2.12.0 available --body-file"
 has "body has the release link" "$STUB_BODY" "$URL"
 has "body has the pinned version" "$STUB_BODY" "pins 2.11.2"
-check_log "issue search uses the bot author and open state" "--state open --author app/github-actions"
+check_log "issue search uses the bot author and open state" "--state open --author github-actions[bot]"
 
 release v2.12.0 "$URL"
 out="$(run)"
@@ -162,6 +186,12 @@ release 2.12.0 'https://github.com/sparkle-project/Sparkle/releases/tag/2.12.0) 
 run >/dev/null
 lacks "link with markdown tail is refused" "$STUB_BODY" "evil.example"
 
+dots=".."
+release 2.12.0 "https://github.com/sparkle-project/Sparkle/releases/${dots}/${dots}/evil"
+run >/dev/null
+lacks "link with dot-dot segments is refused" "$STUB_BODY" "$dots"
+has "link with dot-dot segments: fallback link" "$STUB_BODY" "Release notes: https://github.com/sparkle-project/Sparkle/releases"$'\n'
+
 # dry run
 release 2.12.0 "$URL"
 issues '[]'
@@ -172,6 +202,23 @@ issues '[{"number":7,"title":"Sparkle 2.11.5 available"}]'
 out="$(run --dry-run)"
 check_log "dry run with old issue: no edit" "issue list" "issue edit"
 says "dry run prints the update" "$out" "*dry-run: would update issue #7*"
+
+# live check of the gh flag form (opt-in)
+if [ "${SPARKLE_WATCH_LIVE:-}" = "1" ]; then
+  PATH="${PATH#"$scratch/bin:"}"
+  printf 'packages:
+  Sparkle:
+    exactVersion: 2.10.0
+' >"$scratch/old.yml"
+  live() { gh issue list -R ryomenhaider/daily-data --state all --limit 1 --json number --jq length "$@"; }
+  if [ "$(live --author "$DEFAULT_AUTHOR")" = "1" ]; then ok "live: default author form finds bot issues"; else bad "live: default author form finds nothing"; fi
+  if [ "$(live --author app/github-actions)" = "0" ]; then ok "live: control, the old form still returns nothing"; else bad "live: gh behaviour changed, re-measure"; fi
+  out="$(SPARKLE_WATCH_REPO=helgeu/minimalttab scripts/sparkle-watch.sh --dry-run --project "$scratch/old.yml" 2>&1)"
+  says "live: dry run against the real APIs runs the real issue search" "$out" "*dry-run: would create issue in helgeu/minimalttab: Sparkle *"
+  PATH="$scratch/bin:$PATH"
+else
+  echo "skip live checks (set SPARKLE_WATCH_LIVE=1)"
+fi
 
 # bad usage
 if scripts/sparkle-watch.sh --nope >/dev/null 2>&1; then bad "bad flag must fail"; else ok "bad flag exits non-zero"; fi

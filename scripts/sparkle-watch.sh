@@ -14,11 +14,16 @@
 # - An unparsable version is an error (exit 1), so the weekly run turns red.
 # - Only an open issue by the workflow bot with the title "Sparkle <version> available"
 #   is updated. Env: SPARKLE_WATCH_REPO (default GITHUB_REPOSITORY, else
-#   helgeu/minimalttab), SPARKLE_WATCH_AUTHOR (default app/github-actions).
+#   helgeu/minimalttab), SPARKLE_WATCH_AUTHOR (default github-actions[bot]).
+# - The author filter form was measured with gh 2.108.0 (2027-01-01) on a public repo with
+#   issues by the Actions bot: `gh issue list --author "github-actions[bot]"` finds them;
+#   `--author app/github-actions` returns [] (although the JSON shows that login).
 set -euo pipefail
 
 SPARKLE_REPO="sparkle-project/Sparkle"
 VERSION_RE='^[0-9]+(\.[0-9]+)*$'
+MAX_VERSION_LENGTH=32
+DEFAULT_AUTHOR='github-actions[bot]'
 PRERELEASE_RE='^[0-9]+(\.[0-9]+)*-[0-9A-Za-z.-]+$'
 URL_RE='^https://github\.com/sparkle-project/Sparkle/releases/[A-Za-z0-9._/-]+$'
 FALLBACK_URL="https://github.com/$SPARKLE_REPO/releases"
@@ -48,6 +53,10 @@ sparkle_version_state() {
   local pinned latest
   pinned="$(strip_v "$1")"
   latest="$(strip_v "$2")"
+  if [ "${#pinned}" -gt "$MAX_VERSION_LENGTH" ] || [ "${#latest}" -gt "$MAX_VERSION_LENGTH" ]; then
+    echo invalid
+    return 0
+  fi
   if ! [[ "$pinned" =~ $VERSION_RE ]]; then
     echo invalid
     return 0
@@ -81,6 +90,7 @@ sparkle_version_state() {
 # Usage: pinned_version <project.yml>. Prints the exactVersion of package Sparkle.
 pinned_version() {
   awk '
+    /^[[:space:]]*#/ { next }
     /^  Sparkle:/ { f = 1; next }
     f && /^  [^ ]/ { f = 0 }
     f && /exactVersion:/ { gsub(/["'"'"']/, "", $2); print $2; exit }
@@ -118,7 +128,7 @@ main() {
   done
 
   local repo="${SPARKLE_WATCH_REPO:-${GITHUB_REPOSITORY:-helgeu/minimalttab}}"
-  local author="${SPARKLE_WATCH_AUTHOR:-app/github-actions}"
+  local author="${SPARKLE_WATCH_AUTHOR:-$DEFAULT_AUTHOR}"
 
   local pinned release tag url latest state
   pinned="$(strip_v "$(pinned_version "$project")")"
@@ -143,7 +153,7 @@ main() {
       ;;
   esac
 
-  [[ "$url" =~ $URL_RE ]] || url="$FALLBACK_URL"
+  if ! [[ "$url" =~ $URL_RE ]] || [[ "$url" == *..* ]]; then url="$FALLBACK_URL"; fi
   local title="Sparkle $latest available"
   local number existing
   existing="$(gh issue list -R "$repo" --state open --author "$author" --limit 200 --json number,title |

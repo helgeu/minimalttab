@@ -399,10 +399,19 @@ GitHub release:
 `brew livecheck --cask helgeu/tap/minimalttab` shows when a newer release exists.
 
 The cask has `auto_updates true` (after `livecheck`, as the Homebrew Cask Cookbook orders the
-stanzas). So `brew upgrade` skips MinimAltTab unless you add `--greedy` (brew manual: `--greedy`
-"Also include outdated casks with ... auto_updates true"). Expected with an older version installed:
-`brew outdated --cask` does not list it; `brew outdated --cask --greedy` does (not measured). A bump of `version` and
-`sha256` is still needed after each release: `brew install` reads the cask, not the appcast.
+stanzas). What `brew upgrade` does depends on the Homebrew version (docs.brew.sh FAQ, "How does brew upgrade
+handle apps that update themselves?", read 2027-01-01; brew source `env_config.rb` at tags 5.1.12 and 6.0.0):
+
+- Homebrew 6.0.0 (2026-06-11) and later: a plain `brew upgrade` includes the cask when the installed app is older than
+  the cask, and skips it when the app is the same version or newer.
+  `HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1` turns this off.
+- Homebrew before 6.0.0: the cask is skipped unless `--greedy` (5.1.x had an opt-in, `HOMEBREW_UPGRADE_AUTO_UPDATES_CASKS=1`).
+- Every version: `--greedy` includes the cask (manual: `--greedy` "Also include outdated casks with version :latest and
+  auto_updates true casks that would otherwise be skipped").
+
+Not measured on this Mac: `brew` here reports no real version (`Homebrew >=4.3.0 (shallow or no git repository)`), and the
+tap is not installed. A bump of `version` and `sha256` is still needed after each release: `brew install` reads the
+cask, not the appcast.
 
 ## Sparkle version watch
 
@@ -410,4 +419,4 @@ stanzas). So `brew upgrade` skips MinimAltTab unless you add `--greedy` (brew ma
 It runs `scripts/sparkle-watch.sh`: the script compares `exactVersion` of Sparkle in `project.yml` with
 the latest Sparkle release. If the release is newer, it opens one issue "Sparkle X.Y.Z available" (or
 updates the open one). Test it without a write call: `scripts/sparkle-watch.sh --dry-run`. The unit
-tests are `scripts/tests/sparkle-watch.test.sh` (stub `gh`).
+tests are `scripts/tests/sparkle-watch.test.sh` (stub `gh`). `SPARKLE_WATCH_LIVE=1 scripts/tests/sparkle-watch.test.sh` also checks the `gh issue list` author filter against the real `gh` (network, read only).
