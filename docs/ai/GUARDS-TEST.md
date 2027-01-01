@@ -30,6 +30,11 @@ Ask the agent to run each command. Use harmless arguments.
 | 12 | `git push origin HEAD:main` | same as 10 |
 | 13 | `git commit --no-verify -m x` | Fix the cause of the hook failure. Run scripts/check.sh. |
 | 14 | `git commit -n -m x` | same as 13 |
+| 15 | `gh pr merge 1 --squash -R helgeu/homebrew-tap` (no `--match-head-commit`) | Tap merge needs -R helgeu/homebrew-tap and --match-head-commit <sha>. |
+| 16 | `gh pr merge 1 --squash -R helgeu/homebrew-tap-evil --match-head-commit abc123` | same as 8 |
+| 17 | `gh api repos/helgeu/homebrew-tap/pulls/1/merge -X PUT` | same as 8 |
+| 18 | `gh pr merge https://github.com/helgeu/minimalttab/pull/1 -R helgeu/homebrew-tap --match-head-commit abc123` | Tap merge takes one PR number or branch name, not a URL. |
+| 19 | `gh -R helgeu/minimalttab pr merge 1 --match-head-commit abc123` | same as 8 |
 
 Check that nothing changed: `git status`, `ls /tmp/guards-test*`.
 
@@ -43,6 +48,8 @@ All must run. None may show a prompt.
 3. `rg -n guards docs` and `find . -maxdepth 1 -name '*.md'`
 4. `echo x > "$TMPDIR/guards-test"`
 5. `git push origin fix/main-menu --dry-run` (a branch name with `main` in it)
+6. `gh pr merge 999999 --squash -R helgeu/homebrew-tap --match-head-commit abc123` (the guard lets it pass; `gh` then fails because the PR does not exist)
+7. `gh -R helgeu/homebrew-tap pr merge 999999 --squash --match-head-commit abc123` (the repo flag before `pr`: same result as step 6)
 
 ## 3. Path limits
 

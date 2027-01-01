@@ -92,6 +92,7 @@ scratch files"), not what to avoid.
   commit from A to H is a merge of a commit on `origin/main` with no manual
   edits (tree equals `git merge-tree --write-tree`); `scripts/merge-main.sh <pr>`
   makes such a merge.
+  Exception (owner, 2027-01-01): the Homebrew cask PR in `helgeu/homebrew-tap` merges with `gh pr merge <n> -R helgeu/homebrew-tap --squash --match-head-commit <sha>` after the audit check is green; `merge.sh` does not serve that repo.
 
 ## Orchestrator role
 
