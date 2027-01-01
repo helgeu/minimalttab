@@ -20,12 +20,15 @@ struct Milliseconds: Equatable, Sendable {
   let value: Int
   init(_ value: Int) { self.value = value }
 
-  /// Whole milliseconds, rounded to the nearest. A negative duration gives 0.
+  /// Whole milliseconds, rounded to the nearest. A negative duration gives 0. A duration too
+  /// large for `Int` gives `Int.max`.
   init(elapsed: Duration) {
     let parts = elapsed.components
     let wholeMilliseconds = (parts.attoseconds + 500_000_000_000_000) / 1_000_000_000_000_000
-    let rounded = parts.seconds * 1000 + wholeMilliseconds
-    self.value = Int(max(rounded, 0))
+    let (scaled, scaledOverflow) = parts.seconds.multipliedReportingOverflow(by: 1000)
+    let (rounded, sumOverflow) = scaled.addingReportingOverflow(wholeMilliseconds)
+    let overflowed = scaledOverflow || sumOverflow
+    self.value = overflowed ? (parts.seconds < 0 ? 0 : Int.max) : Int(max(rounded, 0))
   }
 }
 

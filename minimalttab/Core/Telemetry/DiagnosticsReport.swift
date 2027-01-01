@@ -12,7 +12,8 @@ struct DiagnosticsFacts: Equatable, Sendable {
 
 /// Builds the Copy Diagnostics text. It is pure: the shell reads the log and passes the lines in.
 /// Only log lines in the `evt=` format with known field names and safe values reach the text.
-/// A value with an email address or a user path becomes `<redacted>`.
+/// Each field name has a value shape (`DiagnosticsValueShape`). A value that does not fit the
+/// shape of its name becomes `<redacted>`. Only `app` is free text and gets the generic rule.
 enum DiagnosticsReport {
   static let maxLines = 2000
   static let maxBytes = 256 * 1024
@@ -77,7 +78,9 @@ enum DiagnosticsReport {
       guard let separator = part.firstIndex(of: "=") else { return nil }
       let key = String(part[..<separator])
       guard allowedKeys.contains(key) else { continue }
-      out.append("\(key)=\(safe(String(part[part.index(after: separator)...])))")
+      let value = String(part[part.index(after: separator)...])
+      let shape = DiagnosticsValueShape.byKey[key] ?? .name
+      out.append("\(key)=\(safe(value, shape))")
     }
     return out.joined(separator: " ")
   }
@@ -85,19 +88,16 @@ enum DiagnosticsReport {
   private static func header(_ facts: DiagnosticsFacts) -> String {
     [
       "MinimAltTab diagnostics",
-      "version=\(safe(facts.version)) build=\(safe(facts.build)) macos=\(safe(facts.macOS))",
+      "version=\(safe(facts.version, .version)) build=\(safe(facts.build, .version))"
+        + " macos=\(safe(facts.macOS, .version))",
       "uptime_s=\(facts.uptimeSeconds)",
       "accessibility=\(facts.accessibilityAllowed ? "allowed" : "denied")",
-      "event_tap=\(safe(facts.eventTap))",
+      "event_tap=\(safe(facts.eventTap, .name))",
     ].joined(separator: "\n")
   }
 
-  private static func safe(_ value: String) -> String {
-    let value = String(value.prefix(maxValueLength))
-    let isPath =
-      value.hasPrefix("/") || value.hasPrefix("~") || value.contains("/Users/")
-      || value.contains("/Volumes/")
-    let spaced = value.contains(where: \.isWhitespace)
-    return value.contains("@") || isPath || spaced ? redacted : value
+  /// Checks the whole value, then cuts it to `maxValueLength`.
+  private static func safe(_ value: String, _ shape: DiagnosticsValueShape) -> String {
+    shape.accepts(value) ? String(value.prefix(maxValueLength)) : redacted
   }
 }
