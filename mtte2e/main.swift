@@ -19,6 +19,13 @@ func inputCounts() -> InputCounts {
     scrolls: count([.scrollWheel]))
 }
 
+/// The notification that `mttFixture` listens to (same name as `commandName` in `mttFixture/main.swift`).
+let fixtureCommandName = Notification.Name("io.github.helgeu.mttFixture.command")
+
+/// Windows smaller than this (points, each side) do not count as app windows: the same floor
+/// as `WindowStackOrder.layerZeroCountsByPid` in the app.
+let minWindowSide = 50.0
+
 /// `--ledger <path>` (anywhere): every key-down that the harness posts adds one line, so the
 /// scenario can subtract its own input from the system-wide counters.
 nonisolated(unsafe) var ledgerPath: String?
@@ -186,7 +193,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e trusted|keys|modifiers|front|windows|activate|fixture|dump-window|cg-windows|ax-record|menu-item|status-item|top-window|close-windows|panel-speed|interference|input-counts"
+        "usage: mtte2e capture|trusted|fixture|modifiers|keys|dump-window|front|input-counts|interference|windows|cg-windows|ax-record|offspace-probe|activate|menu-item|menu-state|status-item|top-window|panel-speed|close-windows"
     )
   }
   let rest = Array(args.dropFirst())
@@ -202,7 +209,7 @@ func run(_ args: [String]) throws {
     if rest.count > 1 { info["title"] = rest[1] }
     if let pid = requestedPid { info["pid"] = String(pid) }
     DistributedNotificationCenter.default().postNotificationName(
-      Notification.Name("io.github.helgeu.mttFixture.command"), object: nil, userInfo: info,
+      fixtureCommandName, object: nil, userInfo: info,
       deliverImmediately: true)
     emit(info)
   case "modifiers":
@@ -297,13 +304,12 @@ func run(_ args: [String]) throws {
     ])
   case "cg-windows":
     // Needs no permission. Prints counts only, never window titles.
-    let minSide = 50.0
     let list = (CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]) ?? []
     var counts: [pid_t: (on: Int, off: Int)] = [:]
     for window in list where (window[kCGWindowLayer as String] as? Int) == 0 {
       guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
         let bounds = window[kCGWindowBounds as String] as? [String: Double],
-        (bounds["Width"] ?? 0) >= minSide, (bounds["Height"] ?? 0) >= minSide
+        (bounds["Width"] ?? 0) >= minWindowSide, (bounds["Height"] ?? 0) >= minWindowSide
       else { continue }
       var entry = counts[pid] ?? (0, 0)
       if (window[kCGWindowIsOnscreen as String] as? Bool) == true {
@@ -470,7 +476,7 @@ func run(_ args: [String]) throws {
     let top = list.first { window in
       let layer = (window[kCGWindowLayer as String] as? Int) ?? -1
       let bounds = (window[kCGWindowBounds as String] as? [String: Double]) ?? [:]
-      let big = (bounds["Width"] ?? 0) >= 50 && (bounds["Height"] ?? 0) >= 50
+      let big = (bounds["Width"] ?? 0) >= minWindowSide && (bounds["Height"] ?? 0) >= minWindowSide
       let owner = (window[kCGWindowOwnerPID as String] as? Int) ?? -1
       if let pid = requestedPid { return owner == Int(pid) && (0...8).contains(layer) && big }
       return (layer == 0 || (owner == own && (0...8).contains(layer))) && big
@@ -522,7 +528,7 @@ func run(_ args: [String]) throws {
       return ((all as? [[String: Any]]) ?? []).contains { window in
         let bounds = (window[kCGWindowBounds as String] as? [String: Double]) ?? [:]
         return (window[kCGWindowOwnerPID as String] as? Int) == Int(appPid)
-          && (bounds["Width"] ?? 0) >= 50 && (bounds["Height"] ?? 0) >= 50
+          && (bounds["Width"] ?? 0) >= minWindowSide && (bounds["Height"] ?? 0) >= minWindowSide
       }
     }
     func waitFor(visible: Bool, timeoutMs: Int) -> Bool {
@@ -671,7 +677,7 @@ func offspaceProbe(_ args: [String]) throws {
   }
   func post(_ action: String, _ title: String) {
     DistributedNotificationCenter.default().postNotificationName(
-      Notification.Name("io.github.helgeu.mttFixture.command"), object: nil,
+      fixtureCommandName, object: nil,
       userInfo: ["action": action, "title": title, "pid": String(pid)],
       deliverImmediately: true)
   }
