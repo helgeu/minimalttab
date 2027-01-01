@@ -117,8 +117,12 @@ Tests that prove it:
    `message` contains the canary.
 3. Issue 3 adds the same canary check to the Copy Diagnostics text.
 
-Owner decision (2026-12-29): app names are public in logs and in Copy
-Diagnostics. Window titles stay private.
+Owner decision (2026-12-29): app names are public in logs. Window titles stay
+private. Owner decision (2027-01-01, security spike S-4): Copy Diagnostics has
+no app names, because an app name can show something private (an employer tool,
+a VPN or health app) and the report is meant for a public issue. The local log
+keeps the names. A preview sheet with an "Include app names" switch, off by
+default, is planned in `mtt-ale.20`.
 
 ### Decorator placement
 
@@ -161,8 +165,9 @@ event name (`ax`, `cache`, `tap`, `panel`, `focus`, `app`).
 ## Event catalogue
 
 Privacy: pids, counts, codes, and durations are public. App names are public
-(the owner needs them for Q1). Window titles are private and never go into
-Copy diagnostics.
+in the local log (the owner needs them for Q1) but never go into Copy
+Diagnostics: the report drops the `app` field. Window titles are private and
+never go into either.
 
 | Event | Level | Fields | Meaning |
 |---|---|---|---|
@@ -326,7 +331,11 @@ Limits:
 
 - At most 2000 log lines and 256 KB. Cut the oldest lines first and add one
   line `truncated=<n>`.
-- No window titles. Private fields stay redacted.
+- No window titles and no app names. Private fields stay redacted. The report
+  drops the `app` field of every line; it keeps `pid`.
+- The text is meant to be safe to paste into a public issue. The clipboard is
+  readable by other apps, so the report holds only numbers, counts, codes,
+  durations and fixed words.
 - The read runs off the main actor. The menu item shows "Copying…" until done.
 
 Owner decision (2026-12-29): the limits are 15 minutes, 2000 lines, 256 KB.

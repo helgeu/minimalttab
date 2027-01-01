@@ -18,8 +18,8 @@ enum DiagnosticsValueShape: Equatable, Sendable {
   case errorCode
   /// One of the fixed words.
   case word(Set<String>)
-  /// An app display name as `AppName.token` writes it. It is free text, so it gets the
-  /// generic rule in `isSafeName`.
+  /// Free text for the header facts that the app builds (the event tap state). It gets the
+  /// generic rule in `isSafeName`. No log field uses it: the report drops app names.
   case name
 
   /// The shape of each allowed field name. `DiagnosticsReport.allowedKeys` has the same keys.
@@ -44,7 +44,6 @@ enum DiagnosticsValueShape: Equatable, Sendable {
           + UnminimizeOutcome.allCases.map(\.rawValue))),
     "allowed": .word(["true", "false"]),
     "subscribed": .word(["true", "false"]),
-    "app": .name,
   ]
 
   func accepts(_ value: String) -> Bool {
@@ -103,8 +102,6 @@ enum DiagnosticsValueShape: Equatable, Sendable {
 
   /// The generic rule for free text: no whitespace or control character, no mark of a path,
   /// an email address, a quoted or assigned value, an IP address, or a long hex token.
-  /// `AppName.token` already writes `_` for space, `=` and `,`, so an app name from the app
-  /// has none of them; the rule still checks them for a line that did not come from the app.
   static func isSafeName(_ text: String) -> Bool {
     guard !text.isEmpty, !text.hasPrefix("~") else { return false }
     let forbidden: Set<Character> = ["@", "/", "\\", "=", "\"", ","]

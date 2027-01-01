@@ -69,13 +69,14 @@ final class TelemetryTests: XCTestCase {
     }
   }
 
-  func testReportAllowsEveryFieldKeyOfEveryEvent() {
+  /// The report allows every event field key except `app`: it has no app names (owner, 2027-01-01).
+  func testReportAllowsEveryFieldKeyOfEveryEventExceptApp() {
     let keys = samples.flatMap { event in
       event.message.split(separator: " ").dropFirst().compactMap {
         $0.split(separator: "=", maxSplits: 1).first.map(String.init)
       }
     }
-    XCTAssertEqual(Set(keys).subtracting(DiagnosticsReport.allowedKeys), [])
+    XCTAssertEqual(Set(keys).subtracting(DiagnosticsReport.allowedKeys), ["app"])
   }
 
   func testNamesSetEqualsTheNamesOfAllCases() {

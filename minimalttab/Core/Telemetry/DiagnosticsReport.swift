@@ -13,16 +13,19 @@ struct DiagnosticsFacts: Equatable, Sendable {
 /// Builds the Copy Diagnostics text. It is pure: the shell reads the log and passes the lines in.
 /// Only log lines in the `evt=` format with known field names and safe values reach the text.
 /// Each field name has a value shape (`DiagnosticsValueShape`). A value that does not fit the
-/// shape of its name becomes `<redacted>`. Only `app` is free text and gets the generic rule.
+/// shape of its name becomes `<redacted>`. The report has no app names and no window titles: the
+/// key `app` is not allowed, so a line drops it (owner, 2027-01-01). The report is meant for a
+/// public issue.
 enum DiagnosticsReport {
   static let maxLines = 2000
   static let maxBytes = 256 * 1024
   static let maxValueLength = 64
   static let redacted = "<redacted>"
 
-  /// Field names of the event catalogue. A field with another name (such as a title) is dropped.
+  /// Field names of the event catalogue that carry numbers, lists or fixed words. A field with
+  /// another name (an app name, a title) is dropped.
   static let allowedKeys: Set<String> = [
-    "version", "build", "macos", "apps", "total", "per_app", "untracked", "gaps", "pid", "app",
+    "version", "build", "macos", "apps", "total", "per_app", "untracked", "gaps", "pid",
     "windows", "ms", "code", "attempt", "window", "attr", "count", "notification", "raw",
     "listed",
     "step", "visible", "pids", "on_screen", "numbers", "reason", "kind", "outcome", "steps",
