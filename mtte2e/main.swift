@@ -756,10 +756,12 @@ func offspaceProbe(_ args: [String]) throws {
 }
 
 /// Holds the AX elements of all fixture windows, then waits for `<gate>/go0`. The script puts
-/// windows in full screen and starts MinimAltTab meanwhile. After go0 the probe leaves full
-/// screen by AX (`AXFullScreen` false on the held elements), with the fixture toggle as
-/// fallback for a window that the write did not move. It writes `<gate>/phase0` when it holds
-/// the elements, `<gate>/phase1` when it is done, and waits for `<gate>/go1` before it ends.
+/// windows in full screen and starts MinimAltTab meanwhile. After go0 the probe reads
+/// `AXFullScreen` of each entered window into `<gate>/state-<title>` (true, false or unknown),
+/// so the script can check the start state. After go1 it leaves full screen by AX
+/// (`AXFullScreen` false on the held elements), with the fixture toggle as fallback for a window
+/// that the write did not move. It writes `<gate>/phaseN` when it is ready for `goN`, for
+/// N = 0, 1, 2, and ends after go2.
 /// Usage: fullscreen-exit-probe --pid P --gate DIR <titlesInEntryOrder>
 func fullscreenExitProbe(_ args: [String]) throws {
   try requireTrusted()
@@ -803,6 +805,16 @@ func fullscreenExitProbe(_ args: [String]) throws {
   }
   line(["phase": "held", "titles": held.keys.sorted()])
   try gateStep("phase0", wait: "go0")
+  for title in entered {
+    guard let element = held[title] else { continue }
+    let state = fullScreenState(element)
+    let stateText = state.value.map { $0 ? "true" : "false" } ?? "unknown"
+    try stateText.write(toFile: "\(gate)/state-\(title)", atomically: true, encoding: .utf8)
+    line([
+      "phase": "before-exit", "title": title, "readCode": state.code, "fullScreen": stateText,
+    ])
+  }
+  try gateStep("phase1", wait: "go1")
   var writes: [String: Int] = [:]
   var states: [String: Bool?] = [:]
   for title in FullScreenExit.order(entered: entered) {
@@ -826,7 +838,7 @@ func fullscreenExitProbe(_ args: [String]) throws {
     sleep(3)
     line(["phase": "toggle-fallback", "title": title])
   }
-  try gateStep("phase1", wait: "go1")
+  try gateStep("phase2", wait: "go2")
 }
 
 var arguments = Array(CommandLine.arguments.dropFirst())

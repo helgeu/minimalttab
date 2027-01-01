@@ -45,6 +45,7 @@ die() {
 }
 
 SHOT_KEYS_PID=""
+SCENARIO_TMP=""
 
 # Stops the background key poster of the screenshot scenario by PID. The helper releases held keys.
 stop_shot_keys() {
@@ -60,6 +61,7 @@ cleanup() {
   "$ROOT/scripts/fixture.sh" quit >/dev/null 2>&1 || true
   stop_second_fixture
   stop_own_instance >/dev/null 2>&1 || true
+  [ -z "$SCENARIO_TMP" ] || rm -rf "$SCENARIO_TMP"
   release_run_lock
 }
 
@@ -550,6 +552,15 @@ telemetry_log() {
     | grep 'evt=' || true
 }
 
+# Number of `evt=space.changed` lines of one instance with an event time at or after <start>
+# ("YYYY-MM-DD HH:MM:SS"). The filter is on event time, so a late log line cannot pass as old.
+# Usage: space_changed_since <pid> <start>
+space_changed_since() {
+  /usr/bin/log show --style compact --info --debug --start "$2" \
+    --predicate "processID == $1 AND subsystem == \"io.github.helgeu.minimalttab\"" 2>/dev/null \
+    | grep -c 'evt=space.changed' || true
+}
+
 # Signpost lines (intervals switch, list, render) of one instance since scenario start.
 # The begin signpost message is the interval name. The end message is the outcome.
 signpost_log() {
@@ -856,42 +867,52 @@ scenario_offspace() {
 
 # MinimAltTab starts while a full-screen Space is active (mtt-bom.5). Two of four fixture
 # windows are in full screen, and Beta's Space is the active one. The probe holds the AX
-# elements from before and leaves full screen by AX (`AXFullScreen` false) on go0.
-# Hard checks, after full screen ends: the running instance caches all 4 fixture windows,
-# a `space.changed` event came, and a fresh dump lists all 4 titles. The counts while the
-# full-screen Space is active are printed only: the private AX path may list more there.
+# elements from before. Gates: Beta is in full screen when MinimAltTab runs (start side).
+# After the probe leaves full screen by AX (`AXFullScreen` false): the running instance caches
+# all 4 fixture windows from a new snapshot, a `space.changed` event is logged after the exit
+# began, and a fresh dump lists all 4 titles. The counts while the full-screen Space is active
+# are printed only: the private AX path may list more there.
 # Needs a real full-screen Space on an unlocked Mac (owner window).
 scenario_fullscreen-start() {
-  local app_pid pid gate probe_out probe_pid count title changed_before changed_after dump
+  local app_pid pid gate probe_out probe_pid count title dump stamp changed state
+  SCENARIO_TMP="${TMPDIR:?}fullscreen-start-$$"
+  rm -rf "$SCENARIO_TMP"
+  gate="$SCENARIO_TMP/gate"
+  probe_out="$SCENARIO_TMP/probe.txt"
+  dump="$SCENARIO_TMP/dump.json"
+  mkdir -p "$gate"
   fx start "Alpha,Beta,Gamma,Delta"
   pid="$(fixture_pid)"
-  gate="${TMPDIR:?}fullscreen-start-gate-$$"
-  rm -rf "$gate"
-  mkdir -p "$gate"
-  probe_out="${TMPDIR:?}fullscreen-start-probe-$$.txt"
-  dump="${TMPDIR:?}fullscreen-start-dump-$$.json"
   wait_gate() {
     for _ in $(seq 1 300); do
-      [ -e "$gate/phase$1" ] && return 0
+      [ -e "$gate/$1" ] && return 0
       sleep 0.2
     done
-    die "fullscreen-start: probe did not reach phase $1"
+    die "fullscreen-start: probe did not reach $1"
   }
+  # Opens the panel and prints the fixture count of a NEW cache.snapshot. It prints nothing
+  # when no new snapshot arrives after two tries, so a stale count never passes a gate.
   panel_count() {
-    local before after
-    before="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
-    send_keys opt-down tab esc opt-up
-    for _ in $(seq 1 40); do
-      after="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
-      [ "$after" -gt "$before" ] && break
-      sleep 0.25
+    local before after attempt
+    for attempt in 1 2; do
+      before="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+      ensure_fixture_front_any "$pid"
+      send_keys opt-down tab esc opt-up
+      for _ in $(seq 1 40); do
+        after="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+        if [ "$after" -gt "$before" ]; then
+          telemetry_log "$app_pid" | snapshot_app_count "$pid" || true
+          return 0
+        fi
+        sleep 0.25
+      done
     done
-    telemetry_log "$app_pid" | snapshot_app_count "$pid" || true
+    echo "  no new cache.snapshot after the panel opened (2 tries)" >&2
   }
   sleep 3
   MTT_APP_TIMEOUT=200 run_e2e fullscreen-exit-probe --pid "$pid" --gate "$gate" "Alpha,Beta" >"$probe_out" &
   probe_pid=$!
-  wait_gate 0
+  wait_gate phase0
   echo "case 1: Alpha and Beta in full screen; Beta's Space is active"
   e2e fixture fullscreen Alpha --pid "$pid" >/dev/null
   sleep 4
@@ -902,30 +923,41 @@ scenario_fullscreen-start() {
   start_instance_ready
   app_pid="$(recorded_instance)"
   sleep 5
-  ensure_fixture_front_any "$pid"
   count="$(panel_count)"
   echo "  note (not a gate): cached fixture windows while the full-screen Space is active: ${count:-none} of 4"
-  changed_before="$(telemetry_log "$app_pid" | grep -c 'evt=space.changed' || true)"
-  echo "case 3: leave full screen by AX"
   touch "$gate/go0"
-  wait_gate 1
+  wait_gate phase1
+  for title in Alpha Beta; do
+    state="$(cat "$gate/state-$title" 2>/dev/null || echo none)"
+    echo "  $title AXFullScreen while MinimAltTab runs: $state"
+    [ "$title" != "Beta" ] || soft_eq "$state" "true" "Beta was in full screen when MinimAltTab started"
+  done
+  [ "$FAILURES" = 0 ] || die "fullscreen-start: the start state is wrong, so the exit checks prove nothing"
+  echo "case 3: leave full screen by AX"
+  sleep 2
+  stamp="$(date '+%Y-%m-%d %H:%M:%S')"
+  touch "$gate/go1"
+  wait_gate phase2
   sleep 3
-  ensure_fixture_front_any "$pid"
   count="$(panel_count)"
-  soft_eq "${count:-none}" "4" "after full screen ended: cached fixture windows"
-  changed_after="$(telemetry_log "$app_pid" | grep -c 'evt=space.changed' || true)"
-  soft_eq "$([ "$changed_after" -gt "$changed_before" ] && echo yes || echo no)" "yes" \
-    "a space.changed event came after full screen ended ($changed_before before, $changed_after after)"
+  soft_eq "${count:-none}" "4" "after full screen ended: cached fixture windows (new snapshot)"
+  changed=0
+  for _ in $(seq 1 20); do
+    changed="$(space_changed_since "$app_pid" "$stamp")"
+    [ "$changed" -gt 0 ] && break
+    sleep 0.5
+  done
+  soft_eq "$([ "$changed" -gt 0 ] && echo yes || echo no)" "yes" \
+    "a space.changed event was logged after full screen began to end ($changed since $stamp)"
   run_dump_required --settle 3 >"$dump" || die "fullscreen-start: dump failed (permission or AX read failure; see stderr above)"
   for title in Alpha Beta Gamma Delta; do
     soft_eq "$("$E2E_TOOL" dump-window "$title" --pid "$pid" --field title <"$dump" 2>/dev/null || echo missing)" \
       "$title" "fresh dump lists $title"
   done
-  touch "$gate/go1"
+  touch "$gate/go2"
   wait "$probe_pid" || die "fullscreen-start: probe failed"
-  echo "probe reads (AXFullScreen write and read-back per window):"
+  echo "probe reads (AXFullScreen before the exit, then write and read-back per window):"
   cat "$probe_out"
-  rm -rf "$gate" "$probe_out" "$dump"
   [ "$FAILURES" = 0 ] || die "fullscreen-start: $FAILURES assertion(s) failed"
   echo "e2e fullscreen-start: PASS"
 }
