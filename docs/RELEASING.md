@@ -158,11 +158,18 @@ shell-escaped form that the workflow masks did not match. Three checks now cover
 1. `project.yml` script phases have `showEnvVars: false`
    (`scripts/tests/script-phases.test.sh`).
 2. The `Scan the build log for the signing identity` step of `release.yml` runs
-   `scripts/scan-log.sh` on the teed build output before the artifact upload. A hit
-   fails the run, so no artifact is uploaded.
+   `scripts/scan-log.sh --skip-masked` on the teed build output before the artifact
+   upload. The raw build log on the runner holds the identity in every form that
+   GitHub masks in the public log (`Signing Identity:` lines, `codesign --sign`). The
+   step therefore replaces every value that `scripts/mask-identity.sh` registered with
+   `::add-mask::` by `***` in a private copy (deleted on exit), as GitHub does, and
+   counts only the forms that remain: a form the masks miss, such as a name part, a
+   lower-case hash or the `Xcode environment dump marker`. A hit fails the run, so no
+   artifact is uploaded. Read the labels of the counts to see which form the masks miss.
 3. After each release run, scan the downloaded run log too. It is the log that
    everyone can read. Only counts are printed:
    ```bash
    gh run view <run-id> --log | scripts/scan-log.sh -
    ```
-   Any count above 0 is an incident: follow `docs/ai/RETRO.md`.
+   Any count above 0 is an incident: follow `docs/ai/RETRO.md`. This scan has no
+   `--skip-masked`: the public log already shows the masked values as `***`.

@@ -91,26 +91,7 @@ jobs:
             exit 1
           fi
           echo "Developer ID Application identities: $count"
-          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)".*/\1/p' | head -n 1)"
-          if [ -z "$identity" ]; then
-            echo "error: cannot read the Developer ID Application name" >&2
-            exit 1
-          fi
-          echo "::add-mask::$identity"
-          echo "::add-mask::\"$identity\""
-          name_part="${identity#Developer ID Application: }"
-          echo "::add-mask::$name_part"
-          echo "::add-mask::${name_part% (*}"
-          escaped="${identity// /\\ }"
-          echo "::add-mask::$escaped"
-          escaped_all="${escaped//(/\\(}"
-          echo "::add-mask::${escaped_all//)/\\)}"
-          escaped_name="${name_part// /\\ }"
-          echo "::add-mask::$escaped_name"
-          echo "::add-mask::${escaped_name%\\ (*}"
-          security find-identity -v -p codesigning "$keychain" | sed -n 's/^ *[0-9]*) *\([0-9A-Fa-f]\{40\}\) .*/\1/p' | while read -r hash; do
-            echo "::add-mask::$hash"
-          done
+          scripts/mask-identity.sh --keychain "$keychain"
         env:
           MACOS_CERT_P12_BASE64: ${{ secrets.MACOS_CERT_P12_BASE64 }}
           MACOS_CERT_P12_PASSWORD: ${{ secrets.MACOS_CERT_P12_PASSWORD }}
@@ -159,7 +140,9 @@ jobs:
             echo "no build log: the build step did not run"
             exit 0
           fi
-          args=()
+          # The raw log holds the values that GitHub masks in the public log. --skip-masked removes
+          # those values from a private copy first, so a hit is a form that the masks miss.
+          args=(--skip-masked)
           if [ -n "${KEYCHAIN_PATH:-}" ]; then args+=(--keychain "$KEYCHAIN_PATH"); fi
           scripts/scan-log.sh "${args[@]}" "$log"
         env:
