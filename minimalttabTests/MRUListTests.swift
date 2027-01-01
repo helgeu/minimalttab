@@ -15,7 +15,7 @@ final class MRUListTests: XCTestCase {
     XCTAssertEqual(MRUList(order: [1, 2]).touching(2).touching(2).order, [2, 1])
   }
 
-  func testRemove() {
+  func testRemovingAnIdKeepsTheOthers() {
     XCTAssertEqual(MRUList(order: [1, 2, 3]).removing(2).order, [1, 3])
     XCTAssertEqual(MRUList(order: [1]).removing(9).order, [1])
   }

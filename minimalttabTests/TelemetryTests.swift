@@ -83,7 +83,7 @@ final class TelemetryTests: XCTestCase {
 
   // MARK: line format
 
-  func testLineFormat() {
+  func testAxReadLineFormat() {
     XCTAssertEqual(
       TelemetryEvent.axRead(
         pid: Pid(7), app: AppName(safari), windows: Count(3), ms: Milliseconds(41)
@@ -127,7 +127,7 @@ final class TelemetryTests: XCTestCase {
     XCTAssertEqual(AppName(app).token, "Pages__Numbers")
   }
 
-  func testRoundTrip() throws {
+  func testEveryEventParsesBackToItsRecord() throws {
     for event in samples {
       let record = try XCTUnwrap(TelemetryRecord.parse(message: event.message))
       XCTAssertEqual(record.name, event.name)
