@@ -373,7 +373,7 @@ run_dump() {
 }
 
 # ---- Review header ----------------------------------------------------------
-# The exact first line of a review comment. scripts/merge.sh parses it.
+# The exact first line of a review comment. scripts/review.jq parses it; scripts/merge.sh includes that file.
 # Usage: review_header <name> <sha7> <APPROVE|CHANGES_REQUESTED>
 review_header() {
   local name="${1:?name required}" sha7="${2:?sha7 required}" verdict="${3:?verdict required}"
