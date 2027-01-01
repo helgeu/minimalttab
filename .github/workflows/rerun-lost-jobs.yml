@@ -1,6 +1,8 @@
 name: rerun-lost-jobs
 
-# Reruns failed jobs that never got a macOS runner (GitHub capacity), up to 2 times.
+# Reruns failed jobs that never got a macOS runner (GitHub capacity), up to 2 times (rule: scripts/rerun-decision.sh).
+# Not measured: a rerun made with GITHUB_TOKEN may not start this workflow again, so the real limit may be 1 rerun.
+# After the first rerun, check the run by hand. The logic is in scripts/rerun-lost-jobs.sh (tested with a stub gh).
 # workflow_run runs in the default-branch context. It never checks out or runs PR code.
 on:
   workflow_run:
@@ -32,21 +34,4 @@ jobs:
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
           RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
-        run: |
-          set -euo pipefail
-          jobs="$(gh api --paginate "repos/$REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs" --jq '.jobs[]' | jq -s '.')"
-          out='[]'
-          while read -r job; do
-            id="$(jq -r '.id' <<<"$job")"
-            if jq -e '.conclusion == "failure" or .conclusion == "cancelled"' <<<"$job" >/dev/null; then
-              ann="$(gh api --paginate "repos/$REPO/check-runs/$id/annotations" | jq -s 'add // []')"
-            else
-              ann='[]'
-            fi
-            out="$(jq -c --argjson ann "$ann" '. + [$job_ + {annotations: $ann}]' --argjson job_ "$job" <<<"$out")"
-          done < <(jq -c '.[] | {id, name, conclusion, steps: (.steps // [])}' <<<"$jobs")
-          decision="$(jq -n --argjson attempt "$RUN_ATTEMPT" --argjson jobs "$out" '{run_attempt: $attempt, jobs: $jobs}' | scripts/rerun-decision.sh)"
-          echo "Run $RUN_ID attempt $RUN_ATTEMPT: $decision"
-          if [ "$decision" = "rerun" ]; then
-            gh run rerun "$RUN_ID" --failed -R "$REPO"
-          fi
+        run: scripts/rerun-lost-jobs.sh

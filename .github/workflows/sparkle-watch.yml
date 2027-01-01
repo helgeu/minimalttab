@@ -1,0 +1,33 @@
+name: sparkle-watch
+
+# Weekly check: is there a Sparkle release newer than the exactVersion in project.yml?
+# If so, the script opens or updates one issue "Sparkle X.Y.Z available".
+# Dependabot cannot do this: the .xcodeproj (and Package.resolved) is generated, not committed.
+# Bead mtt-ale.23.8. Script: scripts/sparkle-watch.sh.
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  watch:
+    name: watch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    concurrency:
+      group: sparkle-watch
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare Sparkle versions
+        run: scripts/sparkle-watch.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}

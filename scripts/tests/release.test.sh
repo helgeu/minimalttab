@@ -114,6 +114,19 @@ contains "$OUTTXT" "write .sha256" "notarized dry run mentions .sha256"
 run_release "$SCRIPT" --version 1.2.3 --build 7 --skip-notarize --dry-run
 lacks "$OUTTXT" ".sha256" "skip-notarize dry run must not mention .sha256"
 
+# The dry-run output must not carry the team ID, the identity name or the certificate hash (mtt-cse.9).
+run_release "$SCRIPT" --version 1.2.3 --build 7 --dry-run
+for value in ABCDE12345 22E2B12E334F4D252860DF95B2F14DB3FF053887 "Jane Doe"; do
+  lacks "$OUTTXT" "$value" "dry run must not print '$value'"
+done
+contains "$OUTTXT" "<string><team ID></string>" "dry run plist shows a team placeholder"
+contains "$OUTTXT" "DEVELOPMENT_TEAM=\\<team\\ ID\\>" "dry run xcodebuild shows a team placeholder"
+contains "$OUTTXT" "codesign -s \\<signing\\ identity\\ SHA-1\\>" "dry run codesign shows a hash placeholder"
+run_release env APPLE_TEAM_ID=ZZZZZ99999 "$SCRIPT" --version 1.2.3 --build 7 --dry-run
+eq "$RC" 0 "dry run with a team and no matching identity exits 0"
+lacks "$OUTTXT" "ZZZZZ99999" "dry run must not print a team ID from the environment"
+contains "$OUTTXT" "DEVELOPMENT_TEAM=\\<team\\ ID\\>" "dry run with an env team shows a placeholder"
+
 # The dry-run cleanup must not remove a relative path: make a folder named like the dry-run work path.
 mkdir -p "$TMP/cwd/<work>"
 (cd "$TMP/cwd" && env PATH="$BIN:$PATH" STUB_LOG="$TMP/calls" RELEASE_OUT="$TMP/out" TMPDIR="$TMP" "$SCRIPT" --version 1.2.3 --build 7 --dry-run >/dev/null 2>&1)
