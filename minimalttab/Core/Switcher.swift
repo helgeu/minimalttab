@@ -48,6 +48,29 @@ func reduce(_ state: SwitcherState, _ event: SwitcherEvent) -> (SwitcherState, [
   }
 }
 
+/// System events that can leave the panel open without a commit.
+/// Sources (Apple docs, NSWorkspace notifications): `sessionDidResignActiveNotification`
+/// (user switch), `screensDidSleepNotification` (display sleep, which the screen
+/// lock follows when a lock-on-sleep setting is on) and `willSleepNotification`
+/// always close the panel. `sessionDidBecomeActiveNotification` and
+/// `screensDidWakeNotification` close it when Option is no longer held: a plain lock
+/// (no display sleep) hides the Option release from the key listener.
+enum SystemInterruption: CaseIterable, Sendable {
+  case sessionResigned
+  case screensSleep
+  case systemSleep
+  case sessionBecameActive
+  case screensWake
+
+  /// The event to apply, or nil when the system event changes nothing.
+  func event(optionHeld: Bool) -> SwitcherEvent? {
+    switch self {
+    case .sessionResigned, .screensSleep, .systemSleep: return .reset
+    case .sessionBecameActive, .screensWake: return optionHeld ? nil : .reset
+    }
+  }
+}
+
 enum Hotkey {
   static let tabKeyCode: Int64 = 48
   static let escapeKeyCode: Int64 = 53

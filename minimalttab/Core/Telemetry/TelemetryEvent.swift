@@ -85,6 +85,8 @@ enum TelemetryEvent: Equatable, Sendable {
     }
   }
 
+  var category: String { TelemetryRecord.category(ofName: name) }
+
   var level: TelemetryLevel {
     switch self {
     case .cacheGap: .debug

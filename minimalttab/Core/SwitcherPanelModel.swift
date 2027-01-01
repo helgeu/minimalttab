@@ -26,7 +26,7 @@ enum PanelIconSource: Hashable, Sendable {
 }
 
 struct PanelModel: Equatable, Sendable {
-  static let maxRows = 12
+  static let defaultMaxRows = 12
 
   let rows: [PanelRow]
   /// Windows in the list before the first row and after the last row.
@@ -53,43 +53,20 @@ enum PanelMetrics {
   /// Panel height that is not rows: padding and both indicators.
   static let chrome = height(rows: 0, indicators: 2)
 
-  /// Rows that fit in `heightShare` of the display, at least `PanelModel.maxRows`.
+  /// Rows that fit in `heightShare` of the display, at least `PanelModel.defaultMaxRows`.
   /// On a display too short for that many rows, the cap drops to the rows that fit the
   /// whole visible height, so the panel frame stays on the screen (never below 1).
-  /// Nil height (no screen info) gives `PanelModel.maxRows`.
+  /// Nil height (no screen info) gives `PanelModel.defaultMaxRows`.
   static func maxRows(
     screenVisibleHeight: Double?, rowHeight: Double = rowHeight + rowSpacing,
     chrome: Double = chrome
   ) -> Int {
-    guard let screenVisibleHeight, rowHeight > 0 else { return PanelModel.maxRows }
+    guard let screenVisibleHeight, rowHeight > 0 else { return PanelModel.defaultMaxRows }
     func rows(fitting height: Double) -> Int {
       Int(((height - chrome) / rowHeight).rounded(.down))
     }
-    let floor = max(1, min(PanelModel.maxRows, rows(fitting: screenVisibleHeight)))
+    let floor = max(1, min(PanelModel.defaultMaxRows, rows(fitting: screenVisibleHeight)))
     return max(rows(fitting: screenVisibleHeight * heightShare), floor)
-  }
-}
-
-/// System events that can leave the panel open without a commit.
-/// Sources (Apple docs, NSWorkspace notifications): `sessionDidResignActiveNotification`
-/// (user switch), `screensDidSleepNotification` (display sleep, which the screen
-/// lock follows when a lock-on-sleep setting is on) and `willSleepNotification`
-/// always close the panel. `sessionDidBecomeActiveNotification` and
-/// `screensDidWakeNotification` close it when Option is no longer held: a plain lock
-/// (no display sleep) hides the Option release from the key listener.
-enum SystemInterruption: CaseIterable, Sendable {
-  case sessionResigned
-  case screensSleep
-  case systemSleep
-  case sessionBecameActive
-  case screensWake
-
-  /// The event to apply, or nil when the system event changes nothing.
-  func event(optionHeld: Bool) -> SwitcherEvent? {
-    switch self {
-    case .sessionResigned, .screensSleep, .systemSleep: return .reset
-    case .sessionBecameActive, .screensWake: return optionHeld ? nil : .reset
-    }
   }
 }
 
@@ -107,7 +84,7 @@ enum SwitcherList {
   }
 
   static func model(
-    windows: [WindowInfo], step: Int, maxRows: Int = PanelModel.maxRows
+    windows: [WindowInfo], step: Int, maxRows: Int = PanelModel.defaultMaxRows
   ) -> PanelModel {
     guard let selected = Hotkey.index(forStep: step, count: windows.count) else { return .empty }
     let range = visibleRange(count: windows.count, selected: selected, maxRows: maxRows)

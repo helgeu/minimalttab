@@ -17,7 +17,7 @@ final class SwitcherController {
   private let focuser: WindowFocusing
   private let windows: () -> [WindowInfo]
   private let screen: () -> NSScreen?
-  private var maxRows = PanelModel.maxRows
+  private var maxRows = PanelModel.defaultMaxRows
   private let didShow: (_ listed: Int, _ step: Int, _ visible: Int) -> Void
   private var snapshot: [WindowInfo] = []
 

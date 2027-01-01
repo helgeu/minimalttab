@@ -182,6 +182,7 @@ final class AppWorker: @unchecked Sendable {
   private func run(_ step: FocusStep, on window: AXUIElement, id: UInt64) {
     switch step {
     case .unhideApp:
+      // The main thread unhides. `WindowFocuser` sends only steps with `usesAccessibility`.
       return
     case .unminimize:
       UnminimizeWait.run(
@@ -245,21 +246,21 @@ final class AppWorker: @unchecked Sendable {
     }
     resubscribe()
     let resolution = WindowReadRetry.resolve(
-      reads: entries.map { info(for: $0.element, id: $0.id) }, lastKnown: lastRoles,
+      reads: entries.map { readWindow($0.element, id: $0.id) }, lastKnown: lastRoles,
       lastAttributes: lastAttributes)
     lastRoles = resolution.roles
     lastAttributes = resolution.attributes
     let seconds = Self.nowMilliseconds() / 1000
     for line in roleLog.lines(for: resolution.failures, nowSeconds: seconds) {
-      let (failure, count) = (line.failure, line.count)
-      report(.roleReadFailed(window: failure.windowID, code: failure.code, count: count))
+      report(
+        .roleReadFailed(
+          window: line.failure.windowID, code: line.failure.code, count: line.count))
     }
     for line in attributeLog.lines(for: resolution.attributeFailures, nowSeconds: seconds) {
-      let (failure, count) = (line.failure, line.count)
       report(
         .attributeReadFailed(
-          window: failure.windowID, attribute: failure.attribute, code: failure.code,
-          count: count))
+          window: line.failure.windowID, attribute: line.failure.attribute,
+          code: line.failure.code, count: line.count))
     }
     if failures > 0 { report(.responsive) }
     failures = 0
@@ -390,7 +391,8 @@ final class AppWorker: @unchecked Sendable {
     }
   }
 
-  private func info(for element: AXUIElement, id: UInt64) -> WindowRoleRead {
+  /// Reads the role, title, minimized flag, subrole and window number of one window.
+  private func readWindow(_ element: AXUIElement, id: UInt64) -> WindowRoleRead {
     var role: CFTypeRef?
     let roleCode = AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &role)
     let title = string(element, kAXTitleAttribute)
