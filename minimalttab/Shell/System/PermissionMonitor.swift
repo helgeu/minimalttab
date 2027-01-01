@@ -4,8 +4,9 @@ import Foundation
 
 extension PermissionPane {
   static var current: PermissionPane {
-    let v = ProcessInfo.processInfo.operatingSystemVersion
-    return PermissionPane(version: MacOSVersion(major: v.majorVersion, minor: v.minorVersion))
+    let osVersion = ProcessInfo.processInfo.operatingSystemVersion
+    return PermissionPane(
+      version: MacOSVersion(major: osVersion.majorVersion, minor: osVersion.minorVersion))
   }
 }
 

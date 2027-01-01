@@ -42,11 +42,11 @@ final class WindowCacheTests: XCTestCase {
   }
 
   func testDisplayTitleFallsBackToAppName() {
-    var w = window(1, title: "")
-    w.appName = "Alpha"
-    XCTAssertEqual(WindowRules.displayTitle(w), "Alpha")
-    w.title = "Doc"
-    XCTAssertEqual(WindowRules.displayTitle(w), "Doc")
+    var windowInfo = window(1, title: "")
+    windowInfo.appName = "Alpha"
+    XCTAssertEqual(WindowRules.displayTitle(windowInfo), "Alpha")
+    windowInfo.title = "Doc"
+    XCTAssertEqual(WindowRules.displayTitle(windowInfo), "Doc")
   }
 
   // MARK: reducer
@@ -59,27 +59,27 @@ final class WindowCacheTests: XCTestCase {
 
   func testTerminateRemovesOnlyThatAppsWindows() {
     let other = AppRecord(pid: 20, bundleID: nil, appName: "Beta", isHidden: false)
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app), .appLaunched(other),
       .windowsReplaced(pid: 10, [window(1)]), .windowsReplaced(pid: 20, [window(2, pid: 20)]))
-    let after = apply(c, .appTerminated(pid: 10))
+    let after = apply(windowCache, .appTerminated(pid: 10))
     XCTAssertEqual(after.windows.map(\.id), [2])
   }
 
   func testReplaceStampsAppFieldsAndFilters() {
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app),
       .windowsReplaced(pid: 10, [window(1), window(2, subrole: "AXDialog")]))
-    XCTAssertEqual(c.windows.map(\.id), [1])
-    XCTAssertEqual(c.windows.first?.appName, "Alpha")
-    XCTAssertEqual(c.windows.first?.bundleID, "com.example.a")
+    XCTAssertEqual(windowCache.windows.map(\.id), [1])
+    XCTAssertEqual(windowCache.windows.first?.appName, "Alpha")
+    XCTAssertEqual(windowCache.windows.first?.bundleID, "com.example.a")
   }
 
   func testReplaceDropsOldWindowsOfSameApp() {
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app), .windowsReplaced(pid: 10, [window(1), window(2)]),
       .windowsReplaced(pid: 10, [window(2)]))
-    XCTAssertEqual(c.windows.map(\.id), [2])
+    XCTAssertEqual(windowCache.windows.map(\.id), [2])
   }
 
   func testReplaceForUnknownAppIsIgnored() {
@@ -87,8 +87,8 @@ final class WindowCacheTests: XCTestCase {
   }
 
   func testReplaceIgnoresWindowsOfOtherPid() {
-    let c = cache(.appLaunched(app), .windowsReplaced(pid: 10, [window(1, pid: 99)]))
-    XCTAssertTrue(c.windows.isEmpty)
+    let windowCache = cache(.appLaunched(app), .windowsReplaced(pid: 10, [window(1, pid: 99)]))
+    XCTAssertTrue(windowCache.windows.isEmpty)
   }
 
   func testHideAndUnhideApp() {
@@ -103,44 +103,46 @@ final class WindowCacheTests: XCTestCase {
   }
 
   func testNewWindowListOfHiddenAppIsHidden() {
-    let c = cache(.appLaunched(app), .appHidden(pid: 10), .windowsReplaced(pid: 10, [window(1)]))
-    XCTAssertEqual(c.windows.first?.isAppHidden, true)
+    let windowCache = cache(
+      .appLaunched(app), .appHidden(pid: 10), .windowsReplaced(pid: 10, [window(1)]))
+    XCTAssertEqual(windowCache.windows.first?.isAppHidden, true)
   }
 
   func testMinimizedWindowStaysInCache() {
-    var w = window(1)
-    w.isMinimized = true
-    XCTAssertEqual(cache(.appLaunched(app), .windowsReplaced(pid: 10, [w])).windows.count, 1)
+    var windowInfo = window(1)
+    windowInfo.isMinimized = true
+    XCTAssertEqual(
+      cache(.appLaunched(app), .windowsReplaced(pid: 10, [windowInfo])).windows.count, 1)
   }
 
   // macOS 27 reports the subrole AXDialog for a minimized window and for a
   // window of a hidden app. These windows must stay in the cache.
   func testMinimizedWindowWithDialogSubroleIsSwitchable() {
-    var w = window(1, subrole: "AXDialog")
-    w.isMinimized = true
-    XCTAssertTrue(WindowRules.isSwitchable(w))
+    var windowInfo = window(1, subrole: "AXDialog")
+    windowInfo.isMinimized = true
+    XCTAssertTrue(WindowRules.isSwitchable(windowInfo))
   }
 
   func testMinimizedWindowWithDialogSubroleStaysInCache() {
-    var w = window(1, subrole: "AXDialog")
-    w.isMinimized = true
-    let c = cache(.appLaunched(app), .windowsReplaced(pid: 10, [w]))
-    XCTAssertEqual(c.windows.map(\.id), [1])
-    XCTAssertEqual(c.windows.first?.isMinimized, true)
+    var windowInfo = window(1, subrole: "AXDialog")
+    windowInfo.isMinimized = true
+    let windowCache = cache(.appLaunched(app), .windowsReplaced(pid: 10, [windowInfo]))
+    XCTAssertEqual(windowCache.windows.map(\.id), [1])
+    XCTAssertEqual(windowCache.windows.first?.isMinimized, true)
   }
 
   func testWindowWithDialogSubroleOfHiddenAppStaysInCache() {
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app), .appHidden(pid: 10),
       .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]))
-    XCTAssertEqual(c.windows.map(\.id), [1])
-    XCTAssertEqual(c.windows.first?.isAppHidden, true)
+    XCTAssertEqual(windowCache.windows.map(\.id), [1])
+    XCTAssertEqual(windowCache.windows.first?.isAppHidden, true)
   }
 
   func testDialogOfVisibleAppIsStillRejected() {
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]))
-    XCTAssertTrue(c.windows.isEmpty)
+    XCTAssertTrue(windowCache.windows.isEmpty)
   }
 
   func testHideKeepsWindowWhenSubroleBecomesDialog() {
@@ -177,34 +179,34 @@ final class WindowCacheTests: XCTestCase {
   func testRememberedRealDialogStaysOutWhenMinimized() {
     var minimized = window(1, subrole: "AXDialog")
     minimized.isMinimized = true
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]),
       .windowsReplaced(pid: 10, [minimized]))
-    XCTAssertTrue(c.windows.isEmpty)
+    XCTAssertTrue(windowCache.windows.isEmpty)
   }
 
   func testRememberedStandardWindowStaysWhenItTurnsDialog() {
     var minimized = window(1, subrole: "AXDialog")
     minimized.isMinimized = true
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app), .windowsReplaced(pid: 10, [window(1)]),
       .windowsReplaced(pid: 10, [minimized]))
-    XCTAssertEqual(c.windows.map(\.id), [1])
+    XCTAssertEqual(windowCache.windows.map(\.id), [1])
   }
 
   func testRememberedMissingSubroleStaysWhenItTurnsDialog() {
     var minimized = window(1, subrole: "AXDialog")
     minimized.isMinimized = true
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: nil)]),
       .windowsReplaced(pid: 10, [minimized]))
-    XCTAssertEqual(c.windows.map(\.id), [1])
+    XCTAssertEqual(windowCache.windows.map(\.id), [1])
   }
 
   func testMemoryIsDroppedWhenWindowClosesOrAppQuits() {
-    let c = cache(.appLaunched(app), .windowsReplaced(pid: 10, [window(1), window(2)]))
-    XCTAssertEqual(c.visibleSubroles.count, 2)
-    let closed = apply(c, .windowsReplaced(pid: 10, [window(2)]))
+    let windowCache = cache(.appLaunched(app), .windowsReplaced(pid: 10, [window(1), window(2)]))
+    XCTAssertEqual(windowCache.visibleSubroles.count, 2)
+    let closed = apply(windowCache, .windowsReplaced(pid: 10, [window(2)]))
     XCTAssertEqual(Set(closed.visibleSubroles.keys), [2])
     XCTAssertTrue(apply(closed, .appTerminated(pid: 10)).visibleSubroles.isEmpty)
   }
@@ -236,17 +238,17 @@ extension WindowCacheTests {
   }
 
   func testFocusMovesWindowToFront() {
-    let c = apply(twoApps(), .windowFocused(pid: 20, id: 3))
-    XCTAssertEqual(c.orderedWindows.map(\.id), [3, 1, 2])
+    let windowCache = apply(twoApps(), .windowFocused(pid: 20, id: 3))
+    XCTAssertEqual(windowCache.orderedWindows.map(\.id), [3, 1, 2])
   }
 
   func testFocusAlternatesBetweenTwoWindows() {
-    var c = twoApps()
-    c = apply(c, .windowFocused(pid: 10, id: 1))
-    c = apply(c, .windowFocused(pid: 20, id: 3))
-    XCTAssertEqual(c.orderedWindows.map(\.id).prefix(2), [3, 1])
-    c = apply(c, .windowFocused(pid: 10, id: 1))
-    XCTAssertEqual(c.orderedWindows.map(\.id).prefix(2), [1, 3])
+    var windowCache = twoApps()
+    windowCache = apply(windowCache, .windowFocused(pid: 10, id: 1))
+    windowCache = apply(windowCache, .windowFocused(pid: 20, id: 3))
+    XCTAssertEqual(windowCache.orderedWindows.map(\.id).prefix(2), [3, 1])
+    windowCache = apply(windowCache, .windowFocused(pid: 10, id: 1))
+    XCTAssertEqual(windowCache.orderedWindows.map(\.id).prefix(2), [1, 3])
   }
 
   func testFocusOnUnknownWindowIsIgnored() {
@@ -256,34 +258,34 @@ extension WindowCacheTests {
   }
 
   func testReplaceKeepsOrderAndAppendsNewWindow() {
-    var c = apply(twoApps(), .windowFocused(pid: 10, id: 2))
-    c = apply(
-      c,
+    var windowCache = apply(twoApps(), .windowFocused(pid: 10, id: 2))
+    windowCache = apply(
+      windowCache,
       .windowsReplaced(
         pid: 10, [mruWindow(1, pid: 10), mruWindow(2, pid: 10), mruWindow(4, pid: 10)]))
-    XCTAssertEqual(c.mru.order, [2, 1, 3, 4])
+    XCTAssertEqual(windowCache.mru.order, [2, 1, 3, 4])
   }
 
   func testClosedWindowLeavesMRU() {
-    let c = apply(twoApps(), .windowsReplaced(pid: 10, [mruWindow(2, pid: 10)]))
-    XCTAssertEqual(c.mru.order, [2, 3])
+    let windowCache = apply(twoApps(), .windowsReplaced(pid: 10, [mruWindow(2, pid: 10)]))
+    XCTAssertEqual(windowCache.mru.order, [2, 3])
   }
 
   func testTerminateRemovesAppFromMRU() {
-    let c = apply(twoApps(), .appTerminated(pid: 10))
-    XCTAssertEqual(c.mru.order, [3])
+    let windowCache = apply(twoApps(), .appTerminated(pid: 10))
+    XCTAssertEqual(windowCache.mru.order, [3])
   }
 
   func testDumpListsWindowsInMRUOrder() {
-    let c = apply(twoApps(), .windowFocused(pid: 20, id: 3))
-    XCTAssertEqual(WindowDump.make(from: c).mru.map(\.title), ["W3", "W1", "W2"])
+    let windowCache = apply(twoApps(), .windowFocused(pid: 20, id: 3))
+    XCTAssertEqual(WindowDump.make(from: windowCache).mru.map(\.title), ["W3", "W1", "W2"])
   }
 
   func testMinimizedDialogWithoutHistoryIsListed() {
-    var w = window(1, subrole: "AXDialog")
-    w.isMinimized = true
-    let c = cache(.appLaunched(app), .windowsReplaced(pid: 10, [w]))
-    XCTAssertEqual(c.windows.map(\.id), [1])
+    var windowInfo = window(1, subrole: "AXDialog")
+    windowInfo.isMinimized = true
+    let windowCache = cache(.appLaunched(app), .windowsReplaced(pid: 10, [windowInfo]))
+    XCTAssertEqual(windowCache.windows.map(\.id), [1])
   }
 
   func testMemoryFollowsLatestVisibleSubrole() {
@@ -304,10 +306,10 @@ extension WindowCacheTests {
   func testReusedIdWithoutHistoryUsesOldRule() {
     var minimized = window(1, subrole: "AXDialog")
     minimized.isMinimized = true
-    let c = cache(
+    let windowCache = cache(
       .appLaunched(app), .windowsReplaced(pid: 10, [window(1, subrole: "AXDialog")]),
       .windowsReplaced(pid: 10, []), .windowsReplaced(pid: 10, [minimized]))
-    XCTAssertEqual(c.windows.map(\.id), [1])
+    XCTAssertEqual(windowCache.windows.map(\.id), [1])
   }
 
   // MARK: never-focused windows (rule: behind used windows, in order of appearance)
@@ -321,28 +323,30 @@ extension WindowCacheTests {
   }
 
   func testNewBackgroundWindowGoesBehindUsedWindows() {
-    let c = apply(usedAB(), .windowsReplaced(pid: 30, [window(3, pid: 30)]))
-    XCTAssertEqual(c.mru.order, [2, 1, 3])
+    let windowCache = apply(usedAB(), .windowsReplaced(pid: 30, [window(3, pid: 30)]))
+    XCTAssertEqual(windowCache.mru.order, [2, 1, 3])
   }
 
   func testNewWindowsKeepOrderOfAppearance() {
     let two = [window(3, pid: 30), window(4, pid: 30)]
-    var c = apply(usedAB(), .windowsReplaced(pid: 30, two))
-    XCTAssertEqual(c.mru.order, [2, 1, 3, 4])
-    c = apply(c, .windowsReplaced(pid: 30, two + [window(5, pid: 30)]))
-    XCTAssertEqual(c.mru.order, [2, 1, 3, 4, 5])
+    var windowCache = apply(usedAB(), .windowsReplaced(pid: 30, two))
+    XCTAssertEqual(windowCache.mru.order, [2, 1, 3, 4])
+    windowCache = apply(windowCache, .windowsReplaced(pid: 30, two + [window(5, pid: 30)]))
+    XCTAssertEqual(windowCache.mru.order, [2, 1, 3, 4, 5])
   }
 
   func testFocusMovesNeverFocusedWindowToFront() {
-    let c = apply(
+    let windowCache = apply(
       apply(usedAB(), .windowsReplaced(pid: 30, [window(3, pid: 30)])),
       .windowFocused(pid: 30, id: 3))
-    XCTAssertEqual(c.mru.order, [3, 2, 1])
+    XCTAssertEqual(windowCache.mru.order, [3, 2, 1])
   }
 
   func testRereadInNewOrderKeepsNeverFocusedOrder() {
-    var c = apply(usedAB(), .windowsReplaced(pid: 30, [window(3, pid: 30), window(4, pid: 30)]))
-    c = apply(c, .windowsReplaced(pid: 30, [window(4, pid: 30), window(3, pid: 30)]))
-    XCTAssertEqual(c.mru.order, [2, 1, 3, 4])
+    var windowCache = apply(
+      usedAB(), .windowsReplaced(pid: 30, [window(3, pid: 30), window(4, pid: 30)]))
+    windowCache = apply(
+      windowCache, .windowsReplaced(pid: 30, [window(4, pid: 30), window(3, pid: 30)]))
+    XCTAssertEqual(windowCache.mru.order, [2, 1, 3, 4])
   }
 }

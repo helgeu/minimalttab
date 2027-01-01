@@ -128,9 +128,10 @@ enum Hotkey {
     state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool = false,
     passedEscDown: Bool = false, swallowedKeys: Set<Int64> = [], input: Input
   ) -> Decision {
-    var decision = decideKey(
-      state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
-      passedEscDown: passedEscDown, swallowedKeys: swallowedKeys, input: input)
+    let marks = KeyMarks(
+      swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
+      passedEscDown: passedEscDown, swallowedKeys: swallowedKeys)
+    var decision = decideKey(state: state, marks: marks, input: input)
     if input.keyCode != escapeKeyCode { decision.passedEscDown = passedEscDown }
     if input.keyCode == escapeKeyCode || input.keyCode == tabKeyCode {
       decision.swallowedKeys = swallowedKeys
@@ -138,9 +139,16 @@ enum Hotkey {
     return decision
   }
 
+  /// The keys that the decider swallowed or passed earlier, as it gets them from the last decision.
+  private struct KeyMarks {
+    let swallowedTabDown: Bool
+    let swallowedEscDown: Bool
+    let passedEscDown: Bool
+    let swallowedKeys: Set<Int64>
+  }
+
   private static func decideKey(
-    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool, passedEscDown: Bool,
-    swallowedKeys: Set<Int64>, input: Input
+    state: SwitcherState, marks: KeyMarks, input: Input
   ) -> Decision {
     let guardEvents: [SwitcherEvent]
     if state.isActive && !input.modifiers.isDisjoint(with: [.command, .control]) {
@@ -151,36 +159,33 @@ enum Hotkey {
       guardEvents = []
     }
     if input.keyCode == escapeKeyCode {
-      return decideEscape(
-        state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
-        passedEscDown: passedEscDown, guardEvents: guardEvents, input: input)
+      return decideEscape(state: state, marks: marks, guardEvents: guardEvents, input: input)
     }
     guard input.keyCode == tabKeyCode else {
-      return decideOther(
-        state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
-        swallowedKeys: swallowedKeys, guardEvents: guardEvents, input: input)
+      return decideOther(state: state, marks: marks, guardEvents: guardEvents, input: input)
     }
     switch input.kind {
     case .keyUp:
-      return Decision(swallow: swallowedTabDown, events: guardEvents, swallowedTabDown: false)
+      return Decision(swallow: marks.swallowedTabDown, events: guardEvents, swallowedTabDown: false)
     case .keyDown where shouldSwallow(keyCode: input.keyCode, modifiers: input.modifiers):
       let tab = SwitcherEvent.tab(shift: input.modifiers.contains(.shift))
       return Decision(swallow: true, events: guardEvents + [tab], swallowedTabDown: true)
     case .keyDown:
       return Decision(swallow: false, events: guardEvents, swallowedTabDown: false)
     case .flagsChanged:
-      return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
+      return Decision(
+        swallow: false, events: guardEvents, swallowedTabDown: marks.swallowedTabDown)
     }
   }
 
   private static func decideOther(
-    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool,
-    swallowedKeys: Set<Int64>, guardEvents: [SwitcherEvent], input: Input
+    state: SwitcherState, marks: KeyMarks, guardEvents: [SwitcherEvent], input: Input
   ) -> Decision {
+    let swallowedKeys = marks.swallowedKeys
     func decision(swallow: Bool, keys: Set<Int64>) -> Decision {
       Decision(
-        swallow: swallow, events: guardEvents, swallowedTabDown: swallowedTabDown,
-        swallowedEscDown: swallowedEscDown, swallowedKeys: keys)
+        swallow: swallow, events: guardEvents, swallowedTabDown: marks.swallowedTabDown,
+        swallowedEscDown: marks.swallowedEscDown, swallowedKeys: keys)
     }
     let code = input.keyCode
     switch input.kind {
@@ -201,29 +206,29 @@ enum Hotkey {
   }
 
   private static func decideEscape(
-    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool, passedEscDown: Bool,
-    guardEvents: [SwitcherEvent], input: Input
+    state: SwitcherState, marks: KeyMarks, guardEvents: [SwitcherEvent], input: Input
   ) -> Decision {
     switch input.kind {
     case .keyUp:
       return Decision(
-        swallow: swallowedEscDown, events: guardEvents, swallowedTabDown: swallowedTabDown)
+        swallow: marks.swallowedEscDown, events: guardEvents,
+        swallowedTabDown: marks.swallowedTabDown)
     case .keyDown:
       let cancels =
         state.isActive && guardEvents.isEmpty && input.modifiers.contains(.option)
-        && !(passedEscDown && input.isRepeat)
-      if cancels || swallowedEscDown {
+        && !(marks.passedEscDown && input.isRepeat)
+      if cancels || marks.swallowedEscDown {
         return Decision(
           swallow: true, events: cancels ? [.reset] : guardEvents,
-          swallowedTabDown: swallowedTabDown, swallowedEscDown: true)
+          swallowedTabDown: marks.swallowedTabDown, swallowedEscDown: true)
       }
       return Decision(
-        swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown,
+        swallow: false, events: guardEvents, swallowedTabDown: marks.swallowedTabDown,
         passedEscDown: true)
     case .flagsChanged:
       return Decision(
-        swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown,
-        swallowedEscDown: swallowedEscDown, passedEscDown: passedEscDown)
+        swallow: false, events: guardEvents, swallowedTabDown: marks.swallowedTabDown,
+        swallowedEscDown: marks.swallowedEscDown, passedEscDown: marks.passedEscDown)
     }
   }
 

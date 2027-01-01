@@ -65,7 +65,7 @@ scripts/e2e.sh telemetry  # one panel open logs cache.snapshot, panel.shown, ax.
 scripts/e2e.sh diagnostics # --dump-diagnostics after one panel open: panel_shown_total 1, a switch_panel_seconds_count of 1 or more, # EOF
 scripts/e2e.sh startup    # start-up order of stacked fixture windows
 scripts/e2e.sh record     # record AX state of the fixture into build/records
-scripts/e2e.sh updates    # Debug build: the update menu items are disabled with the off line; no Sparkle or network log line
+scripts/e2e.sh updates    # Debug build: the update menu items are disabled with the off line; Copy Diagnostics is enabled; no Sparkle or network log line
 scripts/e2e.sh update     # Debug build with a test key: an old build finds a newer entry in a local signed appcast (127.0.0.1), ignores an older one, rejects a foreign signature
 scripts/e2e.sh about      # one click on About MinimAltTab puts the panel in front (only layer-0 windows count; the fixture shows a floating window), also after two quick clicks (6 rounds)
 scripts/e2e.sh screenshot # PNG of the panel in $TMPDIR/opencode (fixtures; MTT_SHOT_LIVE=1: real windows). Needs Screen Recording for mtte2e.app
@@ -325,14 +325,14 @@ Setup: run `scripts/reset-permissions.sh`.
    open-settings item is gone. You did not restart the app.
 7. Run `scripts/run.sh` again (rebuild). The menu still shows `Allowed`.
    No new prompt appears.
-8. Revoke: in System Settings, remove or switch off MinimAltTab in `<pane>`. Wait
-   5 seconds (the poll interval while allowed). Open the menu. It shows
-   `<pane>: Not allowed` and `Open <pane> Settings…`. Option+Tab does nothing.
-   The menu is the same one you clicked: open it before the 5 seconds end and
-   keep it open; the items change in place.
-9. Re-grant: allow MinimAltTab in `<pane>` again. Wait 2 seconds (the poll
-   interval while not allowed). The menu shows `<pane>: Allowed`, the
-   open-settings item is gone, and Option+Tab works. You did not restart the app.
+8. Revoke: in System Settings, remove or switch off MinimAltTab in `<pane>`.
+   Wait 5 seconds (the poll interval while allowed).
+9. Open the menu. It shows `<pane>: Not allowed` and `Open <pane> Settings…`.
+   Option+Tab does nothing. To see the in-place change, open the menu before
+   the 5 seconds of step 8 end and keep it open: the same menu changes its items.
+10. Re-grant: allow MinimAltTab in `<pane>` again. Wait 2 seconds (the poll
+    interval while not allowed). The menu shows `<pane>: Allowed`, the
+    open-settings item is gone, and Option+Tab works. You did not restart the app.
 
 ## When must I allow MinimAltTab again?
 

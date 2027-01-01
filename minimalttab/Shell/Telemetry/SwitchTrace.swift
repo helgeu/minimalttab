@@ -26,7 +26,7 @@ final class SwitchTrace {
     guard let handle = current else { return }
     let elapsed = started.map { $0.duration(to: now()) } ?? .zero
     handle.end(outcome)
-    sink.event(.switchEnd(outcome: outcome, ms: Milliseconds(elapsed: elapsed)))
+    sink.event(.switchEnd(outcome: outcome, duration: Milliseconds(elapsed: elapsed)))
     current = nil
     started = nil
   }

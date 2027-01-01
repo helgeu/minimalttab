@@ -57,7 +57,7 @@ if [ \"\$1\" = -exportArchive ]; then
   done
 fi"
 # plutil stub: every Sparkle key exists; the booleans have the wanted values.
-stub plutil "case \"\$2\" in SUEnableSystemProfiling|SUAllowsAutomaticUpdates) echo false ;; SUFeedURL|SUPublicEDKey) echo ;; *) echo true ;; esac"
+stub plutil "case \"\$2\" in SUEnableSystemProfiling|SUAllowsAutomaticUpdates|SUAllowsPackageUpdates) echo false ;; SUFeedURL|SUPublicEDKey) echo ;; *) echo true ;; esac"
 stub ditto "$LOG; cp -R \"\$1\" \"\$2\""
 stub hdiutil "$LOG
 case \"\$1\" in

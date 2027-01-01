@@ -55,7 +55,7 @@ printf 'MZ\001\000harmless text\000' >"$TMP/app/Contents/MacOS/fake"
 printf '#!/usr/bin/env bash\ngrep "^$2=" "${@: -1}" | cut -d= -f2-\ntest -n "$(grep "^$2=" "${@: -1}")"\n' >"$BIN/plutil"
 chmod +x "$BIN/plutil"
 write_plist() {
-  printf 'SUFeedURL=\nSUPublicEDKey=\nSUVerifyUpdateBeforeExtraction=true\nSURequireSignedFeed=true\nSURequireFeedBundleIdentifier=true\nSUEnableSystemProfiling=false\nSUAllowsAutomaticUpdates=false\n' >"$TMP/app/Contents/Info.plist"
+  printf 'SUFeedURL=\nSUPublicEDKey=\nSUVerifyUpdateBeforeExtraction=true\nSURequireSignedFeed=true\nSURequireFeedBundleIdentifier=true\nSUEnableSystemProfiling=false\nSUAllowsAutomaticUpdates=false\nSUAllowsPackageUpdates=false\n' >"$TMP/app/Contents/Info.plist"
 }
 write_plist
 stub_codesign() { printf '#!/usr/bin/env bash\n%s\n' "$1" >"$BIN/codesign"; chmod +x "$BIN/codesign"; }
@@ -109,6 +109,18 @@ sed -i.bak 's/^SURequireSignedFeed=true/SURequireSignedFeed=false/' "$TMP/app/Co
 rc=0; run_verify || rc=$?
 if [ "$rc" -ne 1 ] || ! has_out "FAIL: plist SURequireSignedFeed must be true"; then
   echo "FAIL: a wrong plist value must fail (exit $rc)" >&2; fails=$((fails + 1))
+fi
+write_plist
+sed -i.bak 's/^SUAllowsPackageUpdates=false/SUAllowsPackageUpdates=true/' "$TMP/app/Contents/Info.plist"
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: plist SUAllowsPackageUpdates must be false"; then
+  echo "FAIL: package updates on must fail (exit $rc)" >&2; fails=$((fails + 1))
+fi
+write_plist
+sed -i.bak '/^SUAllowsPackageUpdates=/d' "$TMP/app/Contents/Info.plist"
+rc=0; run_verify || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: plist SUAllowsPackageUpdates must be false"; then
+  echo "FAIL: a missing SUAllowsPackageUpdates must fail (exit $rc)" >&2; fails=$((fails + 1))
 fi
 write_plist
 sed -i.bak '/^SUPublicEDKey=/d' "$TMP/app/Contents/Info.plist"

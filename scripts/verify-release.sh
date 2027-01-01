@@ -37,7 +37,7 @@ verify_sparkle() {
     if plist_check "$plist" "$key"; then echo "ok: plist $key present"; else echo "FAIL: plist $key missing"; fails=$((fails + 1)); fi
   done
   for key in SUVerifyUpdateBeforeExtraction:true SURequireSignedFeed:true SURequireFeedBundleIdentifier:true \
-    SUEnableSystemProfiling:false SUAllowsAutomaticUpdates:false; do
+    SUEnableSystemProfiling:false SUAllowsAutomaticUpdates:false SUAllowsPackageUpdates:false; do
     if plist_check "$plist" "${key%%:*}" "${key##*:}"; then echo "ok: plist ${key%%:*} ${key##*:}"; else echo "FAIL: plist ${key%%:*} must be ${key##*:}"; fails=$((fails + 1)); fi
   done
   [ "$fails" -eq 0 ]

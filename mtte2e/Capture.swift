@@ -35,7 +35,7 @@ func runCapture(_ args: [String]) throws {
     finish(captureNotGrantedCode)
   }
   // Connects to the window server; ScreenCaptureKit asserts without it. `main.swift` calls this
-  // function on the main thread, which `assumeIsolated` checks. Do not mark the function
+  // function through `run` on the main thread, which `assumeIsolated` checks. Do not mark the function
   // `@MainActor`: the `Task` below would then wait for the main thread that waits for it.
   MainActor.assumeIsolated { _ = NSApplication.shared }
   let windowID = value(of: "--window-id").flatMap { UInt32($0) }

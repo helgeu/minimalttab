@@ -100,7 +100,7 @@ final class LogStoreReaderTests: XCTestCase {
       facts: DiagnosticsFacts(
         version: "1", build: "1", macOS: "27.0.0", uptimeSeconds: 1, accessibilityAllowed: true,
         eventTap: "active"),
-      summary: DiagnosticsSummary.fold(lines.records), lines: lines.reportLines)
+      summary: DiagnosticsSummary.fold(lines.sanitizedRecords), lines: lines.reportLines)
     XCTAssertTrue(text.contains("minimalttab_panel_shown_total 1\n"))
     XCTAssertTrue(text.contains("minimalttab_switch_panel_seconds_count 1\n"))
   }

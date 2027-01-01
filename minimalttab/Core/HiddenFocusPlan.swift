@@ -62,11 +62,11 @@ struct HiddenFocusPlan: Equatable {
     return .verify(afterMilliseconds: Self.verifyDelayMilliseconds)
   }
 
-  /// The focus was read back. `ok` is true when the focused window of the app is the
+  /// The focus was read back. `isFocused` is true when the focused window of the app is the
   /// window and the app is frontmost.
-  mutating func verified(_ ok: Bool) -> Action {
+  mutating func verified(_ isFocused: Bool) -> Action {
     guard case .verifying(let attempt) = phase else { return .finish(.gaveUp(attempts: 0)) }
-    if ok {
+    if isFocused {
       phase = .finished
       return .finish(.focused(attempts: attempt))
     }

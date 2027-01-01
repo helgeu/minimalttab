@@ -19,7 +19,7 @@ extension TelemetrySink {
 
   /// The live sink. It logs the pre-built line with `privacy: .public`: without it,
   /// `log show` prints `<private>` for the whole line.
-  static let os: TelemetrySink = {
+  static let osLog: TelemetrySink = {
     let loggers = LoggerCache()
     let signposter = OSSignposter(subsystem: subsystem, category: "PointsOfInterest")
     return TelemetrySink(

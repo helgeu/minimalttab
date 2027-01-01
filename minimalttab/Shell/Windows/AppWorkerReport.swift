@@ -46,47 +46,64 @@ enum AppWorkerObserver {
     let name = AppName(app)
     let pid = Pid(app.pid)
     return { signal in
+      var elapsed = 0
       switch signal {
-      case .readBegan:
-        state.begin(sink.interval(.axRead), at: clock())
-      case .readSucceeded(let windows):
-        let ms = state.finish(at: clock())
-        sink.event(.axRead(pid: pid, app: name, windows: Count(windows), ms: Milliseconds(ms)))
-      case .readFailed(let code, let attempt):
-        _ = state.finish(at: clock())
-        sink.event(
-          .axReadFailed(pid: pid, app: name, code: AXCode(code), attempt: Attempt(attempt)))
-      case .roleReadFailed(let window, let code, let count):
-        sink.event(
-          .axRoleReadFailed(
-            pid: pid, app: name, window: WindowRef(window), code: AXCode(code),
-            count: Count(count)))
-      case .attributeReadFailed(let window, let attribute, let code, let count):
-        sink.event(
-          .axAttributeReadFailed(
-            pid: pid, app: name, window: WindowRef(window), attribute: attribute,
-            code: AXCode(code), count: Count(count)))
-      case .subscribeFailed(let notification, let code):
-        sink.event(
-          .axSubscribeFailed(
-            pid: pid, notification: AXNotificationName(axName: notification), code: AXCode(code)))
-      case .unresponsive(let code):
-        sink.event(.axUnresponsive(pid: pid, code: AXCode(code)))
-      case .responsive:
-        sink.event(.axResponsive(pid: pid))
-      case .focusTargetGone:
-        sink.event(.focusTargetGone(pid: pid))
-      case .hiddenFocus(.focused(let attempts)):
-        sink.event(.hiddenFocus(pid: pid, outcome: .focused, attempt: Count(attempts)))
-      case .hiddenFocus(.gaveUp(let attempts)):
-        sink.event(.hiddenFocus(pid: pid, outcome: .gaveUp, attempt: Count(attempts)))
-      case .notified(let notification):
-        sink.event(.axNotified(pid: pid, notification: AXNotificationName(axName: notification)))
-      case .unminimizeWaited(let subscribed, let outcome, let milliseconds):
-        sink.event(
-          .unminimizeWait(
-            pid: pid, subscribed: subscribed, outcome: outcome, ms: Milliseconds(milliseconds)))
+      case .readBegan: state.begin(sink.interval(.axRead), at: clock())
+      case .readSucceeded, .readFailed: elapsed = state.finish(at: clock())
+      default: break
       }
+      let event =
+        readEvent(signal, pid: pid, name: name, elapsed: elapsed)
+        ?? stateEvent(signal, pid: pid)
+      if let event { sink.event(event) }
+    }
+  }
+
+  /// The events of the window reads. Nil for a signal of another kind.
+  private static func readEvent(
+    _ signal: AppWorkerSignal, pid: Pid, name: AppName, elapsed: Int
+  ) -> TelemetryEvent? {
+    switch signal {
+    case .readSucceeded(let windows):
+      return .axRead(pid: pid, app: name, windows: Count(windows), duration: Milliseconds(elapsed))
+    case .readFailed(let code, let attempt):
+      return .axReadFailed(pid: pid, app: name, code: AXCode(code), attempt: Attempt(attempt))
+    case .roleReadFailed(let window, let code, let count):
+      return .axRoleReadFailed(
+        pid: pid, app: name, window: WindowRef(window), code: AXCode(code), count: Count(count))
+    case .attributeReadFailed(let window, let attribute, let code, let count):
+      return .axAttributeReadFailed(
+        pid: pid, app: name, window: WindowRef(window), attribute: attribute,
+        code: AXCode(code), count: Count(count))
+    default:
+      return nil
+    }
+  }
+
+  /// The events of the subscriptions, the responsiveness and the focus. Nil for a signal of
+  /// another kind.
+  private static func stateEvent(_ signal: AppWorkerSignal, pid: Pid) -> TelemetryEvent? {
+    switch signal {
+    case .subscribeFailed(let notification, let code):
+      return .axSubscribeFailed(
+        pid: pid, notification: AXNotificationName(axName: notification), code: AXCode(code))
+    case .unresponsive(let code):
+      return .axUnresponsive(pid: pid, code: AXCode(code))
+    case .responsive:
+      return .axResponsive(pid: pid)
+    case .focusTargetGone:
+      return .focusTargetGone(pid: pid)
+    case .hiddenFocus(.focused(let attempts)):
+      return .hiddenFocus(pid: pid, outcome: .focused, attempt: Count(attempts))
+    case .hiddenFocus(.gaveUp(let attempts)):
+      return .hiddenFocus(pid: pid, outcome: .gaveUp, attempt: Count(attempts))
+    case .notified(let notification):
+      return .axNotified(pid: pid, notification: AXNotificationName(axName: notification))
+    case .unminimizeWaited(let subscribed, let outcome, let milliseconds):
+      return .unminimizeWait(
+        pid: pid, subscribed: subscribed, outcome: outcome, duration: Milliseconds(milliseconds))
+    default:
+      return nil
     }
   }
 }
