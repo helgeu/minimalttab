@@ -21,7 +21,8 @@ fresh() {
     printf 'file %s\n' "$ALLOWED"
     printf 'symbol _AXUIElementGetWindow\nsymbol _AXUIElementCreateWithRemoteToken\n'
     printf 'tool dlsym\n'
-    printf 'exclude *.png\nexclude *.json\nexclude *.xcassets/*\n'
+    printf 'exclude *.png\nexclude *.json\n'
+    printf 'exclude minimalttab/Assets.xcassets/*\nexclude minimalttab/AppIcon.icon/*\n'
   } >"$tmp/config.txt"
 }
 # put <relative path> <content>
@@ -63,6 +64,9 @@ expect_rc() {
 rc=0
 "$SCRIPT" >/dev/null 2>&1 || rc=$?
 if [ "$rc" = 0 ]; then pass "real repo passes"; else bad "real repo passes" "rc=$rc"; fi
+
+# The real config excludes folders by exact path, never by a wide glob such as *.icon/*
+if grep -Eq '^exclude \*[^ ]*/\*' "$HERE/../private-symbols.txt"; then bad "real config has no wide folder glob" "found"; else pass "real config has no wide folder glob"; fi
 
 fresh
 expect_ok "empty tree"
@@ -204,25 +208,64 @@ fresh
 put mtte2e/main.swift 'let x = dlsym(h, "a")'
 put mttFixture/App.swift 'let x = _AXUIElementGetWindow'
 put minimalttabTests/T.swift 'let x = RTLD_NOW'
-put minimalttab/Core/Legacy.m 'int v = CGSConnectionID;'
-put minimalttab/Core/legacy.h 'extern int _AXFoo;'
-put minimalttab/Core/legacy.c 'void* p = dlopen(0, 0);'
-put minimalttab/Core/mixed.mm 'int v = _AXUIElementGetWindow;'
-put minimalttab/Core/plus.cpp 'int v = _AXUIElementGetWindow;'
-put minimalttab/Core/plus.cc 'int v = _AXUIElementGetWindow;'
-put minimalttab/Core/plus.hpp 'int v = _AXUIElementGetWindow;'
 put minimalttab/Core/Upper.SWIFT 'let x = _AXUIElementGetWindow'
 put minimalttab/Core/module.modulemap 'link "SkyLight"'
 put minimalttab/Core/flags.xcconfig 'OTHER_LDFLAGS = -framework SkyLight'
 put minimalttab/Core/noextension 'let x = _AXUIElementGetWindow'
 put "minimalttab/Core/with space.swift" 'let x = _AXUIElementGetWindow'
 put minimalttab/Core/notes.txt 'dlsym'
+put minimalttab/Core/dot/.hidden 'dlsym'
 run_guard
 for want in "mtte2e/main.swift:1" "mttFixture/App.swift:1" "minimalttabTests/T.swift:1" \
-  "Legacy.m:1" "legacy.h:1" "legacy.c:1" "mixed.mm:1" "plus.cpp:1" "plus.cc:1" "plus.hpp:1" \
-  "Upper.SWIFT:1" "module.modulemap:1" "flags.xcconfig:1" "noextension:1" "with space.swift:1" "notes.txt:1"; do
+  "Upper.SWIFT:1" "module.modulemap:1" "flags.xcconfig:1" "noextension:1" "with space.swift:1" "notes.txt:1" ".hidden:1"; do
   if [ "$rc" = 1 ] && grep -Fq -- "$want" <<<"$out"; then pass "scan covers $want"; else bad "scan covers $want" "rc=$rc: $out"; fi
 done
+
+# C-family code outside the allowed files fails, whatever it holds
+fresh
+for f in a.c b.h c.m d.mm e.cpp f.cc g.hpp h.cxx i.hh j.pch k.s l.S M.H; do
+  put "minimalttab/Core/$f" 'int clean = 1;'
+done
+run_guard
+for f in a.c b.h c.m d.mm e.cpp f.cc g.hpp h.cxx i.hh j.pch k.s l.S M.H; do
+  if [ "$rc" = 1 ] && grep -Fq -- "Core/$f:1: C-family code needs an owner decision" <<<"$out"; then pass "C-family file $f fails"; else bad "C-family file $f fails" "rc=$rc: $out"; fi
+done
+
+fresh
+put minimalttab/Core/evil.h 'extern int f(void) __asm("_" "AXUIElementGetWindow");'
+expect_fail "C-family: adjacent literals in __asm" "evil.h:1: C-family"
+
+fresh
+put minimalttab/Core/evil.h '#define C(a,b) a##b'
+expect_fail "C-family: ## pasting" "evil.h:1: C-family"
+
+fresh
+put minimalttab/Core/evil.h '__asm("__AXUIElementFoo")'
+expect_fail "C-family: __AX name in asm" "evil.h:1: __AXUIElementFoo"
+
+fresh
+put minimalttab/Core/A.swift 'let x = __AXUIElementFoo'
+expect_fail "__AX name outside" "A.swift:1: __AXUIElementFoo"
+
+fresh
+put minimalttab/Shell/Private/PrivateAX.swift "$BANNER"
+cat >"$tmp/config2.txt" <<EOC
+file minimalttab/Shell/Private/PrivateAX.h
+file minimalttab/Shell/Private/PrivateAX.swift
+EOC
+put minimalttab/Shell/Private/PrivateAX.h "$BANNER
+int v;"
+rc=0
+"$SCRIPT" --root "$tmp/root" --config "$tmp/config2.txt" >"$tmp/out.txt" 2>&1 || rc=$?
+if [ "$rc" = 0 ]; then pass "a C-family file that is an allowed file is fine"; else bad "a C-family file that is an allowed file is fine" "rc=$rc: $(cat "$tmp/out.txt")"; fi
+
+fresh
+put minimalttab/Core/A.swift 'let x = NSLookupSymbolInImage(a, b, c)'
+expect_fail "NSLookupSymbolInImage outside" "NSLookupSymbolInImage"
+
+fresh
+put minimalttab/Core/A.swift 'let x = NSAddressOfSymbol(a)'
+expect_fail "NSAddressOfSymbol outside" "NSAddressOfSymbol"
 
 fresh
 put other/B.swift 'dlsym _AXUIElementGetWindow'
@@ -232,17 +275,45 @@ expect_ok "other folders are not scanned"
 fresh
 put minimalttab/Resources/data.json 'dlsym _AXUIElementGetWindow'
 put minimalttab/Assets.xcassets/x/Contents.txt 'dlsym'
+put minimalttab/AppIcon.icon/deep/x.swift 'dlsym'
 put minimalttab/Resources/icon.png 'dlsym'
 expect_ok "excluded data files are not read"
 
 fresh
-printf 'PNG\000\001\002 dlsym\n' >"$tmp/root/minimalttab/Resources.bin"
+put minimalttab/other.icon/x.swift 'let x = _AXUIElementGetWindow'
+expect_fail "a folder that only ends in .icon is scanned" "other.icon/x.swift:1: _AXUIElementGetWindow"
+
+fresh
+put minimalttab/a.icon/deep/evil.swift 'let x = _AXUIElementGetWindow'
+expect_fail "deep file in another .icon folder is scanned" "a.icon/deep/evil.swift:1: _AXUIElementGetWindow"
+
+fresh
+put minimalttab/Other.xcassets/x.swift 'let x = _AXUIElementGetWindow'
+expect_fail "another .xcassets folder is scanned" "Other.xcassets/x.swift:1: _AXUIElementGetWindow"
+
+fresh
+printf 'PNG\000\001\002 data\n' >"$tmp/root/minimalttab/Resources.bin"
+printf '!<arch>\n\000\000' >"$tmp/root/minimalttab/libfoo.a"
 run_guard
-if [ "$rc" = 0 ] && grep -Fq "skipped binary file minimalttab/Resources.bin" <<<"$out"; then pass "binary data file is skipped with a message"; else bad "binary data file is skipped with a message" "rc=$rc: $out"; fi
+for want in "Resources.bin:1: binary" "libfoo.a:1: binary"; do
+  if [ "$rc" = 1 ] && grep -Fq -- "$want" <<<"$out"; then pass "non-excluded binary file fails: $want"; else bad "non-excluded binary file fails: $want" "rc=$rc: $out"; fi
+done
 
 fresh
 printf 'let x = 1\000 _AXUIElementGetWindow\n' >"$tmp/root/minimalttab/Core/Bin.swift"
-expect_fail "binary source file fails" "Bin.swift:1: binary"
+expect_fail "NUL byte in a source file fails" "Bin.swift:1: binary"
+
+fresh
+{
+  head -c 65536 /dev/zero | tr '\000' 'a'
+  printf '\n'
+  printf 'let a = 1\000; let w = _AXUIElementGetWindow\n'
+} >"$tmp/root/minimalttab/Core/Late.swift"
+expect_fail "NUL byte after 64 KB fails" "Late.swift:1: binary"
+
+fresh
+: >"$tmp/root/minimalttab/Core/Empty.swift"
+expect_ok "empty source file is fine"
 
 fresh
 printf 'let x = \377 _AXUIElementGetWindow\n' >"$tmp/root/minimalttab/Core/Bad.swift"
@@ -295,10 +366,115 @@ expect_ok "dlsym literal on the next line"
 
 fresh
 put "$ALLOWED" "$BANNER
-// a comment line may name dlsym, _AXUIElementGetWindow and _AXUnlisted
-  /// so may a doc line: RTLD_NOW
+// a comment line may name the listed symbol _AXUIElementGetWindow and the listed tool dlsym
+  /// so may a doc line: dlsym(h, any text here)
 let f = dlsym(h, \"_AXUIElementGetWindow\")"
-expect_ok "comment-only lines in the allowed file are skipped"
+expect_ok "comment-only lines may name listed symbols and tools"
+
+fresh
+put "$ALLOWED" "$BANNER
+// a comment names _CGSDefaultConnection"
+expect_fail "private Space name in a comment line of the allowed file" "$ALLOWED:2: _CGSDefaultConnection"
+
+fresh
+put "$ALLOWED" "$BANNER
+/// a comment names _AXFooBar"
+expect_fail "unlisted _AX name in a comment line of the allowed file" "$ALLOWED:2: _AXFooBar"
+
+fresh
+put "$ALLOWED" "$BANNER
+// a comment names RTLD_NOW and dlopen"
+expect_fail "unlisted tool in a comment line of the allowed file" "$ALLOWED:2: RTLD_NOW"
+
+fresh
+printf '%s\n// hi\rlet c = _CGSDefaultConnection()\n' "$BANNER" >"$tmp/root/$ALLOWED"
+expect_fail "lone CR after a // comment in the allowed file" "$ALLOWED:2: carriage return"
+
+fresh
+printf '%s\r\nlet f = dlsym(h, "_AXUIElementGetWindow")\r\n// fine\r\n' "$BANNER" >"$tmp/root/$ALLOWED"
+expect_ok "CRLF line ends in the allowed file are fine"
+
+fresh
+put "$ALLOWED" "$BANNER
+/* start
+// end */ let c = _CGSDefaultConnection()"
+expect_fail "block comment in the allowed file" "$ALLOWED:2: /*"
+
+fresh
+put "$ALLOWED" "$BANNER
+let a = 1 /* x */"
+expect_fail "inline block comment in the allowed file" "$ALLOWED:2: /*"
+
+fresh
+put minimalttab/Core/A.swift '/* start
+// end */ let c = 1
+let x = 2'
+expect_ok "block comment outside the allowed files without a name is fine"
+
+# ---- project.yml sources must stay inside the scan roots ----
+fresh
+put project.yml 'targets:
+  app:
+    sources:
+      - path: minimalttab
+        excludes: ["AppIcon.icon"]
+      - path: minimalttab/AppIcon.icon
+        type: file
+  tests:
+    sources: [minimalttabTests, mtte2e/KeySpec.swift, mtte2e/Interference.swift]
+  fixture:
+    sources: [mttFixture]
+    info:
+      path: mtte2e/Info.plist
+  x:
+    sources:
+      - mtte2e
+      - "mttFixture"
+    dependencies:
+      - package: Sparkle'
+expect_ok "project.yml sources inside the roots"
+
+fresh
+put project.yml 'targets:
+  app:
+    sources:
+      - path: minimalttab
+        excludes:
+          - "AppIcon.icon"
+          - other
+    dependencies:
+      - package: Sparkle'
+expect_ok "project.yml nested excludes list is not a sources path"
+
+fresh
+put project.yml 'targets:
+  app:
+    sources:
+      - path: minimalttab
+      - path: Vendor
+    dependencies:
+      - package: Sparkle'
+expect_fail "project.yml block sources outside the roots" "project.yml:5: Vendor"
+
+fresh
+put project.yml 'targets:
+  tests:
+    sources: [minimalttabTests, Sources/x]'
+expect_fail "project.yml inline sources outside the roots" "project.yml:3: Sources/x"
+
+fresh
+put project.yml 'targets:
+  app:
+    sources:
+      - Other'
+expect_fail "project.yml plain list item outside the roots" "project.yml:4: Other"
+
+fresh
+put project.yml 'targets:
+  app:
+    sources:
+      - path: minimalttab/../Vendor'
+expect_fail "project.yml sources with .." "project.yml:4: minimalttab/../Vendor"
 
 fresh
 put "$ALLOWED" "$BANNER

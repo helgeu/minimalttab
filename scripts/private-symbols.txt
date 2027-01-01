@@ -9,10 +9,16 @@
 #                 A dlsym call in an allowed file must pass exactly one of these names as a
 #                 string literal.
 # tool <name>     A lookup tool that the allowed files may use (same rules as a symbol: only
-#                 the allowed files). All other lookup tools are banned everywhere.
+#                 the allowed files). All other lookup tools are banned everywhere. RTLD_DEFAULT
+#                 is a lookup tool name: list it here before a file uses it, or pass
+#                 UnsafeMutableRawPointer(bitPattern: -2) as WindowNumber.swift does.
 # exclude <glob>  A data file that the guard does not read (shell glob on the path relative to
 #                 the repo root; * also matches /). Every other file under the scan roots is
-#                 read. Keep this list short and add data formats only.
+#                 read. Keep this list short. Use exact folder paths, never a glob such as
+#                 *.icon/*, because xcodegen compiles Swift files in such folders.
+#
+# C-family files (.c .h .m .mm .cc .cpp .cxx .hh .hpp .pch .s) outside the allowed files fail.
+# The repo has none today. To allow one, make it an allowed file after an owner decision.
 
 file minimalttab/Shell/Private/WindowNumber.swift
 file minimalttab/Shell/Private/PrivateAX.swift
@@ -26,5 +32,5 @@ exclude *.png
 exclude *.icns
 exclude *.json
 exclude *.plist
-exclude *.xcassets/*
-exclude *.icon/*
+exclude minimalttab/Assets.xcassets/*
+exclude minimalttab/AppIcon.icon/*
