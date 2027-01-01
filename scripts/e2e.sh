@@ -795,7 +795,7 @@ scenario_update() {
   echo "step 7: --probe-update with a newer entry that another key signed (the signature check is on)"
   probe_update "$base/foreign/appcast.xml"
   soft_eq "$PROBE_RC" "1" "probe exit code (foreign signature)"
-  case "$PROBE_OUT" in *"evt=update.failed"*) echo "  ok: update.failed" ;; *) soft_eq "missing" "evt=update.failed" "probe output (foreign signature)" ;; esac
+  case "$PROBE_OUT" in *"evt=update.failed code=other:1000"*) echo "  ok: update.failed code=other:1000" ;; *) soft_eq "missing" "evt=update.failed code=other:1000" "probe output (foreign signature)" ;; esac
   case "$PROBE_OUT" in *"evt=update.found"*) soft_eq "found" "no update.found" "probe output (foreign signature)" ;; esac
 
   stop_feed_server

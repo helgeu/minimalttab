@@ -106,11 +106,8 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate, SPUUpdaterDelegate
   }
 
   nonisolated func updater(_ updater: SPUUpdater, didAbortWithError error: any Error) {
-    // Sparkle also ends a check that found nothing with this call (`SUError.noUpdateError`).
     let ns = error as NSError
-    if ns.domain == SUSparkleErrorDomain && ns.code == Int(SUError.noUpdateError.rawValue) {
-      return
-    }
+    guard UpdateFailure.isReportable(domain: ns.domain, code: ns.code) else { return }
     sink.event(.updateFailed(code: ErrorCode(error)))
   }
 
