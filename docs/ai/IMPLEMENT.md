@@ -56,7 +56,7 @@ reviews your work.
    check (with the reason).
 4. Release your claim: `bd update <id> -s open -a -`.
 5. Leave the issue open. The orchestrator closes it after review and merge,
-   with `scripts/close.sh` (it records the step check).
+   with `scripts/close.sh <id> --reason <r>`.
 6. Report anything that went wrong to the orchestrator so it can start an
    incident retro.
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests for the retros branch restart in scripts/close.sh, in temp git repos with bd and gh stubbed.
+# Tests for scripts/close.sh in a temp git repo with bd and gh stubbed.
+# It closes the bead and writes no step check (owner, 2027-01-01).
 # Run: scripts/tests/close.test.sh
 set -euo pipefail
 # shellcheck source=scripts/tests/lib-test.sh
@@ -14,191 +15,90 @@ eq() { [ "$1" = "$2" ] || { echo "FAIL: $3: expected '$2', got '$1'" >&2; fails=
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 mkdir "$T/bin"
+# bd show prints the issue in $ISSUE_JSON; every other call goes to $BD_LOG.
 cat >"$T/bin/bd" <<'STUB'
 #!/usr/bin/env bash
 if [ "$1" = show ]; then
-  printf '[{"id":"%s","title":"Task %s","labels":[],"dependencies":[{"id":"mtt-e","dependency_type":"parent-child"}]}]\n' "$2" "$2"
+  cat "$ISSUE_JSON"
+else
+  echo "bd $*" >>"$BD_LOG"
 fi
 STUB
 cat >"$T/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-# gh pr list --head B --state S --json F -q Q: $GH_STATE_FILE holds "open" or
-# "merged <sha> <sha>..." (oldest merge first). Merged PRs list newest first, like gh.
-state="" q=""
-while [ "$#" -gt 0 ]; do
-  [ "$1" = --state ] && state="$2"
-  [ "$1" = -q ] && q="$2"
-  shift
-done
-read -r cur shas <"$GH_STATE_FILE"
-[ "$state" = "$cur" ] || exit 0
-if [ "$state" = merged ]; then
-  n=0
-  json=""
-  for s in $shas; do
-    n=$((n + 1))
-    json="{\"headRefOid\":\"$s\",\"mergedAt\":\"2026-01-0${n}T00:00:00Z\"},$json"
-  done
-  echo "[${json%,}]" | jq -r "$q"
-else
-  echo 1
-fi
-exit 0
+echo "gh $*" >>"$GH_LOG"
 STUB
 chmod +x "$T/bin/bd" "$T/bin/gh"
-export PATH="$T/bin:$PATH" GH_STATE_FILE="$T/gh-state"
+export PATH="$T/bin:$PATH" ISSUE_JSON="$T/issue.json" BD_LOG="$T/bd.log" GH_LOG="$T/gh.log"
 
-# new_env <name>: bare origin, main clone with the scripts, one step check (t-1) on the retros branch.
-new_env() {
-  E="$T/$1"
-  mkdir "$E"
-  git init -q --bare -b main "$E/origin.git"
-  git clone -q "$E/origin.git" "$E/repo" 2>/dev/null
-  mkdir "$E/repo/scripts"
-  cp "$SRC/close.sh" "$SRC/lib.sh" "$SRC/retro-lib.sh" "$SRC/worktree.sh" "$SRC/commit-types.txt" "$E/repo/scripts/"
-  echo x >"$E/repo/README"
-  git -C "$E/repo" add -A
-  git -C "$E/repo" commit -q -m init
-  git -C "$E/repo" push -q
-  RETROS="$E/repo/.worktrees/retros"
-  echo open >"$GH_STATE_FILE"
-  close t-1
+git init -q --bare -b main "$T/origin.git"
+git clone -q "$T/origin.git" "$T/repo" 2>/dev/null
+mkdir "$T/repo/scripts" "$T/repo/docs"
+cp "$SRC/close.sh" "$SRC/lib.sh" "$SRC/retro-lib.sh" "$T/repo/scripts/"
+echo x >"$T/repo/README"
+git -C "$T/repo" add -A
+git -C "$T/repo" commit -q -m init
+git -C "$T/repo" push -q
+
+plain='[{"id":"t-1","title":"Task","labels":[],"dependencies":[{"id":"mtt-e","dependency_type":"parent-child"}]}]'
+incident='[{"id":"t-2","title":"Incident: lost file","labels":["process"],"dependencies":[]}]'
+
+# run_close <issue-json> <args...>: sets RC and OUT, clears the logs.
+run_close() {
+  printf '%s' "$1" >"$ISSUE_JSON"
+  shift
+  : >"$BD_LOG"
+  : >"$GH_LOG"
+  RC=0
+  OUT="$(cd "$T/repo" && scripts/close.sh "$@" 2>&1)" || RC=$?
 }
 
-close() {
-  (cd "$E/repo" && scripts/close.sh "$1" --reason finished --went-wrong "w $1" --slowed nothing --change nothing >/dev/null 2>&1)
+# no_retro_output <label>: nothing of a step check exists.
+no_retro_output() {
+  eq "$(git -C "$T/repo" status --porcelain)" "" "$1: checkout clean"
+  eq "$(git -C "$T/repo" worktree list | wc -l | tr -d ' ')" 1 "$1: no worktree made"
+  eq "$(git -C "$T/repo" branch --list 'docs/retros-*' | wc -l | tr -d ' ')" 0 "$1: no retros branch"
+  eq "$(git -C "$T/repo" ls-remote --heads origin 'docs/retros-*' | wc -l | tr -d ' ')" 0 "$1: no retros branch on origin"
+  [ ! -e "$T/repo/docs/retros" ] || { echo "FAIL: $1: docs/retros made" >&2; fails=$((fails + 1)); }
+  eq "$(cat "$GH_LOG")" "" "$1: gh not called"
 }
 
-# squash_merge: put the branch file on main in one new commit. The PR is then merged.
-squash_merge() {
-  local head
-  head="$(git -C "$RETROS" rev-parse HEAD)"
-  git clone -q "$E/origin.git" "$E/squash" 2>/dev/null
-  git -C "$E/squash" checkout -q "$head" -- docs/retros/mtt-e.md
-  git -C "$E/squash" commit -q -m "docs: squash of step checks (#1)"
-  git -C "$E/squash" push -q
-  echo "merged $head" >"$GH_STATE_FILE"
-}
+run_close "$plain" t-1 --reason finished
+eq "$RC" 0 "close: exit"
+eq "$(cat "$BD_LOG")" "bd close t-1 --reason finished" "close: bead closed with the reason"
+no_retro_output "close"
 
-# squash_merge_again: a second PR merges. The newest merged head is the branch head now.
-squash_merge_again() {
-  local head
-  head="$(git -C "$RETROS" rev-parse HEAD)"
-  git -C "$E/squash" pull -q --ff-only
-  git -C "$E/squash" fetch -q "$E/repo" "$head"
-  git -C "$E/squash" checkout -q "$head" -- docs/retros/mtt-e.md
-  git -C "$E/squash" commit -q -m "docs: second squash (#2)"
-  git -C "$E/squash" push -q
-  echo "$(cat "$GH_STATE_FILE") $head" >"$GH_STATE_FILE"
-}
+run_close "$plain" t-1 --reason finished --dry-run
+eq "$RC" 0 "dry run: exit"
+eq "$(cat "$BD_LOG")" "" "dry run: bead stays open"
+grep -q 'would run bd close t-1' <<<"$OUT" || { echo "FAIL: dry run: no message: $OUT" >&2; fails=$((fails + 1)); }
+no_retro_output "dry run"
 
-close_rc() {
-  (cd "$E/repo" && scripts/close.sh "$1" --reason finished --went-wrong "w $1" --slowed nothing --change nothing >"$E/out" 2>&1)
-}
+for flag in --went-wrong --slowed --change; do
+  run_close "$plain" t-1 --reason finished "$flag" something
+  eq "$RC" 2 "$flag: exit"
+  eq "$(cat "$BD_LOG")" "" "$flag: bead not closed"
+  grep -q 'step checks stopped' <<<"$OUT" || { echo "FAIL: $flag: no message: $OUT" >&2; fails=$((fails + 1)); }
+  no_retro_output "$flag"
+done
 
-# extra_commit: a step check that lands after the merge.
-extra_commit() {
-  echo "## extra-entry" >>"$RETROS/docs/retros/mtt-e.md"
-  git -C "$RETROS" commit -q -am "docs: later step check"
-}
+run_close "$plain" t-1
+eq "$RC" 2 "no reason: exit"
+eq "$(cat "$BD_LOG")" "" "no reason: bead not closed"
 
-expect_on_main() { # <label> <commits-over-main> <text>...
-  local label="$1" n="$2" diff
-  shift 2
-  git -C "$E/repo" fetch -q origin
-  eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" "$n" "$label: commits over origin/main"
-  diff="$(git -C "$RETROS" diff origin/main HEAD)"
-  for text in "$@"; do
-    grep -q -- "$text" <<<"$diff" || { echo "FAIL: $label: missing $text" >&2; fails=$((fails + 1)); }
-  done
-  eq "$(git -C "$RETROS" merge-base HEAD origin/main)" "$(git -C "$RETROS" rev-parse origin/main)" "$label: based on origin/main"
-  grep -q '^+.*t-1' <<<"$diff" && { echo "FAIL: $label: merged entry stacked again" >&2; fails=$((fails + 1)); }
-  return 0
-}
+run_close "$incident" t-2 --reason finished
+eq "$RC" 1 "incident without --retro: exit"
+eq "$(cat "$BD_LOG")" "" "incident without --retro: bead not closed"
+grep -q 'incident issue' <<<"$OUT" || { echo "FAIL: incident: no message: $OUT" >&2; fails=$((fails + 1)); }
 
-new_env reset
-eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" 1 "first entry commit"
-squash_merge
-close t-2
-expect_on_main "squash merge" 1 "t-2"
-eq "$(git -C "$E/origin.git" rev-parse docs/retros-mtt-e)" "$(git -C "$RETROS" rev-parse HEAD)" "remote branch replaced"
-
-new_env unpushed
-squash_merge
-extra_commit
-close t-2
-expect_on_main "unpushed later commit" 2 "extra-entry" "t-2"
-
-new_env pushed
-squash_merge
-extra_commit
-git -C "$RETROS" push -q
-close t-2
-expect_on_main "pushed later commit" 2 "extra-entry" "t-2"
-eq "$(git -C "$E/origin.git" rev-parse docs/retros-mtt-e)" "$(git -C "$RETROS" rev-parse HEAD)" "remote has later commit"
-
-new_env remote_only
-squash_merge
-git -C "$E/repo" worktree remove "$RETROS"
-git -C "$E/repo" branch -D docs/retros-mtt-e >/dev/null
-close t-2
-expect_on_main "remote branch only" 1 "t-2"
-
-new_env local_only
-squash_merge
-git -C "$E/repo" worktree remove "$RETROS"
-close t-2
-expect_on_main "worktree gone" 1 "t-2"
-
-new_env newest
-squash_merge
-echo mid >"$RETROS/mid.txt"
-echo "## mid-entry" >>"$RETROS/docs/retros/mtt-e.md"
-git -C "$RETROS" add mid.txt docs
-git -C "$RETROS" commit -q -m "docs: middle commit"
-squash_merge_again
-echo "## later-entry" >>"$RETROS/docs/retros/mtt-e.md"
-git -C "$RETROS" commit -q -am "docs: after second merge"
-close t-2
-expect_on_main "two merged PRs" 2 "later-entry" "t-2"
-git -C "$RETROS" diff origin/main HEAD | grep -q '^+mid' && { echo "FAIL: older merged head used" >&2; fails=$((fails + 1)); }
-
-new_env conflict
-squash_merge
-extra_commit
-git clone -q "$E/origin.git" "$E/other" 2>/dev/null
-echo "## main-edit" >>"$E/other/docs/retros/mtt-e.md"
-git -C "$E/other" commit -q -am "docs: other edit"
-git -C "$E/other" push -q
-before="$(git -C "$RETROS" rev-parse HEAD)"
-rc=0
-close_rc t-2 || rc=$?
-eq "$([ "$rc" -ne 0 ] && echo stop)" stop "conflict: stops"
-grep -q 'cannot replay' "$E/out" || { echo "FAIL: conflict: no message" >&2; fails=$((fails + 1)); }
-eq "$(git -C "$RETROS" rev-parse HEAD)" "$before" "conflict: branch not reset"
-[ ! -d "$(git -C "$RETROS" rev-parse --git-path rebase-merge)" ] || { echo "FAIL: conflict: rebase not aborted" >&2; fails=$((fails + 1)); }
-
-new_env diverged
-squash_merge
-git clone -q "$E/origin.git" "$E/other" 2>/dev/null
-git -C "$E/other" switch -q docs/retros-mtt-e
-echo "## remote-entry" >>"$E/other/docs/retros/mtt-e.md"
-git -C "$E/other" commit -q -am "docs: remote only"
-git -C "$E/other" push -q
-before="$(git -C "$RETROS" rev-parse HEAD)"
-rc=0
-close_rc t-2 || rc=$?
-eq "$([ "$rc" -ne 0 ] && echo stop)" stop "diverged: stops"
-grep -q 'lacks' "$E/out" || { echo "FAIL: diverged: no message" >&2; fails=$((fails + 1)); }
-eq "$(git -C "$RETROS" rev-parse HEAD)" "$before" "diverged: branch not reset"
-
-new_env dry
-squash_merge
-extra_commit
-out="$(cd "$E/repo" && scripts/close.sh t-2 --reason finished --went-wrong "w" --slowed nothing --change nothing --dry-run 2>&1)"
-grep -q 'push -u --force-with-lease' <<<"$out" || { echo "FAIL: dry run hides the force push" >&2; fails=$((fails + 1)); }
-grep -q -- '- \[x\] step check for t-2 recorded in docs/retros/' <<<"$out" || { echo "FAIL: PR body has no checked step-check item" >&2; fails=$((fails + 1)); }
-eq "$(git -C "$RETROS" rev-list --count origin/main..HEAD)" 2 "dry run changes nothing"
+mkdir -p "$T/repo/docs/retros"
+echo "Incident t-2" >"$T/repo/docs/retros/2027-01-01.md"
+run_close "$incident" t-2 --reason finished --retro docs/retros/2027-01-01.md
+eq "$RC" 0 "incident with --retro: exit"
+eq "$(cat "$BD_LOG")" "bd close t-2 --reason finished" "incident with --retro: bead closed"
+eq "$(git -C "$T/repo" branch --list 'docs/retros-*' | wc -l | tr -d ' ')" 0 "incident with --retro: no retros branch"
+eq "$(cat "$GH_LOG")" "" "incident with --retro: gh not called"
+eq "$(cat "$T/repo/docs/retros/2027-01-01.md")" "Incident t-2" "incident with --retro: retro file unchanged"
 
 if [ "$fails" -gt 0 ]; then echo "$fails failure(s)" >&2; exit 1; fi
 echo "ok: close.test.sh"
