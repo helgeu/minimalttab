@@ -146,8 +146,8 @@ standard windows of every app on every desktop (Space) and display, windows in f
 minimized windows, and windows of hidden apps. Choose a row and macOS switches to the desktop
 of that window and brings the window to the front. This also works while a full-screen desktop
 is active and when you start MinimAltTab there. Then macOS hides the windows of other desktops
-from apps, so MinimAltTab finds them with one undocumented macOS function. Apple can change it
-in a new macOS version. If macOS removes the function, MinimAltTab lists only the windows that
+from apps, so MinimAltTab finds them with two undocumented macOS functions. Apple can change them
+in a new macOS version. If macOS removes them, MinimAltTab lists only the windows that
 the apps report, and a window that no app has reported since MinimAltTab started can be missing.
 
 **A window is missing.** The list holds only standard windows. Dialogs, panels, and
