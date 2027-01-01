@@ -116,6 +116,12 @@ enum WindowNumberSupport: String, CaseIterable, Sendable {
   case missing
 }
 
+/// How the wait for an un-minimized window ended (`UnminimizeWait.Decision`).
+enum UnminimizeOutcome: String, CaseIterable, Sendable {
+  case done
+  case timedOut = "timed_out"
+}
+
 enum HiddenFocusResult: String, CaseIterable, Sendable {
   case focused
   case gaveUp = "gave_up"

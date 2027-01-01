@@ -135,7 +135,7 @@ let hotkey = HotkeyTap(report: HotkeyObserver.report(by: sink))
 
 | Adapter | Decorator records |
 |---|---|
-| AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.role.failed`, `ax.attr.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, interval `ax.read` |
+| AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.role.failed`, `ax.attr.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, `ax.notified`, `focus.unminimize`, interval `ax.read` |
 | Window cache (`WindowCacheStore`) | `cache.started`, `app.launched`, `app.terminated` |
 | Hotkey tap (`HotkeyTap`) | `hotkey.effect`, `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
 | Switcher panel (`SwitcherController`) | `cache.snapshot`, `panel.shown` (issue 1); intervals `list`, `render`, `switch` end (issue 2) |
@@ -179,6 +179,7 @@ Copy diagnostics.
 | `ax.subscribe.failed` | notice | `pid`, `notification`, `code` | AXObserver subscribe failed |
 | `ax.unresponsive` | notice | `pid`, `code` | AX timeout for an app |
 | `ax.responsive` | notice | `pid` | App answers AX again |
+| `ax.notified` | debug | `pid`, `notification` | An AX notification arrived from an app. Each one but `focused_window_changed` starts a window list read after a 100 ms debounce, so the line names the event that started the refresh, for example after a window is hidden with `orderOut` (mtt-jar.15). Read it with `log show --debug` |
 | `tap.created` | notice | none | Event tap installed |
 | `tap.failed` | error | none | Event tap creation failed |
 | `tap.disabled` | error | `reason` (`timeout`, `user_input`) | macOS disabled the tap (Q3) |
@@ -194,6 +195,7 @@ Copy diagnostics.
 | `panel.shown` | notice | `raw`, `listed`, `step`, `visible` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1). `visible`: rows drawn; the rest show as "↑/↓ N more" |
 | `focus` | notice | `pid`, `steps` | Focus plan run |
 | `focus.target.gone` | notice | `pid` | Window closed before focus |
+| `focus.unminimize` | debug | `pid`, `subscribed` (`true`, `false`), `outcome` (`done`, `timed_out`), `ms` | The wait for an un-minimized window ended. `subscribed=false`: the app gave no deminiaturize subscription (Finder, AX error -25207), so the wait read the state in 50 ms slices. `ms` is the wait after the un-minimize call (mtt-jar.13). Read it with `log show --debug` |
 | `permission.changed` | notice | `allowed` | Permission state change |
 | `settings.open.failed` | error | none | System Settings did not open |
 | `login.item.failed` | error | `code` (`ErrorCode`) | SMAppService change failed |

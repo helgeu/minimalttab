@@ -41,7 +41,7 @@ final class AppWorker: @unchecked Sendable {
   private var appSubscriptions = SubscriptionRetry(pending: AppWorker.appNotifications)
   private var windowSubscriptions: [UInt64: SubscriptionRetry] = [:]
   private var subscriptionRounds = RetryRounds(limit: SubscriptionRetry.maxRounds)
-  private var roleRounds = RetryRounds(limit: nil)
+  private var retryBudget = ReadRetryBudget()
   private var deminiaturizeSubscribed: Set<UInt64> = []
   private var lastRoles: [UInt64: String] = [:]
   private var lastAttributes: [UInt64: KeptAttributes] = [:]
@@ -202,14 +202,11 @@ final class AppWorker: @unchecked Sendable {
       // The main thread unhides. `WindowFocuser` sends only steps with `usesAccessibility`.
       return
     case .unminimize:
-      UnminimizeWait.run(
-        drain: { UnminimizeWait.drain { deminiaturized.wait(timeout: .now()) == .success } },
-        unminimize: {
-          AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
-        },
-        wait: {
-          waitUntilNotMinimized(window, subscribed: deminiaturizeSubscribed.contains(id))
-        })
+      let subscribed = deminiaturizeSubscribed.contains(id)
+      let result = UnminimizeStep.run(unminimizePorts(for: window), subscribed: subscribed)
+      report(
+        .unminimizeWaited(
+          subscribed: subscribed, outcome: result.outcome, milliseconds: result.milliseconds))
     case .raise:
       AXUIElementPerformAction(window, kAXRaiseAction as CFString)
     case .makeMain:
@@ -219,26 +216,25 @@ final class AppWorker: @unchecked Sendable {
     }
   }
 
-  /// Waits for the deminiaturized notification. Each wake-up reads the state again,
-  /// so a notification that came early or for another window does no harm.
-  private func waitUntilNotMinimized(_ window: AXUIElement, subscribed: Bool) {
-    let start = DispatchTime.now()
-    while true {
-      let nanos = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
-      let elapsed = Int(nanos / 1_000_000)
-      switch UnminimizeWait.decide(
-        minimized: bool(window, kAXMinimizedAttribute).value, elapsedMilliseconds: elapsed,
-        subscribed: subscribed)
-      {
-      case .done, .timedOut:
-        return
-      case .wait(let milliseconds):
+  private func unminimizePorts(for window: AXUIElement) -> UnminimizePorts {
+    UnminimizePorts(
+      takeSignal: { [self] in deminiaturized.wait(timeout: .now()) == .success },
+      unminimize: {
+        AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+      },
+      readMinimized: { [self] in bool(window, kAXMinimizedAttribute).value },
+      waitForSignal: { [self] milliseconds in
         _ = deminiaturized.wait(timeout: .now() + .milliseconds(milliseconds))
-      }
-    }
+      },
+      nowMilliseconds: Self.nowMilliseconds)
   }
 
-  /// Safe from any thread. Wakes a wait in `waitUntilNotMinimized`.
+  /// Safe from any thread. Reports the AX notification that the app sent.
+  func noteNotification(_ name: String) {
+    report(.notified(notification: name))
+  }
+
+  /// Safe from any thread. Wakes the wait of `UnminimizeStep`.
   func noteDeminiaturized() {
     deminiaturized.signal()
   }
@@ -443,14 +439,11 @@ final class AppWorker: @unchecked Sendable {
     }
     if failures > 0 { report(.responsive) }
     failures = 0
-    if resolution.needsRetry {
-      if let round = roleRounds.upcoming,
-        scheduleRefresh(afterMilliseconds: RefreshBackoff.delayMilliseconds(afterFailures: round))
-      {
-        roleRounds.consume()
-      }
-    } else {
-      roleRounds.reset()
+    retryBudget.observe(resolution)
+    if let round = retryBudget.upcoming(for: resolution),
+      scheduleRefresh(afterMilliseconds: RefreshBackoff.delayMilliseconds(afterFailures: round))
+    {
+      retryBudget.consume(for: resolution)
     }
     report(.readSucceeded(windows: resolution.windows.count))
     deliver(pid, resolution.windows)
@@ -609,6 +602,7 @@ private func appObserverCallback(
 ) {
   guard let refcon else { return }
   let worker = Unmanaged<AppWorker>.fromOpaque(refcon).takeUnretainedValue()
+  worker.noteNotification(notification as String)
   if notification as String == kAXFocusedWindowChangedNotification {
     worker.requestFocusRead()
   } else if notification as String == kAXUIElementDestroyedNotification {

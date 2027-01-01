@@ -18,6 +18,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case axSubscribeFailed(pid: Pid, notification: AXNotificationName, code: AXCode)
   case axUnresponsive(pid: Pid, code: AXCode)
   case axResponsive(pid: Pid)
+  case axNotified(pid: Pid, notification: AXNotificationName)
   case panelShown(raw: Count, listed: Count, step: Int, visible: Count)
   case cacheChange(total: Count)
   case cacheSeeded(onScreen: Count, numbers: WindowNumberSupport)
@@ -33,6 +34,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case focus(pid: Pid, steps: Count)
   case focusObserved(pid: Pid)
   case focusTargetGone(pid: Pid)
+  case unminimizeWait(pid: Pid, subscribed: Bool, outcome: UnminimizeOutcome, ms: Milliseconds)
   case permissionChanged(allowed: Bool)
   case settingsOpenFailed
   case loginItemFailed(code: ErrorCode)
@@ -47,11 +49,13 @@ enum TelemetryEvent: Equatable, Sendable {
   static let names: Set<String> = [
     "app.started", "cache.started", "cache.snapshot", "cache.gap", "app.launched",
     "app.terminated", "ax.read", "ax.read.failed", "ax.role.failed", "ax.attr.failed",
-    "ax.subscribe.failed", "ax.unresponsive", "ax.responsive", "panel.shown", "cache.change",
+    "ax.subscribe.failed", "ax.unresponsive", "ax.responsive", "ax.notified", "panel.shown",
+    "cache.change",
     "cache.seeded",
     "space.changed", "hidden.scan", "hidden.focus", "tap.created", "tap.failed", "tap.disabled",
     "tap.stopped",
     "hotkey.effect", "switch.end", "focus", "focus.observed", "focus.target.gone",
+    "focus.unminimize",
     "permission.changed", "settings.open.failed", "login.item.failed", "update.disabled",
     "update.check", "update.found", "update.none", "update.failed", "status.icon.fallback",
   ]
@@ -71,6 +75,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .axSubscribeFailed: "ax.subscribe.failed"
     case .axUnresponsive: "ax.unresponsive"
     case .axResponsive: "ax.responsive"
+    case .axNotified: "ax.notified"
     case .panelShown: "panel.shown"
     case .cacheChange: "cache.change"
     case .cacheSeeded: "cache.seeded"
@@ -86,6 +91,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .focus: "focus"
     case .focusObserved: "focus.observed"
     case .focusTargetGone: "focus.target.gone"
+    case .unminimizeWait: "focus.unminimize"
     case .permissionChanged: "permission.changed"
     case .settingsOpenFailed: "settings.open.failed"
     case .loginItemFailed: "login.item.failed"
@@ -103,7 +109,7 @@ enum TelemetryEvent: Equatable, Sendable {
   var level: TelemetryLevel {
     switch self {
     case .cacheGap: .debug
-    case .cacheChange, .focusObserved: .debug
+    case .cacheChange, .focusObserved, .axNotified, .unminimizeWait: .debug
     case .tapFailed, .tapDisabled, .settingsOpenFailed, .loginItemFailed, .statusIconFallback,
       .updateFailed:
       .error
@@ -158,6 +164,8 @@ enum TelemetryEvent: Equatable, Sendable {
       [("pid", "\(pid.value)"), ("code", "\(code.value)")]
     case .axResponsive(let pid):
       [("pid", "\(pid.value)")]
+    case .axNotified(let pid, let notification):
+      [("pid", "\(pid.value)"), ("notification", notification.rawValue)]
     case .panelShown(let raw, let listed, let step, let visible):
       [
         ("raw", "\(raw.value)"), ("listed", "\(listed.value)"), ("step", "\(step)"),
@@ -191,6 +199,11 @@ enum TelemetryEvent: Equatable, Sendable {
       [("pid", "\(pid.value)"), ("steps", "\(steps.value)")]
     case .focusObserved(let pid), .focusTargetGone(let pid):
       [("pid", "\(pid.value)")]
+    case .unminimizeWait(let pid, let subscribed, let outcome, let ms):
+      [
+        ("pid", "\(pid.value)"), ("subscribed", subscribed ? "true" : "false"),
+        ("outcome", outcome.rawValue), ("ms", "\(ms.value)"),
+      ]
     case .permissionChanged(let allowed):
       [("allowed", allowed ? "true" : "false")]
     case .loginItemFailed(let code):

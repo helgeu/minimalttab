@@ -26,7 +26,7 @@ enum DiagnosticsReport {
     "windows", "ms", "code", "attempt", "window", "attr", "count", "notification", "raw",
     "listed",
     "step", "visible", "pids", "on_screen", "numbers", "reason", "kind", "outcome", "steps",
-    "allowed",
+    "allowed", "subscribed",
   ]
 
   /// `lines` are log messages, oldest first. The text has the header, the metrics, and the

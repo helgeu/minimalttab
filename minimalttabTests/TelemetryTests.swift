@@ -45,6 +45,8 @@ final class TelemetryTests: XCTestCase {
       .axSubscribeFailed(pid: Pid(7), notification: .windowCreated, code: AXCode(-25205)),
       .axUnresponsive(pid: Pid(7), code: AXCode(-25204)),
       .axResponsive(pid: Pid(7)),
+      .axNotified(pid: Pid(7), notification: .elementDestroyed),
+      .unminimizeWait(pid: Pid(7), subscribed: false, outcome: .timedOut, ms: Milliseconds(500)),
       .panelShown(raw: Count(5), listed: Count(4), step: -1, visible: Count(4)),
     ]
   }
@@ -56,7 +58,7 @@ final class TelemetryTests: XCTestCase {
     case .cacheStarted, .cacheSnapshot, .cacheGap, .appLaunched, .appTerminated, .axRead,
       .axReadFailed,
       .axRoleReadFailed, .axAttributeReadFailed, .axSubscribeFailed, .axUnresponsive,
-      .axResponsive, .panelShown,
+      .axResponsive, .axNotified, .unminimizeWait, .panelShown,
       .appStarted, .cacheChange, .spaceChanged, .hiddenScan, .hiddenFocus,
       .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect,
       .switchEnd, .focus,
@@ -93,6 +95,21 @@ final class TelemetryTests: XCTestCase {
         pid: Pid(7), app: AppName(safari), windows: Count(3), ms: Milliseconds(41)
       ).message,
       "evt=ax.read pid=7 app=Safari windows=3 ms=41")
+  }
+
+  func testAxNotifiedLineNamesTheNotificationAndIsDebug() {
+    let event = TelemetryEvent.axNotified(pid: Pid(7), notification: .elementDestroyed)
+    XCTAssertEqual(event.message, "evt=ax.notified pid=7 notification=element_destroyed")
+    XCTAssertEqual(event.level, .debug)
+  }
+
+  func testUnminimizeWaitLine() {
+    let event = TelemetryEvent.unminimizeWait(
+      pid: Pid(7), subscribed: false, outcome: .timedOut, ms: Milliseconds(500))
+    XCTAssertEqual(
+      event.message, "evt=focus.unminimize pid=7 subscribed=false outcome=timed_out ms=500")
+    XCTAssertEqual(event.level, .debug)
+    XCTAssertEqual(event.category, "focus")
   }
 
   func testSwitchEndLine() {
@@ -260,6 +277,21 @@ final class TelemetryTests: XCTestCase {
         "evt=ax.responsive pid=7",
       ])
     XCTAssertEqual(recorder.intervals, ["begin ax.read", "end ax.read"])
+  }
+
+  func testWorkerObserverRecordsNotificationAndUnminimizeWait() {
+    let recorder = TelemetrySink.Recorder()
+    let report = AppWorkerObserver.observed(by: .recording(into: recorder), app: safari)
+    report(.notified(notification: "AXUIElementDestroyed"))
+    report(.notified(notification: "AXSomethingNew"))
+    report(.unminimizeWaited(subscribed: false, outcome: .done, milliseconds: 100))
+    XCTAssertEqual(
+      recorder.messages,
+      [
+        "evt=ax.notified pid=7 notification=element_destroyed",
+        "evt=ax.notified pid=7 notification=other",
+        "evt=focus.unminimize pid=7 subscribed=false outcome=done ms=100",
+      ])
   }
 
   @MainActor
