@@ -59,11 +59,12 @@ final class PanelIconCache: @unchecked Sendable {
   private func image(for source: PanelIconSource) -> NSImage? {
     lock.lock()
     let known = cache.value(for: source)
+    let generation = cache.generation(for: source)
     lock.unlock()
     if let known { return known }
     guard let made = Self.make(source) else { return nil }
     lock.lock()
-    cache.store(made, for: source)
+    cache.store(made, for: source, ifGeneration: generation)
     lock.unlock()
     return made
   }
