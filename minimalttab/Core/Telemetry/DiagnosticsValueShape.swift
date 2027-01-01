@@ -101,6 +101,12 @@ enum DiagnosticsValueShape: Equatable, Sendable {
       && isInteger(String(text[text.index(after: index)...]))
   }
 
+  /// Unicode categories that draw nothing or can change how text reads: control, format
+  /// (bidi override, zero-width joiner), surrogate, private use and unassigned.
+  private static let hidden: Set<Unicode.GeneralCategory> = [
+    .control, .format, .surrogate, .privateUse, .unassigned,
+  ]
+
   /// The generic rule for free text: no whitespace or control character, no mark of a path,
   /// an email address, a quoted or assigned value, an IP address, or a long hex token.
   /// `AppName.token` already writes `_` for space, `=` and `,`, so an app name from the app
@@ -110,7 +116,9 @@ enum DiagnosticsValueShape: Equatable, Sendable {
     let forbidden: Set<Character> = ["@", "/", "\\", "=", "\"", ","]
     let plain = text.allSatisfy { character in
       !forbidden.contains(character) && !character.isWhitespace
-        && !character.unicodeScalars.contains { $0.properties.generalCategory == .control }
+        && !character.unicodeScalars.contains {
+          Self.hidden.contains($0.properties.generalCategory)
+        }
     }
     return plain && !isIPv4(text) && !isIPv4WithPort(text) && !isIPv6(text) && !isHexToken(text)
   }
