@@ -38,7 +38,8 @@ final class PanelIconCache: @unchecked Sendable {
     for observer in observers { NSWorkspace.shared.notificationCenter.removeObserver(observer) }
   }
 
-  /// The icon of a row: the first source that gives one, else the symbol.
+  /// The icon of a row: the first source that gives one. The last source is the symbol;
+  /// an empty image is the answer when even that fails.
   func icon(for row: PanelRow) -> NSImage {
     for source in PanelIconSource.sources(pid: row.pid, bundleID: row.bundleID) {
       if let image = image(for: source) { return image }

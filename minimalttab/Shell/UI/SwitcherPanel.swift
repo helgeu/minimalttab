@@ -5,6 +5,8 @@ import AppKit
 final class SwitcherPanel {
   private static let rowHeight = CGFloat(PanelMetrics.rowHeight)
   private static let width: CGFloat = 520
+  /// The frame to centre on when no screen is known.
+  private static let fallbackVisibleFrame = NSRect(x: 0, y: 0, width: 1280, height: 800)
   private static let padding = CGFloat(PanelMetrics.padding)
 
   private let panel: NSPanel
@@ -46,7 +48,7 @@ final class SwitcherPanel {
     render(model)
     let visible =
       (screen ?? NSScreen.screens.first)?.visibleFrame
-      ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+      ?? Self.fallbackVisibleFrame
     let height = min(Self.height(of: model), visible.height)
     let frame = NSRect(
       x: visible.midX - Self.width / 2, y: visible.midY - height / 2, width: Self.width,
