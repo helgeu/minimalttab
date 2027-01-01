@@ -60,6 +60,10 @@ release_notes_main() {
   if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then usage; return 2; fi
   mkdir -p "$out"
   if custom="$(custom_notes_file "$notes_dir" "$version")"; then
+    if grep -qF ']]>' "$custom"; then
+      echo "error: $custom holds ']]>'; it would end the CDATA block of the appcast. Reword it." >&2
+      return 1
+    fi
     cp -f "$custom" "$out/MinimAltTab-$version.md"
     echo "release-notes: wrote $out/MinimAltTab-$version.md (from $custom)"
     return 0

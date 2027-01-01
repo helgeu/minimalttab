@@ -67,6 +67,11 @@ contains "$(cat "$TMP/out/MinimAltTab-1.2.4.md")" "- After the tag" "other versi
 printf ' \n\n' >"$RELEASE_NOTES_DIR/1.2.5.md"
 release_notes_main --version 1.2.5 --out "$TMP/out" >/dev/null
 contains "$(cat "$TMP/out/MinimAltTab-1.2.5.md")" "- After the tag" "blank notes file falls back to subjects"
+printf 'Bad ]]> text\n' >"$RELEASE_NOTES_DIR/1.2.6.md"
+RC=0
+err="$(release_notes_main --version 1.2.6 --out "$TMP/out6" 2>&1 >/dev/null)" || RC=$?
+eq "$RC" 1 "CDATA end in notes exit"
+contains "$err" "CDATA" "CDATA end message"
 unset RELEASE_NOTES_DIR
 
 if [ "$fails" -ne 0 ]; then exit 1; fi

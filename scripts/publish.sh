@@ -133,14 +133,18 @@ publish_main() {
     echo "error: tag $tag already exists on origin" >&2; return 1
   fi
 
-  local committed="$work/committed-notes.md"
+  local committed="$work/committed-notes.md" has_committed=0
   if git -C "$ROOT" show "$sha:docs/release-notes/$version.md" >"$committed" 2>/dev/null && grep -q '[^[:space:]]' "$committed"; then
+    has_committed=1
     if [ -z "$notes" ]; then
       notes="$committed"
     elif ! cmp -s "$notes" "$committed"; then
       echo "error: --notes-file differs from docs/release-notes/$version.md in the feed; edit the committed file or drop --notes-file" >&2
       return 1
     fi
+  fi
+  if [ -n "$notes" ] && [ "$has_committed" -eq 0 ]; then
+    echo "warning: docs/release-notes/$version.md is not committed at $sha; the feed carries the commit subjects, the release page will show $notes" >&2
   fi
   local notes_arg=(--generate-notes)
   if [ -n "$notes" ]; then notes_arg=(--notes-file "$notes"); fi

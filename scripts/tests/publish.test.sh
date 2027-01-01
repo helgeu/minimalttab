@@ -161,6 +161,22 @@ contains "$OUTTXT" "--notes-file $TMP/same.md" "same notes file accepted"
 run_publish env STUB_COMMITTED_NOTES="A friendly sentence." "$SCRIPT" --run 42 --notes-file "$TMP/notes.md" --dry-run
 eq "$RC" 1 "differing notes file exit"; contains "$OUTTXT" "differs from docs/release-notes/1.2.3.md" "differing notes file message"
 lacks "$CALLS" "release create" "no release with differing notes"
+# No committed file: a --notes-file warns (the feed has commit subjects), the run goes on
+run_publish "$SCRIPT" --run 42 --notes-file "$TMP/notes.md" --dry-run
+eq "$RC" 0 "notes file without committed file exit"
+contains "$OUTTXT" "warning: docs/release-notes/1.2.3.md is not committed at $SHA" "warning without committed file"
+contains "$OUTTXT" "--notes-file $TMP/notes.md" "notes file still used"
+run_publish "$SCRIPT" --run 42 --dry-run
+lacks "$OUTTXT" "warning:" "no warning without a notes file"
+run_publish env STUB_COMMITTED_NOTES="A friendly sentence." "$SCRIPT" --run 42 --dry-run
+lacks "$OUTTXT" "warning:" "no warning with a committed file"
+# Blank committed file counts as no file
+run_publish env STUB_COMMITTED_NOTES="  " "$SCRIPT" --run 42 --dry-run
+eq "$RC" 0 "blank committed file exit"
+contains "$OUTTXT" "--generate-notes" "blank committed file gives generated notes"
+run_publish env STUB_COMMITTED_NOTES="  " "$SCRIPT" --run 42 --notes-file "$TMP/notes.md" --dry-run
+eq "$RC" 0 "blank committed file with notes file exit"
+contains "$OUTTXT" "warning:" "blank committed file warns with a notes file"
 
 if [ "$fails" -ne 0 ]; then exit 1; fi
 echo "publish tests ok"
