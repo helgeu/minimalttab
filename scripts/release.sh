@@ -19,6 +19,7 @@ usage: release.sh [--version X.Y.Z] [--build N] [--keychain PATH] [--skip-notari
   --skip-notarize   Build and sign the dmg only. Nothing goes to Apple.
                     Output: MinimAltTab-<v>-unnotarized.dmg, no .sha256.
   --dry-run         Print each command and the plist. Write and run nothing.
+                    The team ID and the signing identity hash show as placeholders.
 
 Notary sign-in: keychain profile NOTARY_PROFILE (default minimalttab-notary),
 made by `xcrun notarytool store-credentials`.
@@ -128,10 +129,16 @@ release_main() {
     identity_name="${ids#* }"
     if [ -z "$team" ]; then team="$(team_from_identity "$identity_name")"; fi
   elif [ "$DRY" -eq 1 ]; then
-    identity_hash="<Developer ID Application identity>"
+    identity_hash=""
   else
     echo "error: no 'Developer ID Application' identity${team:+ for team $team} in the keychain" >&2
     return 1
+  fi
+
+  # A dry run runs nothing, so it can show placeholders. Agents read this output.
+  if [ "$DRY" -eq 1 ]; then
+    if [ -n "$team" ]; then team="<team ID>"; fi
+    identity_hash="<signing identity SHA-1>"
   fi
 
   local notary_auth=(--keychain-profile "${NOTARY_PROFILE:-minimalttab-notary}")

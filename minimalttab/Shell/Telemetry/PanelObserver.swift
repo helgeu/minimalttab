@@ -7,7 +7,7 @@ enum PanelObserver {
   static func observed(
     by sink: TelemetrySink, cache: @escaping () -> WindowCache,
     runningRegular: @escaping () -> [Int32],
-    windowServerCounts: @escaping () -> [Int32: Int] = { [:] }
+    windowServerCounts: @escaping @Sendable () -> [Int32: Int] = { [:] }
   ) -> (_ listed: Int, _ step: Int, _ visible: Int) -> Void {
     { listed, step, visible in
       let current = cache()

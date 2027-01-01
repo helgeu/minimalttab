@@ -87,6 +87,9 @@ Click the menu bar item.
   reads **Update to X.Y.Z…** and a small dot shows on the menu bar icon. Every update asks first.
 - **Check automatically**: checkmark item. Off until you choose it (the first time, Sparkle asks
   once, on the second launch). The Debug build and builds without an update feed show both items off.
+- **Copy Diagnostics**: puts a plain-text report on the clipboard (version, counters, and the
+  log lines of the last 15 minutes). It holds no window titles and no app names, so it is safe to
+  paste into a public issue. Other apps can read the clipboard, so paste it soon.
 - **Show panel on**: Active display, Main display, or one named display. The choice is remembered per set of connected displays (the last 20 sets). A new set starts with Active display. "Forget other setups" clears the others.
 - **Launch at login**: starts MinimAltTab when you log in. macOS can ask you to approve
   it in System Settings, General, Login Items & Extensions.
@@ -97,7 +100,7 @@ shortcut yet.
 
 ## Update
 
-With Homebrew: quit MinimAltTab from the menu. Run `brew upgrade --cask minimalttab`. Open the app.
+With Homebrew: quit MinimAltTab from the menu. Run `brew upgrade --cask minimalttab`. Open the app. The app also updates itself: use **Check for Updates…** in the menu. What `brew upgrade` does depends on the Homebrew version: see the FAQ "How do updates work, and what about Homebrew?".
 
 Without Homebrew:
 
@@ -167,8 +170,13 @@ app needs.
 **Can I change the shortcut?** Not yet.
 
 **How do updates work, and what about Homebrew?** The app asks before it installs an update and
-never installs one silently. From the release that sets `auto_updates true` in the Homebrew cask, a Homebrew install also
-updates itself, so `brew upgrade` skips it unless you add `--greedy`.
+never installs one silently. The cask sets `auto_updates true` because the app updates itself.
+Homebrew 6.0.0 (June 2026) and later still upgrades such a cask with a plain `brew upgrade` when the installed
+app is older than the cask, and skips it when the app is the same version or newer (Homebrew FAQ: "The default `brew upgrade`
+includes the cask when the installed app appears older and skips reinstalling it when the installed app appears to be the
+same version or newer."). `HOMEBREW_NO_UPGRADE_AUTO_UPDATES_CASKS=1` turns that off. Homebrew before 6.0.0 skips the cask
+unless you add `--greedy`. `--greedy` always includes it. Versions before 0.3.0 have no updater: upgrade them once with
+`brew upgrade --cask --greedy minimalttab`, which works on every Homebrew version.
 
 ## Privacy
 

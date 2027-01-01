@@ -4,8 +4,9 @@ import AppKit
 func makeStatusMenu(
   version: String, permission: PermissionState, loginStatus: LoginItemStatus,
   displayEntries: [DisplayMenuEntry], canForgetSetups: Bool, updateItems: [UpdateMenuItem],
+  copyDiagnosticsState: CopyDiagnosticsState,
   target: AnyObject, showAbout: Selector, checkForUpdates: Selector,
-  toggleAutomaticChecks: Selector,
+  toggleAutomaticChecks: Selector, copyDiagnostics: Selector,
   openSettings: Selector, toggleLogin: Selector,
   chooseDisplay: Selector, forgetSetups: Selector
 ) -> NSMenu {
@@ -30,6 +31,11 @@ func makeStatusMenu(
     item.state = entry.isChecked ? .on : .off
     menu.addItem(item)
   }
+  let copy = NSMenuItem(title: "", action: copyDiagnostics, keyEquivalent: "")
+  copy.target = target
+  copy.identifier = copyDiagnosticsID
+  menu.addItem(copy)
+  applyCopyDiagnostics(copyDiagnosticsState, to: menu)
   menu.addItem(.separator())
   let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
   status.isEnabled = false
@@ -81,6 +87,15 @@ private let permissionStatusID = NSUserInterfaceItemIdentifier("permissionStatus
 private let openSettingsID = NSUserInterfaceItemIdentifier("openPermissionSettings")
 private let loginItemID = NSUserInterfaceItemIdentifier("launchAtLogin")
 private let loginNoteID = NSUserInterfaceItemIdentifier("launchAtLoginNote")
+private let copyDiagnosticsID = NSUserInterfaceItemIdentifier("copyDiagnostics")
+
+/// Changes the Copy Diagnostics item of an existing menu in place. Safe while the menu is open.
+@MainActor
+func applyCopyDiagnostics(_ state: CopyDiagnosticsState, to menu: NSMenu) {
+  guard let item = menu.items.first(where: { $0.identifier == copyDiagnosticsID }) else { return }
+  item.title = state.title
+  item.isEnabled = state.isEnabled
+}
 
 @MainActor
 func applyLoginStatus(_ status: LoginItemStatus, to menu: NSMenu) {

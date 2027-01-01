@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Merge a PR through the merge gate (AGENTS.md "Merge gate").
 # Usage: merge.sh <pr> --subject <s> --body-file <f> [--dry-run] [--bd <id>]
-# Reads fresh PR state from GitHub, refuses unless the gate holds, arms squash
-# auto-merge, then fast-forwards the main checkout and removes the PR worktree.
+# Reads fresh PR state from GitHub, refuses unless the gate holds, checks the
+# squash message with vale-commit (also in a dry run), arms squash auto-merge,
+# then fast-forwards the main checkout and removes the PR worktree.
 # After the merge it prints the merge commit oid from gh; --bd <id> adds it to a bd note.
 # Env: MTT_MERGE_TIMEOUT (seconds to wait for MERGED, default 1800).
 #      MTT_RETRY_SLEEP (seconds between state reads, default 10; merge-commit reads use half).
@@ -13,6 +14,9 @@ MAIN="$(cd "$SCRIPT_DIR/.." && pwd)"
 MAIN="$(cd "$(git -C "$MAIN" rev-parse --git-common-dir)/.." && pwd)"
 
 die() { echo "merge: $*" >&2; exit 1; }
+
+TRAILER="Agent-Role: merger"
+MERGE_BODY_TMP=""
 
 # Pure decision. Usage: decide <fast|strict>. Input: PR state JSON on stdin.
 # fast: required checks lint + pr-title; BEHIND is fine and the review stays valid.
@@ -159,6 +163,29 @@ report_merge() {
   fi
 }
 
+# The squash body as the merge sends it: the body file, plus the merger trailer
+# when it has none. The merge and the vale check both use it, so they see one text.
+body_with_trailer() {
+  cat "$1"
+  if ! grep -qxF "$TRAILER" "$1"; then
+    printf '\n%s\n' "$TRAILER"
+  fi
+}
+
+# The squash message: subject, blank line, body. Usage: squash_message <subject> <body-file>
+squash_message() {
+  printf '%s\n\n' "$1"
+  body_with_trailer "$2"
+}
+
+# Refuse on any vale-commit alert in the squash message; a missing vale-commit
+# refuses too (fail closed). Usage: vale_gate <subject> <body-file>
+vale_gate() {
+  command -v vale-commit >/dev/null 2>&1 || { echo "merge: vale-commit is not installed; cannot check the squash message" >&2; return 1; }
+  # vale-commit reads VALE_COMMIT_CONFIG from the environment; the gate always uses its own configuration.
+  (unset VALE_COMMIT_CONFIG VALE_CONFIG_PATH; squash_message "$1" "$2" | "$SCRIPT_DIR/vale-check.sh" -) || { echo "merge: vale-commit reported alerts in the squash message (--subject and --body-file). Fix them, then run merge.sh again" >&2; return 1; }
+}
+
 main_checkout_ff() {
   local branch
   branch="$(git -C "$MAIN" branch --show-current)"
@@ -204,6 +231,11 @@ run() {
   [ -n "$subject" ] || die "--subject is required"
   [ -f "$body_file" ] || die "--body-file must be an existing file"
 
+  # The vale result comes first, so a dry run shows it even when decide() refuses.
+  local vale_rc=0
+  vale_gate "$subject" "$body_file" || vale_rc=$?
+  if [ "$vale_rc" -eq 0 ]; then echo "vale-commit: squash message is clean"; fi
+
   local mode
   mode="$(read_mode)"
   echo "merge mode: $mode"
@@ -219,6 +251,8 @@ run() {
   title="$(jq -r '.title' <<<"$STATE_JSON")"
   [ "$subject" = "$title" ] || die "--subject must equal the PR title (GitVersion reads the squash subject; pr-title checks the title). Run: gh pr edit $pr --title \"$subject\" ; wait for pr-title to pass ; run merge.sh again. Current PR title: $title"
 
+  [ "$vale_rc" -eq 0 ] || exit 1
+
   if [ "$dry" = 1 ]; then
     echo "dry run: would merge PR #$pr (branch $branch) with subject: $subject"
     exit 0
@@ -228,15 +262,12 @@ run() {
     gh pr update-branch "$pr"
     die "branch was behind main and is updated; strict mode: the head commit changed, so the review no longer binds. Get a fresh review of the new head, then run merge.sh again"
   fi
-  local oid trailer="Agent-Role: merger" body_tmp
+  local oid
   oid="$(jq -r '.headRefOid' <<<"$STATE_JSON")"
-  body_tmp="$(mktemp)"
-  cp "$body_file" "$body_tmp"
-  if ! grep -qxF "$trailer" "$body_tmp"; then
-    printf '\n%s\n' "$trailer" >>"$body_tmp"
-  fi
-  gh pr merge "$pr" --auto --squash --delete-branch --match-head-commit "$oid" --subject "$subject" --body-file "$body_tmp"
-  rm -f "$body_tmp"
+  MERGE_BODY_TMP="$(mktemp "${TMPDIR:-/tmp}/merge-body.XXXXXX")"
+  trap 'rm -f "$MERGE_BODY_TMP"' EXIT
+  body_with_trailer "$body_file" >"$MERGE_BODY_TMP"
+  gh pr merge "$pr" --auto --squash --delete-branch --match-head-commit "$oid" --subject "$subject" --body-file "$MERGE_BODY_TMP"
 
   local waited=0 limit="${MTT_MERGE_TIMEOUT:-1800}" state
   while :; do

@@ -50,6 +50,7 @@ that take the run lock.
 - Clean-room: all code, structure, and assets are original work; sources: Apple
   documentation and this repo. Exception: the Sparkle 2 binary; no Sparkle sample
   code copied.
+- Release log impact: when the diff touches `project.yml`, `.github/workflows/*.yml`, `scripts/release.sh` or `scripts/publish.sh`, build a local Release archive with the `release.sh` arguments (`scripts/release.sh --skip-notarize --version 0.0.0 > build/scan.log 2>&1`; nothing goes to Apple) and run `scripts/scan-log.sh build/scan.log`. Quote the counts in the review. Never print the log or a value of the identity.
 - Private API use is only in `minimalttab/Shell/Private/PrivateAX.swift`, which keeps its banner (first 20 lines, marker `// PRIVATE API:`). Every `dlsym` call there takes one string literal. No private Space call (CGS, SLS) anywhere.
 
 ### Docs and commits

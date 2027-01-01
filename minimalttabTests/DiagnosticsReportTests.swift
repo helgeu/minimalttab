@@ -6,7 +6,7 @@ import XCTest
 final class DiagnosticsReportTests: XCTestCase {
   private let facts = DiagnosticsFacts(
     version: "1.2.0", build: "42", macOS: "27.3.1", uptimeSeconds: 90,
-    accessibilityAllowed: true, eventTap: "running")
+    accessibilityAllowed: true, eventTap: "active")
 
   private func render(_ lines: [String], maxLines: Int = 2000, maxBytes: Int = 256 * 1024)
     -> String
@@ -21,7 +21,7 @@ final class DiagnosticsReportTests: XCTestCase {
     XCTAssertTrue(
       text.hasPrefix(
         "MinimAltTab diagnostics\nversion=1.2.0 build=42 macos=27.3.1\nuptime_s=90\n"
-          + "accessibility=allowed\nevent_tap=running\n\n# TYPE"))
+          + "accessibility=allowed\nevent_tap=active\n\n# TYPE"))
     XCTAssertTrue(text.hasSuffix("# EOF\n\nevt=tap.disabled reason=timeout\n"))
   }
 
@@ -42,7 +42,7 @@ final class DiagnosticsReportTests: XCTestCase {
     XCTAssertFalse(text.contains(title))
     XCTAssertFalse(text.contains(email))
     XCTAssertFalse(text.contains("jane"))
-    XCTAssertTrue(text.contains("evt=ax.read pid=3 app=Safari windows=1 ms=4"))
+    XCTAssertTrue(text.contains("evt=ax.read pid=3 windows=1 ms=4"))
     XCTAssertTrue(text.contains("evt=focus pid=2 steps=1"))
   }
 
@@ -87,7 +87,7 @@ final class DiagnosticsReportTests: XCTestCase {
 
   func testEnumKeysAcceptOnlyTheirWords() {
     let good = [
-      "evt=ax.attr.failed pid=7 app=Safari window=5 attr=subrole code=-1 count=2",
+      "evt=ax.attr.failed pid=7 window=5 attr=subrole code=-1 count=2",
       "evt=ax.subscribe.failed pid=7 notification=title_changed code=-25205",
       "evt=tap.disabled reason=user_input", "evt=update.disabled reason=no_key",
       "evt=hotkey.effect kind=commit step=2", "evt=switch.end outcome=shown ms=4",
@@ -125,21 +125,55 @@ final class DiagnosticsReportTests: XCTestCase {
     XCTAssertEqual(out, "evt=focus pid=1 steps=<redacted>")
   }
 
-  func testAppNameGenericRule() {
+  func testEventTapFactIsOneOfTwoWords() {
+    let bidi = "active" + String(UnicodeScalar(0x202E)!)
     for value in [
-      "C:\\Users\\x", "Users/x", "~x", "10.0.0.1", "::1", "::ffff:1.2.3.4", "fe80::1%en0",
-      "10.0.0.1:80",
-      "deadbeefcafe1234",
-      "0x00ff00ff00ff", "123e4567-e89b-12d3-a456-426614174000", "a=b\"c", "a\0b", "a\tb",
-      "jane@example.com",
+      "running", "Été", "Acme_Payroll", "jane@example.com", "10.0.0.1", "Users/x", "", "Active",
+      " active", "active\n", bidi,
     ] {
-      let text = render([line("app", value, event: "ax.read")])
-      XCTAssertTrue(text.hasSuffix("\nevt=ax.read app=<redacted>\n"), value)
+      var bad = facts
+      bad.eventTap = value
+      let text = DiagnosticsReport.render(facts: bad, summary: DiagnosticsSummary(), lines: [])
+      XCTAssertTrue(text.contains("\nevent_tap=<redacted>\n"), value)
     }
-    for value in ["Safari", "Visual_Studio_Code", "Zoom.us", "Été", "Final_Cut_Pro_11.0"] {
-      let text = render([line("app", value, event: "ax.read")])
-      XCTAssertTrue(text.hasSuffix("\nevt=ax.read app=\(value)\n"), value)
+    for value in ["active", "inactive"] {
+      var good = facts
+      good.eventTap = value
+      let text = DiagnosticsReport.render(facts: good, summary: DiagnosticsSummary(), lines: [])
+      XCTAssertTrue(text.contains("\nevent_tap=\(value)\n"), value)
     }
+  }
+
+  func testAppNameNeverReachesTheReportForEveryEventWithAnAppField() {
+    let canary = "Secret VPN Tool"
+    let app = AppName(RunningAppRecord(pid: 4, displayName: canary))
+    let window = WindowRef(5)
+    let events: [TelemetryEvent] = [
+      .appLaunched(pid: Pid(4), app: app),
+      .axRead(pid: Pid(4), app: app, windows: Count(2), ms: Milliseconds(7)),
+      .axReadFailed(pid: Pid(4), app: app, code: AXCode(-25204), attempt: Attempt(1)),
+      .axRoleReadFailed(
+        pid: Pid(4), app: app, window: window, code: AXCode(-25204), count: Count(2)),
+      .axAttributeReadFailed(
+        pid: Pid(4), app: app, window: window, attribute: .title, code: AXCode(-25204),
+        count: Count(2)),
+    ]
+    for event in events {
+      XCTAssertTrue(event.message.contains("app=Secret"), "the local log keeps the name")
+      let text = render([event.message])
+      XCTAssertFalse(text.contains("Secret"), event.message)
+      XCTAssertFalse(text.contains("VPN"), event.message)
+      XCTAssertFalse(text.contains(" app="), event.message)
+      XCTAssertTrue(text.contains("evt=\(event.name) pid=4"), event.message)
+    }
+  }
+
+  func testAppIsNotAnAllowedKey() {
+    XCTAssertFalse(DiagnosticsReport.allowedKeys.contains("app"))
+    XCTAssertNil(DiagnosticsValueShape.byKey["app"])
+    XCTAssertEqual(
+      DiagnosticsReport.sanitize("evt=ax.read pid=3 app=Safari windows=1 ms=4"),
+      "evt=ax.read pid=3 windows=1 ms=4")
   }
 
   func testLongListIsCutAfterTheWholeValueIsChecked() {
@@ -174,6 +208,9 @@ final class DiagnosticsReportTests: XCTestCase {
       .axRead(
         pid: Pid(4), app: AppName(RunningAppRecord(pid: 4, displayName: "Visual Studio Code")),
         windows: Count(2), ms: Milliseconds(7)),
+      .axReadFailed(
+        pid: Pid(4), app: AppName(RunningAppRecord(pid: 4, displayName: "Zoom")),
+        code: AXCode(-25204), attempt: Attempt(2)),
       .axSubscribeFailed(pid: Pid(4), notification: .windowCreated, code: AXCode(-25204)),
       .hotkeyEffect(.show(step: 1)),
       .loginItemFailed(code: ErrorCode(domain: .serviceManagement, code: 1)),
@@ -186,12 +223,14 @@ final class DiagnosticsReportTests: XCTestCase {
       .axNotified(pid: Pid(1), notification: .elementDestroyed),
     ]
     for event in events {
-      XCTAssertTrue(render([event.message]).hasSuffix("\n" + event.message + "\n"), event.message)
+      let expected = event.message.split(separator: " ").filter { !$0.hasPrefix("app=") }
+        .joined(separator: " ")
+      XCTAssertTrue(render([event.message]).hasSuffix("\n" + expected + "\n"), event.message)
     }
   }
 
   func testAttributeFailureLineKeepsItsAttrField() {
-    let line = "evt=ax.attr.failed pid=7 app=Safari window=5 attr=minimized code=-25204 count=2"
+    let line = "evt=ax.attr.failed pid=7 window=5 attr=minimized code=-25204 count=2"
     XCTAssertTrue(render([line]).hasSuffix("\n" + line + "\n"))
   }
 

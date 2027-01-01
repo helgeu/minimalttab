@@ -46,7 +46,7 @@
           FileHandle.standardError.write(Data("log store read failed: \(error)\n".utf8))
           return readFailureExitCode
         }
-        summary = DiagnosticsSummary.fold(lines.records)
+        summary = DiagnosticsSummary.fold(lines.sanitizedRecords)
         if summary.counts[.panelShown] != nil, !summary.switchDurations.isEmpty { break }
         try? await Task.sleep(for: .milliseconds(250))
       }

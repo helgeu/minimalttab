@@ -45,6 +45,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       windowServerCounts: WindowStackOrder.layerZeroCountsByPid))
   private let displaySetting = PanelDisplaySetting(defaults: .standard)
   private let launched = Date()
+  private var rebuildGate = MenuRebuildGate()
+  private lazy var diagnosticsCopier = DiagnosticsCopier(
+    reader: .live,
+    facts: { [self] in
+      .live(
+        launched: launched, accessibilityAllowed: permission == .allowed,
+        eventTapActive: hotkey.isActive)
+    },
+    pasteboard: writeToGeneralPasteboard)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let os = ProcessInfo.processInfo.operatingSystemVersion
@@ -71,6 +80,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       self.rebuildMenu(self.permission)
     }
     self.updater = updater
+    diagnosticsCopier.onStateChange = { [weak self] state in
+      if let menu = self?.statusItem?.menu { applyCopyDiagnostics(state, to: menu) }
+    }
     observeInterruptions()
     let monitor = PermissionMonitor(
       onChange: SystemObserver.permissionChanged(by: sink) { [weak self] state in
@@ -125,6 +137,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
   @objc func toggleAutomaticChecks() {
     updater?.toggleAutomaticChecks()
+  }
+
+  @objc func copyDiagnostics() {
+    Task { @MainActor in
+      guard await diagnosticsCopier.copy() == .failed else { return }
+      let alert = NSAlert()
+      alert.messageText = "Copy Diagnostics"
+      alert.informativeText = "MinimAltTab could not read its log. Nothing was copied."
+      alert.runModal()
+    }
   }
 
   private func observeInterruptions() {
@@ -185,7 +207,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     return target.flatMap(DisplayProvider.screen(for:))
   }
 
+  func menuDidClose(_ menu: NSMenu) {
+    if rebuildGate.didClose() { installMenu() }
+  }
+
   func menuWillOpen(_ menu: NSMenu) {
+    rebuildGate.didOpen()
     monitor?.refresh()
     applyLoginStatus(loginItem.status, to: menu)
     #if DEBUG
@@ -209,19 +236,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
   }
 
-  private func rebuildMenu(_ state: PermissionState) {
-    permission = state
-    let key = currentSetupKey
-    let updates =
-      updater?.menuState
+  private var updateMenuState: UpdateMenuState {
+    updater?.menuState
       ?? UpdateMenuState.make(
         UpdateMenuInput(
           policy: .disabled(.noFeed), canCheck: false, automaticChecks: false, availableVersion: nil
         ))
+  }
+
+  /// Rebuilds the menu. While the menu is open it stays the same object: the rebuild runs when
+  /// the menu closes, and the permission items change in place at once.
+  private func rebuildMenu(_ state: PermissionState) {
+    permission = state
+    let updates = updateMenuState
     if let button = statusItem?.button {
       updateDot.frame = UpdateDotPlacement.frame(inButtonOfSize: button.bounds.size)
     }
     updateDot.isHidden = !updates.showDot
+    if rebuildGate.request() {
+      installMenu()
+    } else if let menu = statusItem?.menu {
+      applyPermission(state, to: menu)
+    }
+  }
+
+  private func installMenu() {
+    let state = permission
+    let key = currentSetupKey
+    let updates = updateMenuState
     statusItem?.menu = makeStatusMenu(
       version: AppInfo.versionString(from: Bundle.main.infoDictionary),
       permission: state, loginStatus: loginItem.status,
@@ -230,10 +272,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displays: DisplayProvider.connected),
       canForgetSetups: displaySetting.memory.hasOtherSetups(than: key),
       updateItems: updates.items,
+      copyDiagnosticsState: diagnosticsCopier.state,
       target: self,
       showAbout: #selector(showAbout),
       checkForUpdates: #selector(checkForUpdates),
       toggleAutomaticChecks: #selector(toggleAutomaticChecks),
+      copyDiagnostics: #selector(copyDiagnostics),
       openSettings: #selector(openPermissionSettings),
       toggleLogin: #selector(toggleLaunchAtLogin),
       chooseDisplay: #selector(chooseDisplay(_:)),

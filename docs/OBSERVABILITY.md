@@ -117,8 +117,12 @@ Tests that prove it:
    `message` contains the canary.
 3. Issue 3 adds the same canary check to the Copy Diagnostics text.
 
-Owner decision (2026-12-29): app names are public in logs and in Copy
-Diagnostics. Window titles stay private.
+Owner decision (2026-12-29): app names are public in logs. Window titles stay
+private. Owner decision (2027-01-01, security spike S-4): Copy Diagnostics has
+no app names, because an app name can show something private (an employer tool,
+a VPN or health app) and the report is meant for a public issue. The local log
+keeps the names. A preview sheet with an "Include app names" switch, off by
+default, is planned in `mtt-ale.20`.
 
 ### Decorator placement
 
@@ -136,7 +140,7 @@ let hotkey = HotkeyTap(report: HotkeyObserver.report(by: sink))
 | Adapter | Decorator records |
 |---|---|
 | AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.role.failed`, `ax.attr.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, `ax.notified`, `focus.unminimize`, interval `ax.read` |
-| Window cache (`WindowCacheStore`) | `cache.started`, `app.launched`, `app.terminated` |
+| Window cache (`WindowCacheStore`) | `cache.started`, `cache.seeded`, `app.launched`, `app.terminated`; `debug` lines `cache.change`, `focus.observed` |
 | Hotkey tap (`HotkeyTap`) | `hotkey.effect`, `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
 | Switcher panel (`SwitcherController`) | `cache.snapshot`, `panel.shown` (issue 1); intervals `list`, `render`, `switch` end (issue 2) |
 | Focus (`WindowFocuser`) | `focus`, `focus.target.gone` |
@@ -161,8 +165,9 @@ event name (`ax`, `cache`, `tap`, `panel`, `focus`, `app`).
 ## Event catalogue
 
 Privacy: pids, counts, codes, and durations are public. App names are public
-(the owner needs them for Q1). Window titles are private and never go into
-Copy diagnostics.
+in the local log (the owner needs them for Q1) but never go into Copy
+Diagnostics: the report drops the `app` field. Window titles are private and
+never go into either.
 
 | Event | Level | Fields | Meaning |
 |---|---|---|---|
@@ -229,7 +234,7 @@ read. So the child of `switch` is `list`, not `ax.list`. AX reads have their
 own `ax.read` interval.
 
 If the user releases Option before the panel shows, the `switch` interval
-ends with `outcome=cancelled`. The fold excludes these from Q2.
+ends with the outcome `cancelled`. The fold excludes these from Q2.
 
 Owner decision (2026-12-29): the child interval is named `list`.
 
@@ -240,15 +245,21 @@ final class` with one property, `current: IntervalHandle?`. It is an
 instance, not a global. The root passes the same instance to the hotkey
 decorator and to the panel decorator.
 
-- Hotkey decorator, on `.show`: if `current` is set, end it with
-  `outcome=superseded`. Then begin a new `switch` interval and store it.
-- Panel decorator, on panel visible: end `current` with `outcome=shown`, then
-  set `current = nil`.
+- Hotkey decorator, on `.show`: if `current` is set, end it with the outcome
+  `superseded`. Then begin a new `switch` interval and store it.
+- Panel decorator, on panel visible: end `current` with the outcome `shown`,
+  then set `current = nil`.
 - Hotkey decorator, on `.hide` or `.commit` while `current` is set: end it
-  with `outcome=cancelled`, then set `current = nil`.
+  with the outcome `cancelled`, then set `current = nil`.
 
 All three run on the main actor, so the holder needs no lock. The fold uses
-only `outcome=shown` for Q2.
+only the outcome `shown` for Q2.
+
+The end signpost of the os sink (`TelemetrySink.os`) carries only the bare
+outcome as its message (`shown`, `cancelled`, `superseded`, or `none` for an
+interval with no outcome), never `outcome=shown`. The `outcome=<o>` text exists
+only in the `evt=switch.end` line, which `SwitchTrace` writes when it ends the
+interval.
 
 ## The pure fold
 
@@ -320,7 +331,15 @@ Limits:
 
 - At most 2000 log lines and 256 KB. Cut the oldest lines first and add one
   line `truncated=<n>`.
-- No window titles. Private fields stay redacted.
+- No window titles and no app names. Private fields stay redacted. The report
+  drops the `app` field of every line; it keeps `pid`.
+- The metrics are folded from the same sanitized lines as the log part, so a
+  label value (`reason`, `code`) that does not fit its field shows as
+  `<redacted>`. The header `event_tap` is `active` or `inactive`; any other
+  value shows as `<redacted>`.
+- The text is meant to be safe to paste into a public issue. The clipboard is
+  readable by other apps, so the report holds only numbers, counts, codes,
+  durations and fixed words.
 - The read runs off the main actor. The menu item shows "Copying…" until done.
 
 Owner decision (2026-12-29): the limits are 15 minutes, 2000 lines, 256 KB.

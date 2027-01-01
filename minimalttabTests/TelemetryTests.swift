@@ -69,13 +69,14 @@ final class TelemetryTests: XCTestCase {
     }
   }
 
-  func testReportAllowsEveryFieldKeyOfEveryEvent() {
+  /// The report allows every event field key except `app`: it has no app names (owner, 2027-01-01).
+  func testReportAllowsEveryFieldKeyOfEveryEventExceptApp() {
     let keys = samples.flatMap { event in
       event.message.split(separator: " ").dropFirst().compactMap {
         $0.split(separator: "=", maxSplits: 1).first.map(String.init)
       }
     }
-    XCTAssertEqual(Set(keys).subtracting(DiagnosticsReport.allowedKeys), [])
+    XCTAssertEqual(Set(keys).subtracting(DiagnosticsReport.allowedKeys), ["app"])
   }
 
   func testNamesSetEqualsTheNamesOfAllCases() {
@@ -327,6 +328,22 @@ final class TelemetryTests: XCTestCase {
         "evt=cache.snapshot total=3 apps=2 per_app=7:2,11:1 untracked=9,12",
         "evt=panel.shown raw=3 listed=2 step=1 visible=2",
       ])
+  }
+
+  func testPanelObserverLogsGapFromWindowServerCountsOffTheMainThread() {
+    let recorder = TelemetrySink.Recorder()
+    let didShow = PanelObserver.observed(
+      by: .recording(into: recorder), cache: { self.cache() }, runningRegular: { [7, 9, 12] },
+      windowServerCounts: {
+        XCTAssertFalse(Thread.isMainThread)
+        return [7: 3]
+      })
+    didShow(2, 1, 2)
+    let deadline = Date().addingTimeInterval(5)
+    while !recorder.messages.contains("evt=cache.gap gaps=7:3/2") && Date() < deadline {
+      usleep(1000)
+    }
+    XCTAssertTrue(recorder.messages.contains("evt=cache.gap gaps=7:3/2"))
   }
 
   func testWindowTitleCanaryNeverReachesAMessage() {

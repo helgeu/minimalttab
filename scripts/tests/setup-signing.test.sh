@@ -251,7 +251,10 @@ for flags in "" "--skip-cert" "--cer /x.cer"; do
   [ ! -e "$LOG/argv.log" ] || fail "dry run called a tool: $(cat "$LOG/argv.log")"
   expect_no_tmp "dry run"
   case "$flags" in
-    "") [[ "$out" != *"export: warn"* ]] || fail "new-key dry run must not show the export step" ;;
+    "")
+      expect_out "if you accept to reuse the existing identity: export it (export: warn" "default dry run shows the export step of the reuse path"
+      [[ "$out" != *"--skip-cert:"* && "$out" != *"--cer:"* ]] || fail "default dry run must not show the flag steps"
+      ;;
     *) expect_out "export: warn" "dry run $flags shows the export step" ;;
   esac
 done
