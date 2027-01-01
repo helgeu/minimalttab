@@ -193,7 +193,7 @@ func run(_ args: [String]) throws {
   guard let command = args.first else {
     throw Failure(
       message:
-        "usage: mtte2e capture|trusted|fixture|modifiers|keys|dump-window|front|input-counts|interference|windows|cg-windows|ax-record|offspace-probe|activate|menu-item|menu-state|status-item|top-window|panel-speed|close-windows"
+        "usage: mtte2e capture|trusted|fixture|modifiers|keys|dump-window|front|input-counts|interference|windows|cg-windows|ax-record|offspace-probe|fullscreen-exit-probe|activate|menu-item|menu-state|status-item|top-window|panel-speed|close-windows"
     )
   }
   let rest = Array(args.dropFirst())
@@ -351,6 +351,8 @@ func run(_ args: [String]) throws {
     ])
   case "offspace-probe":
     try offspaceProbe(rest)
+  case "fullscreen-exit-probe":
+    try fullscreenExitProbe(rest)
   case "activate":
     try requireTrusted()
     guard let bundleID = rest.first else {
@@ -751,6 +753,102 @@ func offspaceProbe(_ args: [String]) throws {
   sleep(3)
   output(report("after-close"))
   try gateWait(2)
+}
+
+/// Holds the AX elements of all fixture windows, then waits for `<gate>/go0`. The script puts
+/// windows in full screen and starts MinimAltTab meanwhile. After go0 the probe reads
+/// `AXFullScreen` of each entered window into `<gate>/state-<title>` (true, false or unknown),
+/// so the script can check the start state. After go1 it leaves full screen by AX
+/// (`AXFullScreen` false on the held elements), with the fixture toggle as fallback for a window
+/// that the write did not move. It writes `<gate>/phaseN` when it is ready for `goN`, for
+/// N = 0, 1, 2, and ends after go2.
+/// Usage: fullscreen-exit-probe --pid P --gate DIR <titlesInEntryOrder>
+func fullscreenExitProbe(_ args: [String]) throws {
+  try requireTrusted()
+  guard let pid = requestedPid, let gateIndex = args.firstIndex(of: "--gate"),
+    gateIndex + 1 < args.count
+  else { throw Failure(message: "usage: fullscreen-exit-probe --pid P --gate DIR <titles>") }
+  let gate = args[gateIndex + 1]
+  let plain = args.enumerated().filter { $0.offset != gateIndex && $0.offset != gateIndex + 1 }
+    .map(\.element)
+  guard plain.count == 1 else { throw Failure(message: "need <titlesInEntryOrder>") }
+  let entered = plain[0].split(separator: ",").map(String.init)
+  var held: [String: AXUIElement] = [:]
+  for element in axWindows(pid: pid) {
+    if let title: String = axValue(element, kAXTitleAttribute) { held[title] = element }
+  }
+  func line(_ object: [String: Any]) {
+    if let data = try? JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]),
+      let text = String(data: data, encoding: .utf8)
+    {
+      print(text)
+      fflush(stdout)
+      let logPath = "\(gate)/probe.log"
+      try? FileManager.default.createDirectory(atPath: gate, withIntermediateDirectories: true)
+      if !FileManager.default.fileExists(atPath: logPath) {
+        FileManager.default.createFile(atPath: logPath, contents: nil)
+      }
+      if let handle = FileHandle(forWritingAtPath: logPath) {
+        handle.seekToEndOfFile()
+        handle.write(Data((text + "\n").utf8))
+        try? handle.close()
+      }
+    }
+  }
+  func gateStep(_ name: String, wait: String?) throws {
+    try? FileManager.default.createDirectory(atPath: gate, withIntermediateDirectories: true)
+    try "x".write(toFile: "\(gate)/\(name)", atomically: true, encoding: .utf8)
+    guard let wait else { return }
+    for _ in 0..<1200 {
+      if FileManager.default.fileExists(atPath: "\(gate)/\(wait)") { return }
+      usleep(100_000)
+    }
+    throw Failure(message: "gate \(wait) timed out")
+  }
+  func fullScreenState(_ element: AXUIElement) -> (code: Int, value: Bool?) {
+    var value: CFTypeRef?
+    let code = AXUIElementCopyAttributeValue(element, "AXFullScreen" as CFString, &value)
+    return (Int(code.rawValue), value as? Bool)
+  }
+  for title in entered where held[title] == nil {
+    throw Failure(message: "no AX window titled \(title) before full screen")
+  }
+  line(["phase": "held", "titles": held.keys.sorted()])
+  try gateStep("phase0", wait: "go0")
+  for title in entered {
+    guard let element = held[title] else { continue }
+    let state = fullScreenState(element)
+    let stateText = state.value.map { $0 ? "true" : "false" } ?? "unknown"
+    try stateText.write(toFile: "\(gate)/state-\(title)", atomically: true, encoding: .utf8)
+    line([
+      "phase": "before-exit", "title": title, "readCode": state.code, "fullScreen": stateText,
+    ])
+  }
+  try gateStep("phase1", wait: "go1")
+  var writes: [String: Int] = [:]
+  var states: [String: Bool?] = [:]
+  for title in FullScreenExit.order(entered: entered) {
+    guard let element = held[title] else { continue }
+    writes[title] = Int(
+      AXUIElementSetAttributeValue(element, "AXFullScreen" as CFString, kCFBooleanFalse).rawValue)
+    sleep(3)
+    let state = fullScreenState(element)
+    states[title] = .some(state.value)
+    let stillText = state.value.map { $0 ? "true" : "false" } ?? "unknown"
+    line([
+      "phase": "exit", "title": title, "writeCode": writes[title] ?? -1,
+      "readCode": state.code, "stillFullScreen": stillText,
+    ])
+  }
+  for title in FullScreenExit.needsToggle(entered: entered, stillFullScreen: states) {
+    DistributedNotificationCenter.default().postNotificationName(
+      fixtureCommandName, object: nil,
+      userInfo: ["action": "fullscreen", "title": title, "pid": String(pid)],
+      deliverImmediately: true)
+    sleep(3)
+    line(["phase": "toggle-fallback", "title": title])
+  }
+  try gateStep("phase2", wait: "go2")
 }
 
 var arguments = Array(CommandLine.arguments.dropFirst())

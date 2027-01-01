@@ -59,6 +59,7 @@
 - **Stop processes by recorded PID.** A kill by name stopped the owner's test instance. Scripts record PIDs and check the binary path before a stop.
 - **`#if DEBUG` needs an explicit flag.** `project.yml` sets `SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG` for Debug. Without it, `--dump-windows` is not compiled in and the app starts its UI.
 - **Short strings are not visible to `strings`.** Swift stores strings of 15 bytes or less inline in code. To check that Release has no `--dump-windows`, run the Release binary with the flag: it must print nothing and keep running.
+- **`--dump-windows --require-pid` accepts only regular-activation apps.** The cache registers only apps with `activationPolicy == .regular` (`WindowCacheStore.register`), so a menu bar app such as MinimAltTab is never listed, and a required pid of it fails with `required pid N is not running` although it runs (owner window 2027-01-01, `fullscreen-start`, mtt-bom.5). `run_dump_required` passes the fixture pids only.
 
 ## Build and CI
 

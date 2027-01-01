@@ -52,6 +52,7 @@ scripts/e2e.sh windows    # minimized and hidden flags in --dump-windows
 scripts/e2e.sh mru        # most-recent-first order after focus changes
 scripts/e2e.sh panel      # running app lists windows that were never focused
 scripts/e2e.sh offspace   # 2 fixture windows in full screen (own Spaces): held AX elements still answer, cache keeps them, a closed window drops
+scripts/e2e.sh fullscreen-start  # MinimAltTab starts in a full-screen Space; after full screen ends, all 4 fixture windows are cached and in a fresh dump (owner window: needs a real full-screen Space)
 scripts/e2e.sh orderout   # fixture hides a window with orderOut: the cache drops it; shown again, it returns
 scripts/e2e.sh coverage   # two fixture apps: normal, minimized, hidden windows are in the dump
 scripts/compare-windows.sh  # real session: CG windows vs dump per app (read-only, no titles)
@@ -105,7 +106,7 @@ Never give it to the terminal. Without the grant the scenario exits 3 (`e2e BLOC
   `trusted`, `keys <spec> --expect-front-pid <pid> [--delay-ms N]`, `modifiers`,
   `front`, `windows <bundle-id> [--pid N]`, `activate <bundle-id> [title]`,
   `fixture <action> [arg]`, `dump-window <title> --pid N` (reads a dump on stdin),
-  `cg-windows` (regular apps with CoreGraphics window counts; no permission, no titles).
+  `cg-windows` (regular apps with CoreGraphics window counts; no permission, no titles), `offspace-probe` and `fullscreen-exit-probe` (gate-file probes for `offspace` and `fullscreen-start`).
   Key tokens: `tab`, `e`, `opt-down`, `opt-up`, `opt-tab` (Option held around
   one key), `shift-tab`. The helper checks the whole spec before it posts.
 - **`minimalttab --dump-windows`** (Debug builds only): prints the window cache
@@ -118,7 +119,7 @@ Never give it to the terminal. Without the grant the scenario exits 3 (`e2e BLOC
   `--require-pid <pid>` (repeatable) makes only those pids count: a failed read in
   another app (a hung Slack, Teams or Brave) prints `note: ignored ax read failure: ...`
   and does not change the exit code. A required pid that does not run fails. `e2e.sh`
-  passes the fixture pid(s) and the MinimAltTab pid (`run_dump_required`).
+  passes the fixture pid(s) (`run_dump_required`), never the MinimAltTab pid.
 
 ## A window seems to be missing from the panel
 
@@ -126,7 +127,7 @@ Run `scripts/compare-windows.sh [minutes]`. It is read-only and prints no titles
 
 ### Known gaps
 
-Spaces and full screen are not scriptable, so no scenario covers a window on another Space or in a full-screen Space (see mtt-zp3.121 for Brave). `compare-windows.sh` shows them as off-screen CG windows. An off-screen CG window that the dump drops still gets `ok`, because it may be on another Space. Such a window can be missing from the panel (mtt-zp3.154): an app may return only current-Space windows to the Accessibility API, and there is no public API for the rest. Off-screen CG counts overcount (see GOTCHAS), so they do not prove it. The log event `cache.gap` (`docs/OBSERVABILITY.md`) may name such apps.
+Full screen is scriptable for the fixture (`fixture fullscreen <title>` enters it; `AXFullScreen` false leaves it), so `offspace` and `fullscreen-start` cover a window in a full-screen Space. Moving a window to a chosen normal desktop or to another display is not scriptable, so no scenario covers a window there (see mtt-zp3.121 for Brave). `compare-windows.sh` shows them as off-screen CG windows. An off-screen CG window that the dump drops still gets `ok`, because it may be on another Space. Such a window can be missing from the panel (mtt-zp3.154): an app may return only current-Space windows to the Accessibility API, and there is no public API for the rest. Off-screen CG counts overcount (see GOTCHAS), so they do not prove it. The log event `cache.gap` (`docs/OBSERVABILITY.md`) may name such apps.
 
 ## Scenarios
 
@@ -144,6 +145,7 @@ Spaces and full screen are not scriptable, so no scenario covers a window on ano
 | `hiddenapp` | As `multiapp`, but the first app is hidden (`isHidden` true) before Option+Tab. The switch unhides it and fronts Alpha. |
 | `panelspeed` | Key-to-panel: time from the Tab key post of Option+Tab until a window of MinimAltTab is on screen. "On screen" can be up to one frame (8 to 17 ms) before the panel is drawn. 5 cold presses (3 s idle before each) and 20 warm presses (300 ms apart). Prints min, median, p95 and max for cold, warm and all presses, and the first press after idle on its own (cold start: bead mtt-zp3.53.7). The 100 ms target is reported, not gated: a median above 100 ms prints `TARGET MISS` and exits 0. The scenario fails only when the median (all presses) is above 130 ms, the warm p95 is above 250 ms, the first press after idle is above 130 ms, or a press shows no panel within 2 s. The first press after idle is one sample, so it is also reported: above 100 ms it prints `TARGET MISS: first press after idle <ms> ms` and still passes. Each failure is a product timing miss, not a test bug. |
 | `telemetry` | Starts MinimAltTab and the fixture. One Option+Tab opens the panel. `log show` for the instance has `evt=cache.snapshot` (with `untracked=`), `evt=panel.shown` (with `raw`, `listed`, `visible`), and `evt=ax.read`. `log show --signpost` has begin lines for `switch`, `list` and `render`, and an end line `shown`. No line shows `<private>`. |
+| `fullscreen-start` | Needs a real full-screen Space on an unlocked Mac (run it in an owner window). Starts the fixture with Alpha, Beta, Gamma, Delta. The probe `mtte2e fullscreen-exit-probe` holds the AX elements. Alpha and Beta go to full screen (Beta's Space is active), then MinimAltTab starts in that Space. The cached fixture windows of that moment are printed, not gated. Gated on the start side: the probe reads `AXFullScreen` of Beta while MinimAltTab runs; it must be `true`. The probe then sets `AXFullScreen` false on the held elements (the fixture toggle is the fallback for a window that stays in full screen). Gated after full screen ends: a new `cache.snapshot` (no new snapshot gives no count and fails) logs `per_app=<fixture pid>:4`, an `evt=space.changed` has an event time after the exit began, and a fresh `--dump-windows` lists all 4 titles. The probe lines (`AXFullScreen` before, write code and read-back per window) are printed at the end. The scenario removes its scratch folder in `$TMPDIR` on any exit. |
 | `startup` | Stacks the fixture windows (front to back: Beta, Gamma, Alpha), then runs a fresh `--dump-windows`. The fixture windows must appear in `mru` in that order. |
 
 Status on 2026-12-30: `smoke` and `windows` pass (PR #89, macOS 27.3.1). The cache fixes
