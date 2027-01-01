@@ -397,3 +397,17 @@ GitHub release:
 4. Commit with `chore(cask): bump minimalttab to X.Y.Z` and push to `main`.
 
 `brew livecheck --cask helgeu/tap/minimalttab` shows when a newer release exists.
+
+The cask has `auto_updates true` (after `livecheck`, as the Homebrew Cask Cookbook orders the
+stanzas). So `brew upgrade` skips MinimAltTab unless you add `--greedy` (brew manual: `--greedy`
+"Also include outdated casks with ... auto_updates true"). Expected with an older version installed:
+`brew outdated --cask` does not list it; `brew outdated --cask --greedy` does (not measured). A bump of `version` and
+`sha256` is still needed after each release: `brew install` reads the cask, not the appcast.
+
+## Sparkle version watch
+
+`.github/workflows/sparkle-watch.yml` runs every Monday (and by hand with `gh workflow run sparkle-watch.yml`).
+It runs `scripts/sparkle-watch.sh`: the script compares `exactVersion` of Sparkle in `project.yml` with
+the latest Sparkle release. If the release is newer, it opens one issue "Sparkle X.Y.Z available" (or
+updates the open one). Test it without a write call: `scripts/sparkle-watch.sh --dry-run`. The unit
+tests are `scripts/tests/sparkle-watch.test.sh` (stub `gh`).

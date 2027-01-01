@@ -97,7 +97,7 @@ shortcut yet.
 
 ## Update
 
-With Homebrew: quit MinimAltTab from the menu. Run `brew upgrade --cask minimalttab`. Open the app.
+With Homebrew: use **Check for Updates…** in the menu. The cask sets `auto_updates true`, so `brew upgrade` skips MinimAltTab. To upgrade with Homebrew anyway, quit the app from the menu, run `brew upgrade --cask --greedy minimalttab`, and open the app. Versions before 0.3.0 have no updater: upgrade them once with `--greedy`.
 
 Without Homebrew:
 
@@ -167,8 +167,10 @@ app needs.
 **Can I change the shortcut?** Not yet.
 
 **How do updates work, and what about Homebrew?** The app asks before it installs an update and
-never installs one silently. From the release that sets `auto_updates true` in the Homebrew cask, a Homebrew install also
-updates itself, so `brew upgrade` skips it unless you add `--greedy`.
+never installs one silently. A Homebrew install also
+updates itself. The cask sets `auto_updates true`, so `brew upgrade` skips it unless you add `--greedy`
+(brew manual: `--greedy` "Also include outdated casks with ... auto_updates true"). Versions before 0.3.0 have no updater, so
+upgrade them once with `brew upgrade --cask --greedy minimalttab`.
 
 ## Privacy
 
