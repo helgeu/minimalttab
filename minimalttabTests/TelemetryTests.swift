@@ -13,11 +13,11 @@ final class TelemetryTests: XCTestCase {
         macos: AppVersion(parts: [27, 2, 1])),
       .cacheChange(total: Count(5)),
       .spaceChanged(apps: Count(9)),
-      .hiddenScan(pids: Count(2), windows: Count(5), ms: Milliseconds(37)),
+      .hiddenScan(pids: Count(2), windows: Count(5), duration: Milliseconds(37)),
       .hiddenFocus(pid: Pid(7), outcome: .gaveUp, attempt: Count(3)),
       .cacheSeeded(onScreen: Count(6), numbers: .available),
       .hotkeyEffect(.select(step: -2)),
-      .switchEnd(outcome: .shown, ms: Milliseconds(41)),
+      .switchEnd(outcome: .shown, duration: Milliseconds(41)),
       .tapCreated, .tapFailed, .tapDisabled(reason: .userInput), .tapStopped,
       .focus(pid: Pid(7), steps: Count(3)), .focusObserved(pid: Pid(7)),
       .focusTargetGone(pid: Pid(7)),
@@ -34,7 +34,7 @@ final class TelemetryTests: XCTestCase {
       .cacheGap(gaps: [PidGap(pid: Pid(7), windowServer: Count(3), cached: Count(2))]),
       .appLaunched(pid: Pid(7), app: name),
       .appTerminated(pid: Pid(7), total: Count(2)),
-      .axRead(pid: Pid(7), app: name, windows: Count(3), ms: Milliseconds(41)),
+      .axRead(pid: Pid(7), app: name, windows: Count(3), duration: Milliseconds(41)),
       .axReadFailed(pid: Pid(7), app: name, code: AXCode(-25204), attempt: Attempt(2)),
       .axRoleReadFailed(
         pid: Pid(7), app: name, window: WindowRef(30_064_771_073), code: AXCode(-25204),
@@ -46,7 +46,8 @@ final class TelemetryTests: XCTestCase {
       .axUnresponsive(pid: Pid(7), code: AXCode(-25204)),
       .axResponsive(pid: Pid(7)),
       .axNotified(pid: Pid(7), notification: .elementDestroyed),
-      .unminimizeWait(pid: Pid(7), subscribed: false, outcome: .timedOut, ms: Milliseconds(500)),
+      .unminimizeWait(
+        pid: Pid(7), subscribed: false, outcome: .timedOut, duration: Milliseconds(500)),
       .panelShown(raw: Count(5), listed: Count(4), step: -1, visible: Count(4)),
     ]
   }
@@ -93,7 +94,7 @@ final class TelemetryTests: XCTestCase {
   func testAxReadLineFormat() {
     XCTAssertEqual(
       TelemetryEvent.axRead(
-        pid: Pid(7), app: AppName(safari), windows: Count(3), ms: Milliseconds(41)
+        pid: Pid(7), app: AppName(safari), windows: Count(3), duration: Milliseconds(41)
       ).message,
       "evt=ax.read pid=7 app=Safari windows=3 ms=41")
   }
@@ -106,7 +107,7 @@ final class TelemetryTests: XCTestCase {
 
   func testUnminimizeWaitLine() {
     let event = TelemetryEvent.unminimizeWait(
-      pid: Pid(7), subscribed: false, outcome: .timedOut, ms: Milliseconds(500))
+      pid: Pid(7), subscribed: false, outcome: .timedOut, duration: Milliseconds(500))
     XCTAssertEqual(
       event.message, "evt=focus.unminimize pid=7 subscribed=false outcome=timed_out ms=500")
     XCTAssertEqual(event.level, .debug)
@@ -115,10 +116,10 @@ final class TelemetryTests: XCTestCase {
 
   func testSwitchEndLine() {
     XCTAssertEqual(
-      TelemetryEvent.switchEnd(outcome: .shown, ms: Milliseconds(41)).message,
+      TelemetryEvent.switchEnd(outcome: .shown, duration: Milliseconds(41)).message,
       "evt=switch.end outcome=shown ms=41")
     XCTAssertEqual(
-      TelemetryEvent.switchEnd(outcome: .superseded, ms: Milliseconds(0)).level, .notice)
+      TelemetryEvent.switchEnd(outcome: .superseded, duration: Milliseconds(0)).level, .notice)
   }
 
   func testMillisecondsRoundToNearestAndClampAtZero() {
@@ -145,7 +146,8 @@ final class TelemetryTests: XCTestCase {
 
   func testHiddenWindowLines() {
     XCTAssertEqual(
-      TelemetryEvent.hiddenScan(pids: Count(2), windows: Count(5), ms: Milliseconds(37)).message,
+      TelemetryEvent.hiddenScan(pids: Count(2), windows: Count(5), duration: Milliseconds(37))
+        .message,
       "evt=hidden.scan pids=2 windows=5 ms=37")
     XCTAssertEqual(
       TelemetryEvent.hiddenFocus(pid: Pid(7), outcome: .gaveUp, attempt: Count(3)).message,

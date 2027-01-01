@@ -37,7 +37,8 @@ enum WindowChange: Equatable, Sendable {
 /// Pure reducer. It ignores changes for apps that are not in the cache, so a
 /// late result for a terminated app has no effect. It keeps only switchable
 /// windows. A focus change moves a known window to the front of the MRU list. A
-/// focus change for an unknown window has no effect. App fields (name, bundle ID, hidden) always come from the app record.
+/// focus change for an unknown window has no effect. App fields (name, bundle ID, hidden)
+/// always come from the app record.
 func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
   switch change {
   case .appLaunched(let record):

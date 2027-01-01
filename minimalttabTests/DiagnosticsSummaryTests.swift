@@ -185,13 +185,13 @@ final class DiagnosticsSummaryTests: XCTestCase {
   func testRealFormatterLinesLeakNoTitleOrNotificationName() {
     let app = RunningAppRecord(pid: 1, displayName: "Secret \"Doc\" \\ x")
     let events: [TelemetryEvent] = [
-      .axRead(pid: Pid(1), app: AppName(app), windows: Count(2), ms: Milliseconds(41)),
+      .axRead(pid: Pid(1), app: AppName(app), windows: Count(2), duration: Milliseconds(41)),
       .axReadFailed(pid: Pid(1), app: AppName(app), code: AXCode(-25204), attempt: Attempt(1)),
       .axSubscribeFailed(pid: Pid(1), notification: .titleChanged, code: AXCode(-25205)),
       .axUnresponsive(pid: Pid(1), code: AXCode(-25204)),
       .tapDisabled(reason: .userInput),
       .panelShown(raw: Count(3), listed: Count(3), step: 1, visible: Count(3)),
-      .switchEnd(outcome: .shown, ms: Milliseconds(7)),
+      .switchEnd(outcome: .shown, duration: Milliseconds(7)),
     ]
     let records = events.map { record($0.message) }
     let summary = DiagnosticsSummary.fold(records)

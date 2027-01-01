@@ -4,7 +4,7 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
   private var statusItem: NSStatusItem?
   private var monitor: PermissionMonitor?
-  private let sink = TelemetrySink.os
+  private let sink = TelemetrySink.osLog
   private lazy var windowCache = WindowCacheStore(
     observer: WindowCacheObserver.silent.observed(by: sink))
   #if DEBUG
@@ -56,13 +56,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     pasteboard: writeToGeneralPasteboard)
 
   func applicationDidFinishLaunching(_ notification: Notification) {
-    let os = ProcessInfo.processInfo.operatingSystemVersion
+    let osVersion = ProcessInfo.processInfo.operatingSystemVersion
     let info = Bundle.main.infoDictionary
     sink.event(
       .appStarted(
         version: AppVersion(info?[AppInfo.versionKey] as? String),
         build: AppVersion(info?[AppInfo.buildKey] as? String),
-        macos: AppVersion(parts: [os.majorVersion, os.minorVersion, os.patchVersion])))
+        macos: AppVersion(parts: [
+          osVersion.majorVersion, osVersion.minorVersion, osVersion.patchVersion,
+        ])))
     hotkey.onEffect = HotkeyObserver.observed(
       trace: trace, sink: sink, forward: { [switcher] in switcher.run($0) })
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -264,7 +266,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let state = permission
     let key = currentSetupKey
     let updates = updateMenuState
-    statusItem?.menu = makeStatusMenu(
+    let content = StatusMenuContent(
       version: AppInfo.versionString(from: Bundle.main.infoDictionary),
       permission: state, loginStatus: loginItem.status,
       displayEntries: PanelDisplay.menuEntries(
@@ -272,7 +274,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         displays: DisplayProvider.connected),
       canForgetSetups: displaySetting.memory.hasOtherSetups(than: key),
       updateItems: updates.items,
-      copyDiagnosticsState: diagnosticsCopier.state,
+      copyDiagnosticsState: diagnosticsCopier.state)
+    let actions = StatusMenuActions(
       target: self,
       showAbout: #selector(showAbout),
       checkForUpdates: #selector(checkForUpdates),
@@ -282,6 +285,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       toggleLogin: #selector(toggleLaunchAtLogin),
       chooseDisplay: #selector(chooseDisplay(_:)),
       forgetSetups: #selector(forgetOtherSetups))
+    statusItem?.menu = makeStatusMenu(content, actions: actions)
     statusItem?.menu?.delegate = self
     #if DEBUG
       if let menu = statusItem?.menu { debugWindows.attach(to: menu) }

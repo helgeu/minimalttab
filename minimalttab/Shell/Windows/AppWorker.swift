@@ -149,7 +149,7 @@ final class AppWorker: @unchecked Sendable {
         deliverFocus(pid, nil, nil)
         return
       }
-      let element = focused as! AXUIElement
+      let element = unsafeDowncast(focused, to: AXUIElement.self)
       if known.first(where: { CFEqual($0.element, element) }) == nil { refresh() }
       if let match = known.first(where: { CFEqual($0.element, element) }) {
         deliverFocus(pid, match.id, center(of: element))
@@ -174,7 +174,7 @@ final class AppWorker: @unchecked Sendable {
     guard AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success,
       let raw = value, CFGetTypeID(raw) == AXValueGetTypeID()
     else { return nil }
-    return (raw as! AXValue)
+    return unsafeDowncast(raw, to: AXValue.self)
   }
 
   /// Runs the AX steps of a focus plan on this worker's queue. `done` runs on that queue.

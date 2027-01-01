@@ -50,8 +50,9 @@ enum AppWorkerObserver {
       case .readBegan:
         state.begin(sink.interval(.axRead), at: clock())
       case .readSucceeded(let windows):
-        let ms = state.finish(at: clock())
-        sink.event(.axRead(pid: pid, app: name, windows: Count(windows), ms: Milliseconds(ms)))
+        let elapsed = state.finish(at: clock())
+        sink.event(
+          .axRead(pid: pid, app: name, windows: Count(windows), duration: Milliseconds(elapsed)))
       case .readFailed(let code, let attempt):
         _ = state.finish(at: clock())
         sink.event(
@@ -85,7 +86,8 @@ enum AppWorkerObserver {
       case .unminimizeWaited(let subscribed, let outcome, let milliseconds):
         sink.event(
           .unminimizeWait(
-            pid: pid, subscribed: subscribed, outcome: outcome, ms: Milliseconds(milliseconds)))
+            pid: pid, subscribed: subscribed, outcome: outcome, duration: Milliseconds(milliseconds)
+          ))
       }
     }
   }

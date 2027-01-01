@@ -119,9 +119,10 @@ final class SwitcherTests: XCTestCase {
   }
 
   func testOptionTabDownOpensAndIsSwallowed() {
-    let d = decide(.idle, .keyDown, [.option])
+    let decision = decide(.idle, .keyDown, [.option])
     XCTAssertEqual(
-      d, Hotkey.Decision(swallow: true, events: [.tab(shift: false)], swallowedTabDown: true))
+      decision, Hotkey.Decision(swallow: true, events: [.tab(shift: false)], swallowedTabDown: true)
+    )
   }
 
   func testShiftTabDownIsBackwards() {
@@ -129,10 +130,10 @@ final class SwitcherTests: XCTestCase {
   }
 
   func testTabUpSwallowedWhenDownWasSwallowedEvenIfOptionIsUp() {
-    let d = decide(.active(step: 1), .keyUp, [], swallowed: true)
-    XCTAssertTrue(d.swallow)
-    XCTAssertFalse(d.swallowedTabDown)
-    XCTAssertEqual(d.events, [.optionReleased])
+    let decision = decide(.active(step: 1), .keyUp, [], swallowed: true)
+    XCTAssertTrue(decision.swallow)
+    XCTAssertFalse(decision.swallowedTabDown)
+    XCTAssertEqual(decision.events, [.optionReleased])
   }
 
   func testTabUpPassesWhenDownWasNotSwallowed() {
@@ -141,16 +142,16 @@ final class SwitcherTests: XCTestCase {
   }
 
   func testMissedOptionReleaseCommitsOnKeyDown() {
-    let d = decide(.active(step: 2), .keyDown, [], key: 14)
-    XCTAssertEqual(d.events, [.optionReleased])
-    XCTAssertFalse(d.swallow)
+    let decision = decide(.active(step: 2), .keyDown, [], key: 14)
+    XCTAssertEqual(decision.events, [.optionReleased])
+    XCTAssertFalse(decision.swallow)
   }
 
   func testMissedOptionReleaseThenPlainTabIsNotSwallowed() {
-    let d = decide(.active(step: 2), .keyDown, [])
-    XCTAssertEqual(d.events, [.optionReleased])
-    XCTAssertFalse(d.swallow)
-    XCTAssertFalse(d.swallowedTabDown)
+    let decision = decide(.active(step: 2), .keyDown, [])
+    XCTAssertEqual(decision.events, [.optionReleased])
+    XCTAssertFalse(decision.swallow)
+    XCTAssertFalse(decision.swallowedTabDown)
   }
 
   func testOptionReleaseOnFlagsChangedCommits() {
@@ -164,9 +165,9 @@ final class SwitcherTests: XCTestCase {
       decide(.active(step: 1), .flagsChanged, [.option, .command]).events, [.reset])
     XCTAssertEqual(
       decide(.active(step: 1), .flagsChanged, [.option, .control]).events, [.reset])
-    let d = decide(.active(step: 1), .keyDown, [.option, .command])
-    XCTAssertEqual(d.events, [.reset])
-    XCTAssertFalse(d.swallow)
+    let decision = decide(.active(step: 1), .keyDown, [.option, .command])
+    XCTAssertEqual(decision.events, [.reset])
+    XCTAssertFalse(decision.swallow)
   }
 
   func testCommandWithoutOptionResetsNotCommits() {
@@ -181,9 +182,10 @@ final class SwitcherTests: XCTestCase {
   private let fKey: Int64 = 3
 
   func testOtherKeyDownWithPanelOpenIsSwallowed() {
-    let d = decide(.active(step: 1), .keyDown, [.option], key: fKey)
+    let decision = decide(.active(step: 1), .keyDown, [.option], key: fKey)
     XCTAssertEqual(
-      d, Hotkey.Decision(swallow: true, events: [], swallowedTabDown: false, swallowedKeys: [fKey]))
+      decision,
+      Hotkey.Decision(swallow: true, events: [], swallowedTabDown: false, swallowedKeys: [fKey]))
   }
 
   func testOtherKeyDownWithShiftAndPanelOpenIsSwallowed() {
@@ -191,39 +193,40 @@ final class SwitcherTests: XCTestCase {
   }
 
   func testOtherKeyRepeatIsSwallowedWhenDownWasSwallowed() {
-    let d = decide(.active(step: 1), .keyDown, [.option], key: fKey, keys: [fKey], isRepeat: true)
-    XCTAssertTrue(d.swallow)
-    XCTAssertEqual(d.swallowedKeys, [fKey])
+    let decision = decide(
+      .active(step: 1), .keyDown, [.option], key: fKey, keys: [fKey], isRepeat: true)
+    XCTAssertTrue(decision.swallow)
+    XCTAssertEqual(decision.swallowedKeys, [fKey])
   }
 
   func testOtherKeyRepeatIsSwallowedAfterOptionRelease() {
-    let d = decide(.active(step: 1), .keyDown, [], key: fKey, keys: [fKey], isRepeat: true)
-    XCTAssertTrue(d.swallow)
-    XCTAssertEqual(d.events, [.optionReleased])
+    let decision = decide(.active(step: 1), .keyDown, [], key: fKey, keys: [fKey], isRepeat: true)
+    XCTAssertTrue(decision.swallow)
+    XCTAssertEqual(decision.events, [.optionReleased])
   }
 
   func testOtherKeyUpIsSwallowedAfterSwallowedDown() {
-    let d = decide(.active(step: 1), .keyUp, [.option], key: fKey, keys: [fKey])
-    XCTAssertTrue(d.swallow)
-    XCTAssertEqual(d.swallowedKeys, [])
+    let decision = decide(.active(step: 1), .keyUp, [.option], key: fKey, keys: [fKey])
+    XCTAssertTrue(decision.swallow)
+    XCTAssertEqual(decision.swallowedKeys, [])
   }
 
   func testOtherKeyUpIsSwallowedAfterPanelClosed() {
-    let d = decide(.idle, .keyUp, [], key: fKey, keys: [fKey])
-    XCTAssertTrue(d.swallow)
-    XCTAssertEqual(d.swallowedKeys, [])
+    let decision = decide(.idle, .keyUp, [], key: fKey, keys: [fKey])
+    XCTAssertTrue(decision.swallow)
+    XCTAssertEqual(decision.swallowedKeys, [])
   }
 
   func testOtherKeyUpPassesWithoutSwallowedDown() {
-    let d = decide(.active(step: 1), .keyUp, [.option], key: fKey)
-    XCTAssertFalse(d.swallow)
-    XCTAssertEqual(d.swallowedKeys, [])
+    let decision = decide(.active(step: 1), .keyUp, [.option], key: fKey)
+    XCTAssertFalse(decision.swallow)
+    XCTAssertEqual(decision.swallowedKeys, [])
   }
 
   func testOtherKeyUpOfAnotherKeyPassesAndKeepsSet() {
-    let d = decide(.active(step: 1), .keyUp, [.option], key: 14, keys: [fKey])
-    XCTAssertFalse(d.swallow)
-    XCTAssertEqual(d.swallowedKeys, [fKey])
+    let decision = decide(.active(step: 1), .keyUp, [.option], key: 14, keys: [fKey])
+    XCTAssertFalse(decision.swallow)
+    XCTAssertEqual(decision.swallowedKeys, [fKey])
   }
 
   func testKeyHeldBeforePanelPassesRepeatAndKeyUp() {
@@ -236,36 +239,36 @@ final class SwitcherTests: XCTestCase {
   }
 
   func testOtherKeyPassesWhenPanelIsClosed() {
-    let d = decide(.idle, .keyDown, [.option], key: fKey)
-    XCTAssertEqual(d, Hotkey.Decision(swallow: false, events: [], swallowedTabDown: false))
+    let decision = decide(.idle, .keyDown, [.option], key: fKey)
+    XCTAssertEqual(decision, Hotkey.Decision(swallow: false, events: [], swallowedTabDown: false))
     XCTAssertFalse(decide(.idle, .keyDown, [], key: fKey).swallow)
   }
 
   func testStaleSwallowedKeyDoesNotSwallowNewPressWhenPanelIsClosed() {
-    let d = decide(.idle, .keyDown, [], key: fKey, keys: [fKey])
-    XCTAssertFalse(d.swallow)
-    XCTAssertEqual(d.swallowedKeys, [])
+    let decision = decide(.idle, .keyDown, [], key: fKey, keys: [fKey])
+    XCTAssertFalse(decision.swallow)
+    XCTAssertEqual(decision.swallowedKeys, [])
   }
 
   func testOtherKeyWithCommandOrControlResetsAndPasses() {
     for modifier: KeyModifiers in [.command, .control] {
-      let d = decide(.active(step: 1), .keyDown, [.option, modifier], key: fKey)
-      XCTAssertEqual(d.events, [.reset])
-      XCTAssertFalse(d.swallow)
-      XCTAssertEqual(d.swallowedKeys, [])
+      let decision = decide(.active(step: 1), .keyDown, [.option, modifier], key: fKey)
+      XCTAssertEqual(decision.events, [.reset])
+      XCTAssertFalse(decision.swallow)
+      XCTAssertEqual(decision.swallowedKeys, [])
     }
   }
 
   func testOtherKeyWithoutOptionCommitsAndPasses() {
-    let d = decide(.active(step: 1), .keyDown, [], key: fKey)
-    XCTAssertEqual(d.events, [.optionReleased])
-    XCTAssertFalse(d.swallow)
+    let decision = decide(.active(step: 1), .keyDown, [], key: fKey)
+    XCTAssertEqual(decision.events, [.optionReleased])
+    XCTAssertFalse(decision.swallow)
   }
 
   func testModifierOnlyEventsChangeNothingForOtherKeys() {
-    let d = decide(.active(step: 1), .flagsChanged, [.option], key: 58, keys: [fKey])
+    let decision = decide(.active(step: 1), .flagsChanged, [.option], key: 58, keys: [fKey])
     XCTAssertEqual(
-      d,
+      decision,
       Hotkey.Decision(swallow: false, events: [], swallowedTabDown: false, swallowedKeys: [fKey]))
   }
 
@@ -277,10 +280,10 @@ final class SwitcherTests: XCTestCase {
   }
 
   func testRepeatKeepsSwallowFlag() {
-    let d = decide(.active(step: 1), .keyDown, [.option], swallowed: true)
-    XCTAssertTrue(d.swallow)
-    XCTAssertTrue(d.swallowedTabDown)
-    XCTAssertEqual(d.events, [.tab(shift: false)])
+    let decision = decide(.active(step: 1), .keyDown, [.option], swallowed: true)
+    XCTAssertTrue(decision.swallow)
+    XCTAssertTrue(decision.swallowedTabDown)
+    XCTAssertEqual(decision.events, [.tab(shift: false)])
   }
 
   func testRecoveryAfterTapDisabledUsesRealModifiers() {
@@ -295,17 +298,18 @@ final class SwitcherTests: XCTestCase {
     XCTAssertFalse(repeatDown.swallow)
     XCTAssertEqual(repeatDown.events, [.reset])
     XCTAssertFalse(repeatDown.swallowedTabDown)
-    let up = decide(.idle, .keyUp, [.option, .command], swallowed: repeatDown.swallowedTabDown)
-    XCTAssertFalse(up.swallow)
+    let release = decide(
+      .idle, .keyUp, [.option, .command], swallowed: repeatDown.swallowedTabDown)
+    XCTAssertFalse(release.swallow)
   }
 
   private let esc = Hotkey.escapeKeyCode
 
   func testEscapeWithPanelOpenCancelsAndIsSwallowed() {
-    let d = decide(.active(step: 2), .keyDown, [.option], key: esc)
-    XCTAssertTrue(d.swallow)
-    XCTAssertEqual(d.events, [.reset])
-    XCTAssertTrue(d.swallowedEscDown)
+    let decision = decide(.active(step: 2), .keyDown, [.option], key: esc)
+    XCTAssertTrue(decision.swallow)
+    XCTAssertEqual(decision.events, [.reset])
+    XCTAssertTrue(decision.swallowedEscDown)
   }
 
   func testEscapeCancelKeepsShiftHeld() {
@@ -324,9 +328,9 @@ final class SwitcherTests: XCTestCase {
     XCTAssertTrue(repeatDown.swallow)
     XCTAssertEqual(repeatDown.events, [])
     XCTAssertTrue(repeatDown.swallowedEscDown)
-    let up = decide(.idle, .keyUp, [], key: esc, escSwallowed: true)
-    XCTAssertTrue(up.swallow)
-    XCTAssertFalse(up.swallowedEscDown)
+    let release = decide(.idle, .keyUp, [], key: esc, escSwallowed: true)
+    XCTAssertTrue(release.swallow)
+    XCTAssertFalse(release.swallowedEscDown)
   }
 
   func testEscapePassesThroughWhenPanelIsClosed() {
@@ -339,68 +343,68 @@ final class SwitcherTests: XCTestCase {
   }
 
   func testEscapeWithoutOptionHeldCommitsAndPassesThrough() {
-    let d = decide(.active(step: 1), .keyDown, [], key: esc)
-    XCTAssertEqual(d.events, [.optionReleased])
-    XCTAssertFalse(d.swallow)
+    let decision = decide(.active(step: 1), .keyDown, [], key: esc)
+    XCTAssertEqual(decision.events, [.optionReleased])
+    XCTAssertFalse(decision.swallow)
   }
 
   func testEscapeWithCommandOrControlStillResetsAndPassesThrough() {
     for modifier: KeyModifiers in [.command, .control] {
-      let d = decide(.active(step: 1), .keyDown, [.option, modifier], key: esc)
-      XCTAssertEqual(d.events, [.reset])
-      XCTAssertFalse(d.swallow)
+      let decision = decide(.active(step: 1), .keyDown, [.option, modifier], key: esc)
+      XCTAssertEqual(decision.events, [.reset])
+      XCTAssertFalse(decision.swallow)
     }
   }
 
   func testEscapeDownBeforePanelPassesAndMarksPressAsPassed() {
-    let d = decide(.idle, .keyDown, [], key: esc)
-    XCTAssertFalse(d.swallow)
-    XCTAssertTrue(d.passedEscDown)
+    let decision = decide(.idle, .keyDown, [], key: esc)
+    XCTAssertFalse(decision.swallow)
+    XCTAssertTrue(decision.passedEscDown)
   }
 
   func testHeldEscapeRepeatDoesNotCancelNewPanelAndPassesThrough() {
-    let d = decide(
+    let decision = decide(
       .active(step: 1), .keyDown, [.option], key: esc, escPassed: true, isRepeat: true)
-    XCTAssertFalse(d.swallow)
-    XCTAssertEqual(d.events, [])
-    XCTAssertFalse(d.swallowedEscDown)
-    XCTAssertTrue(d.passedEscDown)
+    XCTAssertFalse(decision.swallow)
+    XCTAssertEqual(decision.events, [])
+    XCTAssertFalse(decision.swallowedEscDown)
+    XCTAssertTrue(decision.passedEscDown)
   }
 
   func testEscapeRepeatWithoutPassedMarkCancels() {
-    let d = decide(
+    let decision = decide(
       .active(step: 1), .keyDown, [.option], key: esc, escPassed: false, isRepeat: true)
-    XCTAssertTrue(d.swallow)
-    XCTAssertEqual(d.events, [.reset])
-    XCTAssertTrue(d.swallowedEscDown)
+    XCTAssertTrue(decision.swallow)
+    XCTAssertEqual(decision.events, [.reset])
+    XCTAssertTrue(decision.swallowedEscDown)
   }
 
   func testNewEscapePressCancelsWhenPassedMarkIsStale() {
-    let d = decide(
+    let decision = decide(
       .active(step: 1), .keyDown, [.option], key: esc, escPassed: true, isRepeat: false)
-    XCTAssertTrue(d.swallow)
-    XCTAssertEqual(d.events, [.reset])
-    XCTAssertTrue(d.swallowedEscDown)
-    XCTAssertFalse(d.passedEscDown)
+    XCTAssertTrue(decision.swallow)
+    XCTAssertEqual(decision.events, [.reset])
+    XCTAssertTrue(decision.swallowedEscDown)
+    XCTAssertFalse(decision.passedEscDown)
   }
 
   func testHeldEscapeKeyUpPassesAndClearsMark() {
-    let d = decide(.active(step: 1), .keyUp, [.option], key: esc, escPassed: true)
-    XCTAssertFalse(d.swallow)
-    XCTAssertFalse(d.passedEscDown)
+    let decision = decide(.active(step: 1), .keyUp, [.option], key: esc, escPassed: true)
+    XCTAssertFalse(decision.swallow)
+    XCTAssertFalse(decision.passedEscDown)
   }
 
   func testFreshEscapeAfterHeldPressEndsCancelsAgain() {
-    let up = decide(.active(step: 1), .keyUp, [.option], key: esc, escPassed: true)
-    let d = decide(
-      .active(step: 1), .keyDown, [.option], key: esc, escPassed: up.passedEscDown)
-    XCTAssertTrue(d.swallow)
-    XCTAssertEqual(d.events, [.reset])
+    let release = decide(.active(step: 1), .keyUp, [.option], key: esc, escPassed: true)
+    let decision = decide(
+      .active(step: 1), .keyDown, [.option], key: esc, escPassed: release.passedEscDown)
+    XCTAssertTrue(decision.swallow)
+    XCTAssertEqual(decision.events, [.reset])
   }
 
   func testTabEventsKeepThePassedEscapeMark() {
-    let d = decide(.active(step: 1), .keyDown, [.option], escPassed: true)
-    XCTAssertTrue(d.passedEscDown)
+    let decision = decide(.active(step: 1), .keyDown, [.option], escPassed: true)
+    XCTAssertTrue(decision.passedEscDown)
   }
 
   func testEscapeDuringSwitchInProgressCancelsAndTabRestartsAtStepOne() {

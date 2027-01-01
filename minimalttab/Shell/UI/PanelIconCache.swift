@@ -14,8 +14,7 @@ final class PanelIconCache: @unchecked Sendable {
     observers.append(
       center.addObserver(
         forName: NSWorkspace.didLaunchApplicationNotification, object: nil, queue: nil
-      ) {
-        [weak self] note in
+      ) { [weak self] note in
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
         else { return }
         self?.warm(pid: app.processIdentifier)
@@ -23,8 +22,7 @@ final class PanelIconCache: @unchecked Sendable {
     observers.append(
       center.addObserver(
         forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: nil
-      ) {
-        [weak self] note in
+      ) { [weak self] note in
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
         else { return }
         self?.evict(pid: app.processIdentifier)

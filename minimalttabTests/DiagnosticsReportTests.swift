@@ -150,7 +150,7 @@ final class DiagnosticsReportTests: XCTestCase {
     let window = WindowRef(5)
     let events: [TelemetryEvent] = [
       .appLaunched(pid: Pid(4), app: app),
-      .axRead(pid: Pid(4), app: app, windows: Count(2), ms: Milliseconds(7)),
+      .axRead(pid: Pid(4), app: app, windows: Count(2), duration: Milliseconds(7)),
       .axReadFailed(pid: Pid(4), app: app, code: AXCode(-25204), attempt: Attempt(1)),
       .axRoleReadFailed(
         pid: Pid(4), app: app, window: window, code: AXCode(-25204), count: Count(2)),
@@ -207,7 +207,7 @@ final class DiagnosticsReportTests: XCTestCase {
       .cacheGap(gaps: [PidGap(pid: Pid(1), windowServer: Count(3), cached: Count(2))]),
       .axRead(
         pid: Pid(4), app: AppName(RunningAppRecord(pid: 4, displayName: "Visual Studio Code")),
-        windows: Count(2), ms: Milliseconds(7)),
+        windows: Count(2), duration: Milliseconds(7)),
       .axReadFailed(
         pid: Pid(4), app: AppName(RunningAppRecord(pid: 4, displayName: "Zoom")),
         code: AXCode(-25204), attempt: Attempt(2)),
@@ -216,10 +216,11 @@ final class DiagnosticsReportTests: XCTestCase {
       .loginItemFailed(code: ErrorCode(domain: .serviceManagement, code: 1)),
       .updateDisabled(reason: .debugBuild),
       .hiddenFocus(pid: Pid(1), outcome: .gaveUp, attempt: Count(2)),
-      .switchEnd(outcome: .cancelled, ms: Milliseconds(3)),
+      .switchEnd(outcome: .cancelled, duration: Milliseconds(3)),
       .permissionChanged(allowed: false),
       .cacheSeeded(onScreen: Count(1), numbers: .available),
-      .unminimizeWait(pid: Pid(1), subscribed: true, outcome: .timedOut, ms: Milliseconds(500)),
+      .unminimizeWait(
+        pid: Pid(1), subscribed: true, outcome: .timedOut, duration: Milliseconds(500)),
       .axNotified(pid: Pid(1), notification: .elementDestroyed),
     ]
     for event in events {

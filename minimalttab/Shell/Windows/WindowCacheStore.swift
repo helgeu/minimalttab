@@ -274,6 +274,12 @@ final class WindowCacheStore {
   }
 }
 
+private struct HiddenScanTotals {
+  let scanned: Int
+  let windows: Int
+  let milliseconds: Int
+}
+
 /// The answers of one hidden-window pass. It gives the result once, when the last app answered.
 @MainActor
 private final class HiddenScanPass {
@@ -286,10 +292,11 @@ private final class HiddenScanPass {
   }
 
   /// The totals when this answer completes the pass and at least one app scanned.
-  func record(_ summary: HiddenScanSummary) -> (scanned: Int, windows: Int, milliseconds: Int)? {
+  func record(_ summary: HiddenScanSummary) -> HiddenScanTotals? {
     tally.record(summary)
     guard tally.isDone, tally.scanned > 0 else { return nil }
     let nanos = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
-    return (tally.scanned, tally.windows, Int(nanos / 1_000_000))
+    return HiddenScanTotals(
+      scanned: tally.scanned, windows: tally.windows, milliseconds: Int(nanos / 1_000_000))
   }
 }

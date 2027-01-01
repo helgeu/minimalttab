@@ -3,53 +3,59 @@ import XCTest
 @testable import minimalttab
 
 final class PanelDisplayTests: XCTestCase {
-  private let a = DisplayID(uuid: "A")
-  private let b = DisplayID(uuid: "B")
-  private let c = DisplayID(uuid: "C")
+  private let displayA = DisplayID(uuid: "A")
+  private let displayB = DisplayID(uuid: "B")
+  private let displayC = DisplayID(uuid: "C")
 
   private func target(
     _ choice: DisplayChoice, connected: [DisplayID]? = nil, focused: DisplayID? = nil,
     mouse: DisplayID? = nil
   ) -> DisplayID? {
     PanelDisplay.target(
-      choice: choice, connected: connected ?? [a, b, c], main: a, focused: focused, mouse: mouse)
+      choice: choice, connected: connected ?? [displayA, displayB, displayC], main: displayA,
+      focused: focused, mouse: mouse)
   }
 
   func testActiveUsesFocusedDisplay() {
-    XCTAssertEqual(target(.active, focused: b, mouse: c), b)
+    XCTAssertEqual(target(.active, focused: displayB, mouse: displayC), displayB)
   }
 
   func testActiveWithoutFocusUsesMouse() {
-    XCTAssertEqual(target(.active, mouse: c), c)
+    XCTAssertEqual(target(.active, mouse: displayC), displayC)
   }
 
   func testActiveWithDisconnectedFocusUsesMouse() {
-    XCTAssertEqual(target(.active, connected: [a, c], focused: b, mouse: c), c)
+    XCTAssertEqual(
+      target(.active, connected: [displayA, displayC], focused: displayB, mouse: displayC), displayC
+    )
   }
 
   func testActiveWithNothingUsesMain() {
-    XCTAssertEqual(target(.active), a)
+    XCTAssertEqual(target(.active), displayA)
   }
 
   func testMainIgnoresFocusAndMouse() {
-    XCTAssertEqual(target(.main, focused: b, mouse: c), a)
+    XCTAssertEqual(target(.main, focused: displayB, mouse: displayC), displayA)
   }
 
   func testChosenDisplayWins() {
-    XCTAssertEqual(target(.display(b), focused: c, mouse: c), b)
+    XCTAssertEqual(target(.display(displayB), focused: displayC, mouse: displayC), displayB)
   }
 
   func testMissingChosenDisplayFallsBackToMain() {
-    XCTAssertEqual(target(.display(b), connected: [a, c], mouse: c), a)
+    XCTAssertEqual(
+      target(.display(displayB), connected: [displayA, displayC], mouse: displayC), displayA)
   }
 
   func testNoMainFallsBackToMouseThenFirst() {
     XCTAssertEqual(
       PanelDisplay.target(
-        choice: .main, connected: [b, c], main: nil, focused: nil, mouse: c), c)
+        choice: .main, connected: [displayB, displayC], main: nil, focused: nil, mouse: displayC),
+      displayC)
     XCTAssertEqual(
       PanelDisplay.target(
-        choice: .main, connected: [b, c], main: nil, focused: nil, mouse: nil), b)
+        choice: .main, connected: [displayB, displayC], main: nil, focused: nil, mouse: nil),
+      displayB)
   }
 
   func testNoDisplaysGivesNil() {
@@ -58,7 +64,7 @@ final class PanelDisplayTests: XCTestCase {
   }
 
   func testStoredRoundTrip() {
-    for choice in [DisplayChoice.active, .main, .display(a)] {
+    for choice in [DisplayChoice.active, .main, .display(displayA)] {
       XCTAssertEqual(DisplayChoice(stored: choice.stored), choice)
     }
     XCTAssertEqual(DisplayChoice(stored: nil), .active)
@@ -67,8 +73,11 @@ final class PanelDisplayTests: XCTestCase {
   }
 
   func testMenuChecksCurrentChoice() {
-    let infos = [DisplayInfo(id: a, name: "Built-in"), DisplayInfo(id: b, name: "Dell")]
-    let entries = PanelDisplay.menuEntries(choice: .display(b), lastName: "Dell", displays: infos)
+    let infos = [
+      DisplayInfo(id: displayA, name: "Built-in"), DisplayInfo(id: displayB, name: "Dell"),
+    ]
+    let entries = PanelDisplay.menuEntries(
+      choice: .display(displayB), lastName: "Dell", displays: infos)
     XCTAssertEqual(
       entries.map(\.title), ["Active display", "Main display", "Built-in", "Dell"])
     XCTAssertEqual(entries.map(\.isChecked), [false, false, false, true])
@@ -80,24 +89,26 @@ final class PanelDisplayTests: XCTestCase {
   }
 
   func testMenuShowsMissingChosenDisplay() {
-    let infos = [DisplayInfo(id: a, name: "Built-in")]
-    let entries = PanelDisplay.menuEntries(choice: .display(b), lastName: "Dell", displays: infos)
+    let infos = [DisplayInfo(id: displayA, name: "Built-in")]
+    let entries = PanelDisplay.menuEntries(
+      choice: .display(displayB), lastName: "Dell", displays: infos)
     XCTAssertEqual(entries.last?.title, "Dell (not connected)")
     XCTAssertEqual(entries.last?.isChecked, true)
     XCTAssertEqual(entries.filter(\.isChecked).count, 1)
   }
 
   func testMenuMissingWithoutNameUsesPlaceholder() {
-    let entries = PanelDisplay.menuEntries(choice: .display(b), lastName: nil, displays: [])
+    let entries = PanelDisplay.menuEntries(choice: .display(displayB), lastName: nil, displays: [])
     XCTAssertEqual(entries.last?.title, "Unknown display (not connected)")
   }
 
   // MARK: per-setup memory
 
   func testSetupKeyIsSortedAndOrderIndependent() {
-    XCTAssertEqual(DisplaySetup.key([c, a, b]), "A,B,C")
-    XCTAssertNotEqual(DisplaySetup.key([a, a, b]), DisplaySetup.key([a, b]))
-    XCTAssertEqual(DisplaySetup.key([a, b, a]), "A,A,B")
+    XCTAssertEqual(DisplaySetup.key([displayC, displayA, displayB]), "A,B,C")
+    XCTAssertNotEqual(
+      DisplaySetup.key([displayA, displayA, displayB]), DisplaySetup.key([displayA, displayB]))
+    XCTAssertEqual(DisplaySetup.key([displayA, displayB, displayA]), "A,A,B")
     XCTAssertEqual(DisplaySetup.key([]), "")
   }
 
@@ -107,9 +118,9 @@ final class PanelDisplayTests: XCTestCase {
 
   func testEachSetupKeepsItsOwnChoice() {
     var memory = DisplayChoiceMemory()
-    memory.set(.display(b), name: "Office", for: "A,B")
+    memory.set(.display(displayB), name: "Office", for: "A,B")
     memory.set(.main, name: nil, for: "A")
-    XCTAssertEqual(memory.choice(for: "A,B"), .display(b))
+    XCTAssertEqual(memory.choice(for: "A,B"), .display(displayB))
     XCTAssertEqual(memory.name(for: "A,B"), "Office")
     XCTAssertEqual(memory.choice(for: "A"), .main)
     XCTAssertEqual(memory.choice(for: "C"), .active)
@@ -138,15 +149,15 @@ final class PanelDisplayTests: XCTestCase {
     for index in 0..<(DisplayChoiceMemory.limit - 1) {
       memory.set(.main, name: nil, for: "s\(index)")
     }
-    memory.set(.display(a), name: "X", for: "keep")
+    memory.set(.display(displayA), name: "X", for: "keep")
     memory.set(.main, name: nil, for: "new")
-    XCTAssertEqual(memory.choice(for: "keep"), .display(a))
+    XCTAssertEqual(memory.choice(for: "keep"), .display(displayA))
   }
 
   func testForgetOthersKeepsOnlyCurrentSetup() {
     var memory = DisplayChoiceMemory()
     memory.set(.main, name: nil, for: "A")
-    memory.set(.display(b), name: "B", for: "A,B")
+    memory.set(.display(displayB), name: "B", for: "A,B")
     XCTAssertTrue(memory.hasOtherSetups(than: "A"))
     memory.forgetOthers(keeping: "A")
     XCTAssertEqual(memory.choice(for: "A"), .main)
@@ -160,10 +171,10 @@ final class PanelDisplayTests: XCTestCase {
     defer { defaults.removePersistentDomain(forName: suite) }
     let setting = PanelDisplaySetting(defaults: defaults)
     XCTAssertEqual(setting.choice(for: "A"), .active)
-    setting.set(.display(b), name: "Office", for: "A,B")
+    setting.set(.display(displayB), name: "Office", for: "A,B")
     setting.set(.main, name: nil, for: "A")
     let reloaded = PanelDisplaySetting(defaults: defaults)
-    XCTAssertEqual(reloaded.choice(for: "A,B"), .display(b))
+    XCTAssertEqual(reloaded.choice(for: "A,B"), .display(displayB))
     XCTAssertEqual(reloaded.lastName(for: "A,B"), "Office")
     reloaded.forgetOthers(keeping: "A")
     XCTAssertEqual(reloaded.choice(for: "A,B"), .active)

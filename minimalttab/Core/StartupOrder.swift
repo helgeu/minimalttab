@@ -1,8 +1,9 @@
 enum StartupOrder {
   /// Puts the visible windows first, in the given front-to-back order of window
   /// numbers. A window that the user focused before the seed stays in front of the
-  /// seeded order (`focusedBefore`, most recent first). The windows that the order does not name (minimized, hidden app,
-  /// other Space, no window number) follow in their current MRU order.
+  /// seeded order (`focusedBefore`, most recent first). The windows that the order does not
+  /// name (minimized, hidden app, other Space, no window number) follow in their current MRU
+  /// order.
   static func seeded(
     _ mru: MRUList, windows: [WindowInfo], frontToBack: [UInt32],
     focusedBefore: [UInt64] = []

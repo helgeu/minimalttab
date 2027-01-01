@@ -11,7 +11,7 @@ steps and records the signpost check.
 - `Core/Telemetry/TelemetryRecord.swift`: `TelemetryRecord(date, category, kind,
   name, fields)` and `parse(message:date:kind:)`. Kinds: `event`,
   `intervalBegin`, `intervalEnd`.
-- `Shell/Telemetry/TelemetrySink.swift`: `TelemetrySink.os` logs each line with
+- `Shell/Telemetry/TelemetrySink.swift`: `TelemetrySink.osLog` logs each line with
   `privacy: .public`. Signposts use the static name `interval`; the begin message
   is the interval name (`switch`, `list`, `render`, `ax.read`) and the end
   message is only the outcome (`shown`, `cancelled`, `superseded`, `none`).
