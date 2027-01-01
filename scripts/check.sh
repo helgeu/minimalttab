@@ -31,6 +31,10 @@ case "$mode" in
 esac
 
 if [[ "$mode" != "--lint" ]]; then
+  # The build scripts copy their raw xcodebuild output here; warning-gate.sh reads it.
+  mkdir -p build
+  export MTT_XCB_RAW_LOG="$ROOT/build/xcodebuild-raw.log"
+  : >"$MTT_XCB_RAW_LOG"
   step "generate project"
   scripts/gen.sh
   step "format check"
@@ -39,8 +43,12 @@ if [[ "$mode" != "--lint" ]]; then
   scripts/build.sh
   step "build harness"
   scripts/build-harness.sh
+  step "warning gate (build)"
+  scripts/warning-gate.sh "$MTT_XCB_RAW_LOG"
   step "test"
   scripts/test.sh
+  step "warning gate (test)"
+  scripts/warning-gate.sh "$MTT_XCB_RAW_LOG"
 fi
 if [[ "$mode" != "--swift" ]]; then
   step "guards"

@@ -251,6 +251,23 @@ Scenarios filter by `processID`, so lines of other instances never count.
 | Stuck Option key | Run `source scripts/lib.sh; run_e2e modifiers`. The helper releases keys itself; a crash is a helper bug. |
 | Fixture left over | `scripts/fixture.sh quit` stops the fixture of this worktree by PID. |
 
+## Compiler warning gate
+
+`scripts/check.sh` fails on any compiler warning from our files (`minimalttab/`,
+`mtte2e/`, `mttFixture/`, `minimalttabTests/`). Warnings from packages (Sparkle)
+and Xcode tool noise do not count. `SWIFT_TREAT_WARNINGS_AS_ERRORS` alone is not
+enough: Swift 6.4.4 keeps the group `SendableClosureCaptures` as a warning (see
+`docs/GOTCHAS.md`).
+
+- `check.sh` sets `MTT_XCB_RAW_LOG=build/xcodebuild-raw.log`. `xcb` (`lib.sh`)
+  and `test.sh` append the raw `xcodebuild` output to it and still show the normal output.
+- `scripts/warning-gate.sh build/xcodebuild-raw.log` reads that file after the build,
+  the harness build, and the tests. Steps: `warning gate (build)`, `warning gate (test)`.
+- A warning shows only when its file compiles. After you fix one, the next
+  build recompiles the file. To see every warning, remove `build/` and run `check.sh`.
+- Fix the cause of a warning. Do not add a suppression to pass the gate.
+- Tests: `scripts/tests/warning-gate.test.sh`.
+
 ## CI
 
 Required checks depend on the merge mode. See `docs/PLAN.md` "Merge modes".

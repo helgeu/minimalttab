@@ -12,11 +12,15 @@ destination() {
   echo "platform=macOS,arch=$(uname -m)"
 }
 
+# Builds quietly. When MTT_XCB_RAW_LOG names a file, the raw xcodebuild output
+# (stdout and stderr) is appended to it before xcbeautify rewrites the lines, so
+# scripts/warning-gate.sh can read the original warning lines. check.sh sets it.
 xcb() {
+  local raw="${MTT_XCB_RAW_LOG:-/dev/null}"
   if command -v xcbeautify >/dev/null 2>&1; then
-    xcodebuild -quiet -derivedDataPath "$ROOT/build" -destination "$(destination)" "$@" | xcbeautify
+    xcodebuild -quiet -derivedDataPath "$ROOT/build" -destination "$(destination)" "$@" 2>&1 | tee -a "$raw" | xcbeautify
   else
-    xcodebuild -quiet -derivedDataPath "$ROOT/build" -destination "$(destination)" "$@"
+    xcodebuild -quiet -derivedDataPath "$ROOT/build" -destination "$(destination)" "$@" 2>&1 | tee -a "$raw"
   fi
 }
 
