@@ -8,8 +8,7 @@ checkable process changes. Implementers make the changes later.
 A fresh agent that did not do the work under review. For the orchestrator's
 own incidents, the orchestrator also starts a separate agent.
 
-Exception: the orchestrator writes the three-line step check. Incident and
-epic retros go to a fresh agent.
+Incident and epic retros go to a fresh agent.
 
 The owner can start a retro at any time by saying "retro".
 
@@ -21,7 +20,6 @@ retros continue.
 | Trigger | Depth | File |
 |---|---|---|
 | **Incident**: something broke, a rule was broken, the owner was disturbed or blocked, a false test result, a false statement | Short entry: what happened, impact, root cause, change | Append to the day file `docs/retros/YYYY-MM-DD.md`. Use `YYYY-MM-DD-<slug>.md` only for an extra file on a busy day |
-| **Step check**: a beads issue closes | Three lines: what went wrong, what slowed us, what to change. Write a line for each answer that has content | Run `scripts/close.sh`; it appends to `docs/retros/<epic-id>.md` |
 | **Epic retro**: an epic closes | Full retro across all entries: patterns, and a check that earlier action items worked | `docs/retros/YYYY-MM-DD.md` (or `YYYY-MM-DD-<epic-id>.md`) |
 
 ## Meta-retro
@@ -30,8 +28,8 @@ A meta-retro checks the retro process itself. It answers:
 
 - Were the root causes correct? Use later evidence to confirm them.
 - Did adopted actions stop the incident from coming back?
-- Is the routine light enough that agents do it? Count the step checks
-  written and the incident retros started.
+- Is the routine light enough that agents do it? Count the incident retros
+  started. Step checks stopped on 2027-01-01.
 - Did the retro review catch the errors in the retro?
 - Which action items are closed, and which are stuck?
 
