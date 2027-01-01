@@ -167,8 +167,8 @@ app needs.
 **Can I change the shortcut?** Not yet.
 
 **How do updates work, and what about Homebrew?** The app asks before it installs an update and
-never installs one silently. From the release that sets `auto_updates true` in the Homebrew cask, a Homebrew install also
-updates itself, so `brew upgrade` skips it unless you add `--greedy`.
+never installs one silently. From the release that sets `auto_updates true` in the Homebrew cask,
+a Homebrew install also updates itself, so `brew upgrade` skips it unless you add `--greedy`.
 
 ## Privacy
 
