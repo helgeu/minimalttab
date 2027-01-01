@@ -198,5 +198,19 @@ OUT="$(env PATH="$TMP/bin:$PATH" APPLE_TEAM_ID=ZZZZZ99999 "$SCAN" "$TMP/log" 2>&
 [ "$RC" = 1 ] || fail "a team ID from APPLE_TEAM_ID must be found (got $RC)"
 grep -qF "ZZZZZ99999" <<<"$OUT" && fail "the output holds the team ID"
 
+# --skip-masked replaces the longest mask value first. Two placeholder identities: the name of the
+# first is a prefix of the name of the second. Without the sort, the short value leaves "Corp" behind.
+cat >"$TMP/bin/security" <<'FAKE'
+#!/usr/bin/env bash
+printf '  1) 1111111111111111111111111111111111111111 "Developer ID Application: Acme (T1AAAAAAAA)"\n'
+printf '  2) 2222222222222222222222222222222222222222 "Developer ID Application: Acme Corp (T2BBBBBBBB)"\n'
+FAKE
+mscan "signed by Acme Corp today" ""
+[ "$RC" = 0 ] || fail "the longer name must be masked before the shorter one (got $RC)"
+mscan "signed by Acme Corp (T2BBBBBBBB) and Acme (T1AAAAAAAA)" ""
+grep -q "name 2 part 2: 0" <<<"$OUT" || fail "no name part of the longer name must remain"
+scan "signed by Acme Corp today"
+[ "$RC" = 1 ] || fail "the same line must be a hit without --skip-masked (got $RC)"
+
 if [ "$fails" -eq 0 ]; then echo "scan-log tests ok"; fi
 exit "$fails"
