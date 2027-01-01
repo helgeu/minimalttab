@@ -73,8 +73,13 @@ The orchestrator confirms this change with the owner before step 1 merges.
   `TelemetryRecord.parse`. That is an allowlist: a line that is not `evt=…` never
   enters the text.
 - `TelemetryEvent` has no `String` fields (Mirror test). So the lines hold pids,
-  counts, codes, durations, enums and app names. App names are public (owner,
-  2026-12-29). Window titles have no path into an event.
+  counts, codes, durations, enums and app names. The report has no app names
+  (owner, 2027-01-01, security spike S-4): `app` is not an allowed key, so the
+  line keeps `pid` and drops the name. The local log keeps the names. Window
+  titles have no path into an event.
+- The report is meant for a public issue, and other apps can read the
+  clipboard. A preview with an "Include app names" switch (off by default) comes
+  later with `mtt-ale.20`.
 - The report prints the parsed record again (`date name key=value …`), not the
   raw composed message.
 - A canary test builds the report from records next to a `WindowInfo` titled

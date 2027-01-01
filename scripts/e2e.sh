@@ -230,7 +230,7 @@ wait_for_log_count() {
 check_status_item() {
   require_no_foreign_instance || exit 4
   start_instance >/dev/null
-  local app_pid item="" width="" onscreen=""
+  local app_pid item="" width="" height="" onscreen=""
   app_pid="$(recorded_instance)"
   for _ in $(seq 1 50); do
     item="$(e2e status-item --pid "$app_pid" 2>/dev/null || true)"
@@ -238,10 +238,11 @@ check_status_item() {
     sleep 0.1
   done
   [ -n "$item" ] || die "status item: not found in AXExtrasMenuBar (hidden by macOS?)"
-  width="$(e2e status-item --pid "$app_pid" --field width)"
-  onscreen="$(e2e status-item --pid "$app_pid" --field onScreen)"
+  width="$(jq -r '.width' <<<"$item")"
+  height="$(jq -r '.height' <<<"$item")"
+  onscreen="$(jq -r '.onScreen' <<<"$item")"
   [ "${width%.*}" -gt 0 ] 2>/dev/null || die "status item: width '$width' is not above 0 (hidden by macOS?)"
-  [ "$(e2e status-item --pid "$app_pid" --field height | cut -d. -f1)" -gt 0 ] || die "status item: height is 0 (hidden by macOS?)"
+  [ "${height%.*}" -gt 0 ] 2>/dev/null || die "status item: height '$height' is not above 0 (hidden by macOS?)"
   assert_eq "$onscreen" "true" "status item on screen (hidden by macOS?)"
 }
 
@@ -631,7 +632,8 @@ scenario_about() {
 }
 
 # The Debug build has the updater off: the menu shows the off line and both update items
-# disabled, and the app makes no network request and logs no Sparkle line.
+# disabled, the Copy Diagnostics item is enabled (the scenario never clicks it: a click
+# writes the owner's pasteboard), and the app makes no network request and logs no Sparkle line.
 scenario_updates() {
   start_instance_ready
   local app_pid items net
@@ -649,6 +651,10 @@ scenario_updates() {
   case "|$items|" in
     *"|Check automatically=false|"*) ;;
     *) FAILURES=$((FAILURES + 1)); echo "e2e FAIL: Check automatically missing or enabled" >&2 ;;
+  esac
+  case "|$items|" in
+    *"|Copy Diagnostics=true|"*) ;;
+    *) FAILURES=$((FAILURES + 1)); echo "e2e FAIL: Copy Diagnostics missing or disabled" >&2 ;;
   esac
   soft_eq "$(telemetry_log "$app_pid" | grep -c 'evt=update.disabled reason=debug_build' || true)" "1" "update.disabled logged once"
   net="$(/usr/bin/log show --style compact --info --debug --start "$SCENARIO_START" \

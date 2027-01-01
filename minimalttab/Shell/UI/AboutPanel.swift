@@ -2,7 +2,6 @@ import AppKit
 
 @MainActor
 enum AboutPanel {
-  private static var level = AboutPanelLevel()
   private static var restoreTask: Task<Void, Never>?
 
   /// A menu bar app is not active when its menu item fires. `activate()` is only a request
@@ -23,9 +22,10 @@ enum AboutPanel {
         ])
         panel = aboutWindow()
       case .liftAboveOtherApps:
+        // Without a panel there is nothing to lift. The restore of an earlier open must still run.
+        guard let panel else { break }
         restoreTask?.cancel()
-        level.lift()
-        panel?.level = .floating
+        panel.level = .floating
       case .makeKey:
         panel?.makeKeyAndOrderFront(nil)
       case .orderFrontRegardless:
@@ -35,7 +35,6 @@ enum AboutPanel {
         restoreTask = Task { @MainActor in
           try? await Task.sleep(for: .seconds(AboutPresentation.restoreDelay))
           guard !Task.isCancelled else { return }
-          level.restore()
           panel.level = .normal
         }
       }
