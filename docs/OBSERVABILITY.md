@@ -61,9 +61,10 @@ and does no I/O. Protocols mark the core/shell seams. Effects are data.
     It logs the pre-built line as `logger.log(level: e.level,
     "\(e.message, privacy: .public)")`. Without `.public`, `log show` shows
     `<private>` for the whole line outside a debugger.
-  - `TelemetrySink.recording`: a test sink that appends to an array.
   - `LogStoreReader`: reads `OSLogStore` and returns `[TelemetryRecord]`.
   - The decorators, one per adapter.
+- **Tests** hold `TelemetrySink.recording(into:)`, a sink that appends to arrays
+  (`minimalttabTests/TelemetrySinkRecording.swift`).
 
 Reason: the event values and the fold are pure and need unit tests, so they
 belong in Core. Writing to the log is I/O, so the sink belongs in Shell.
