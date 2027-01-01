@@ -67,6 +67,32 @@ final class DiagnosticsCopierTests: XCTestCase {
     XCTAssertFalse(text.contains("not a telemetry line"))
   }
 
+  func testMetricLabelsOfHostileReasonAndCodeAreRedacted() async {
+    let bidi = String(UnicodeScalar(0x202E)!)
+    let at = String(UnicodeScalar(0x40)!)
+    let box = Box()
+    let copier = copier(
+      entries: {
+        [
+          Self.entry("evt=tap.disabled reason=Acme_Payroll\(bidi)", level: .error),
+          Self.entry("evt=tap.disabled reason=timeout", level: .error),
+          Self.entry("evt=ax.read.failed pid=1 code=Acme_Payroll attempt=1"),
+          Self.entry("evt=ax.read.failed pid=1 code=jane\(at)example.com attempt=1"),
+          Self.entry("evt=ax.subscribe.failed pid=1 notification=title_changed code=Secret\(bidi)"),
+        ]
+      }, box: box)
+    let outcome = await copier.copy()
+    XCTAssertEqual(outcome, .copied)
+    let text = box.copied.first ?? ""
+    for forbidden in ["Acme", "Payroll", "jane", "example", "Secret", bidi] {
+      XCTAssertFalse(text.contains(forbidden), forbidden)
+    }
+    XCTAssertTrue(text.contains("minimalttab_event_tap_disabled_total{reason=\"timeout\"} 1"))
+    XCTAssertTrue(text.contains("minimalttab_event_tap_disabled_total{reason=\"<redacted>\"} 1"))
+    XCTAssertTrue(text.contains("minimalttab_ax_read_failures_total{code=\"<redacted>\"} 2"))
+    XCTAssertTrue(text.contains("minimalttab_ax_subscribe_failures_total{code=\"<redacted>\"} 1"))
+  }
+
   func testReadsTheLastFifteenMinutes() async {
     let box = Box()
     _ = await copier(entries: { [] }, box: box).copy()

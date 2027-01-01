@@ -22,6 +22,9 @@ enum DiagnosticsReport {
   static let maxValueLength = 64
   static let redacted = "<redacted>"
 
+  /// The header value of `event_tap`: the only two words the app writes.
+  static let eventTapShape = DiagnosticsValueShape.word(["active", "inactive"])
+
   /// Field names of the event catalogue that carry numbers, lists or fixed words. A field with
   /// another name (an app name, a title) is dropped.
   static let allowedKeys: Set<String> = [
@@ -98,7 +101,7 @@ enum DiagnosticsReport {
         + " macos=\(safe(facts.macOS, .version))",
       "uptime_s=\(facts.uptimeSeconds)",
       "accessibility=\(facts.accessibilityAllowed ? "allowed" : "denied")",
-      "event_tap=\(safe(facts.eventTap, .name))",
+      "event_tap=\(safe(facts.eventTap, eventTapShape))",
     ].joined(separator: "\n")
   }
 

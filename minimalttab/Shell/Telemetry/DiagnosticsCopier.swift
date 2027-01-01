@@ -45,7 +45,7 @@ final class DiagnosticsCopier {
       let lines = try await reader.read(since: now().addingTimeInterval(-Self.window))
       pasteboard(
         DiagnosticsReport.render(
-          facts: facts(), summary: DiagnosticsSummary.fold(lines.records),
+          facts: facts(), summary: DiagnosticsSummary.fold(lines.sanitizedRecords),
           lines: lines.reportLines))
       return .copied
     } catch {

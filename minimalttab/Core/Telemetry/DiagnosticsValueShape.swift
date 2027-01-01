@@ -1,7 +1,7 @@
 import Foundation
 
 /// The shape a log value must have to reach the Copy Diagnostics text. A value that does not
-/// fit the shape of its key becomes `<redacted>`, so a bare name, a path, an address or a
+/// fit the shape of its key becomes `<redacted>`, so a name, a path, an address or a
 /// token in a numeric or enum field never passes.
 enum DiagnosticsValueShape: Equatable, Sendable {
   /// `-12`, `0`, `4096`.
@@ -18,11 +18,8 @@ enum DiagnosticsValueShape: Equatable, Sendable {
   case errorCode
   /// One of the fixed words.
   case word(Set<String>)
-  /// Free text for the header facts that the app builds (the event tap state). It gets the
-  /// generic rule in `isSafeName`. No log field uses it: the report drops app names.
-  case name
-
   /// The shape of each allowed field name. `DiagnosticsReport.allowedKeys` has the same keys.
+  /// Every shape is a number, a list of numbers or a fixed word: no shape takes free text.
   static let byKey: [String: DiagnosticsValueShape] = [
     "version": .version, "build": .version, "macos": .version,
     "apps": .integer, "total": .integer, "pid": .integer, "windows": .integer, "ms": .integer,
@@ -60,7 +57,6 @@ enum DiagnosticsValueShape: Equatable, Sendable {
       }
     case .errorCode: Self.isErrorCode(value)
     case .word(let words): words.contains(value)
-    case .name: Self.isSafeName(value)
     }
   }
 
@@ -98,43 +94,5 @@ enum DiagnosticsValueShape: Equatable, Sendable {
     let domain = String(text[..<index])
     return ErrorCode.Domain(rawValue: domain) != nil
       && isInteger(String(text[text.index(after: index)...]))
-  }
-
-  /// The generic rule for free text: no whitespace or control character, no mark of a path,
-  /// an email address, a quoted or assigned value, an IP address, or a long hex token.
-  static func isSafeName(_ text: String) -> Bool {
-    guard !text.isEmpty, !text.hasPrefix("~") else { return false }
-    let forbidden: Set<Character> = ["@", "/", "\\", "=", "\"", ","]
-    let plain = text.allSatisfy { character in
-      !forbidden.contains(character) && !character.isWhitespace
-        && !character.unicodeScalars.contains { $0.properties.generalCategory == .control }
-    }
-    return plain && !isIPv4(text) && !isIPv4WithPort(text) && !isIPv6(text) && !isHexToken(text)
-  }
-
-  private static func isIPv4(_ text: String) -> Bool {
-    let parts = text.split(separator: ".", omittingEmptySubsequences: false)
-    return parts.count == 4 && parts.allSatisfy { $0.count <= 3 && isDigits($0) }
-  }
-
-  /// `10.0.0.1:80`: an IPv4 address with a port.
-  private static func isIPv4WithPort(_ text: String) -> Bool {
-    let parts = text.split(separator: ":", omittingEmptySubsequences: false)
-    return parts.count == 2 && isIPv4(String(parts[0])) && isDigits(parts[1])
-  }
-
-  /// Hex digits, `:` and `.` (an embedded IPv4), with at least two `:`. A zone after `%`
-  /// (`fe80::1%en0`) is ignored.
-  private static func isIPv6(_ text: String) -> Bool {
-    let address = text.prefix { $0 != "%" }
-    return address.filter { $0 == ":" }.count >= 2
-      && address.allSatisfy { $0 == ":" || $0 == "." || ($0.isHexDigit && $0.isASCII) }
-  }
-
-  /// Twelve or more hex digits, with an optional `0x` prefix and `-` separators (a UUID).
-  private static func isHexToken(_ text: String) -> Bool {
-    let body = text.lowercased().hasPrefix("0x") ? text.dropFirst(2) : Substring(text)
-    let digits = body.filter { $0 != "-" }
-    return digits.count >= 12 && digits.allSatisfy { $0.isHexDigit && $0.isASCII }
   }
 }

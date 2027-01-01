@@ -333,6 +333,10 @@ Limits:
   line `truncated=<n>`.
 - No window titles and no app names. Private fields stay redacted. The report
   drops the `app` field of every line; it keeps `pid`.
+- The metrics are folded from the same sanitized lines as the log part, so a
+  label value (`reason`, `code`) that does not fit its field shows as
+  `<redacted>`. The header `event_tap` is `active` or `inactive`; any other
+  value shows as `<redacted>`.
 - The text is meant to be safe to paste into a public issue. The clipboard is
   readable by other apps, so the report holds only numbers, counts, codes,
   durations and fixed words.

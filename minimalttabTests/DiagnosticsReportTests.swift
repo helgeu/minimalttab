@@ -6,7 +6,7 @@ import XCTest
 final class DiagnosticsReportTests: XCTestCase {
   private let facts = DiagnosticsFacts(
     version: "1.2.0", build: "42", macOS: "27.3.1", uptimeSeconds: 90,
-    accessibilityAllowed: true, eventTap: "running")
+    accessibilityAllowed: true, eventTap: "active")
 
   private func render(_ lines: [String], maxLines: Int = 2000, maxBytes: Int = 256 * 1024)
     -> String
@@ -21,7 +21,7 @@ final class DiagnosticsReportTests: XCTestCase {
     XCTAssertTrue(
       text.hasPrefix(
         "MinimAltTab diagnostics\nversion=1.2.0 build=42 macos=27.3.1\nuptime_s=90\n"
-          + "accessibility=allowed\nevent_tap=running\n\n# TYPE"))
+          + "accessibility=allowed\nevent_tap=active\n\n# TYPE"))
     XCTAssertTrue(text.hasSuffix("# EOF\n\nevt=tap.disabled reason=timeout\n"))
   }
 
@@ -125,18 +125,18 @@ final class DiagnosticsReportTests: XCTestCase {
     XCTAssertEqual(out, "evt=focus pid=1 steps=<redacted>")
   }
 
-  func testEventTapFactGenericRule() {
+  func testEventTapFactIsOneOfTwoWords() {
+    let bidi = "active" + String(UnicodeScalar(0x202E)!)
     for value in [
-      "C:\\Users\\x", "Users/x", "~x", "10.0.0.1", "::1", "::ffff:1.2.3.4", "fe80::1%en0",
-      "10.0.0.1:80", "deadbeefcafe1234", "0x00ff00ff00ff",
-      "123e4567-e89b-12d3-a456-426614174000", "a=b\"c", "a\0b", "a\tb", "jane@example.com",
+      "running", "Été", "Acme_Payroll", "jane@example.com", "10.0.0.1", "Users/x", "", "Active",
+      " active", "active\n", bidi,
     ] {
       var bad = facts
       bad.eventTap = value
       let text = DiagnosticsReport.render(facts: bad, summary: DiagnosticsSummary(), lines: [])
       XCTAssertTrue(text.contains("\nevent_tap=<redacted>\n"), value)
     }
-    for value in ["active", "inactive", "Été"] {
+    for value in ["active", "inactive"] {
       var good = facts
       good.eventTap = value
       let text = DiagnosticsReport.render(facts: good, summary: DiagnosticsSummary(), lines: [])

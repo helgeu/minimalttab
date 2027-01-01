@@ -70,6 +70,17 @@ struct LogStoreReader: Sendable {
 extension [LogLine] {
   var records: [TelemetryRecord] { map(\.record) }
 
+  /// The records of the lines as the report prints them (`DiagnosticsReport.sanitize`): a value
+  /// that does not fit its field shape is `<redacted>`. The metrics fold must use these, not
+  /// `records`, so a label value of `reason` or `code` cannot skip the redaction.
+  var sanitizedRecords: [TelemetryRecord] {
+    compactMap { line in
+      DiagnosticsReport.sanitize(line.message).flatMap {
+        TelemetryRecord.parse(message: $0, date: line.record.date, kind: line.record.kind)
+      }
+    }
+  }
+
   /// The text of lines at notice level or higher, for the Copy Diagnostics report.
   var reportLines: [String] {
     filter { $0.level != .debug }.map(\.message)
