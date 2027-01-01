@@ -8,22 +8,21 @@ edited `release.yml` can remove it. An Environment that allows only `main` is
 enforced by GitHub, outside the file. A job from any other branch cannot start,
 so it cannot read the secrets in the Environment.
 
-Where the secrets are now (owner decision 2027-01-01):
+Where the secrets are (checked 2027-01-01, bead `mtt-fmm`):
 
-- Three secrets are in the Environment today: the certificate file, its
-  password and the team identifier.
-- The Apple ID and the notarization password are still repository secrets. The
-  job reads them from there. Only a release run can prove this.
-- The Sparkle key moves with the key rotation (a new key, a separate PR).
+- All six secrets are in the Environment `release`. The repository holds no
+  secret.
+- The Environment allows only the branch `main` and has no required reviewer.
+- `release.yml` is the only workflow that reads secrets.
 
-| Secret | What it is | Where now | Target |
-|---|---|---|---|
-| `MACOS_CERT_P12_BASE64` | certificate file | Environment `release` | Environment |
-| `MACOS_CERT_P12_PASSWORD` | password of the certificate file | Environment `release` | Environment |
-| `APPLE_TEAM_ID` | team identifier | Environment `release` | Environment |
-| `APPLE_ID` | Apple ID | repository | Environment, after 0.3.0 |
-| `NOTARY_APP_PASSWORD` | notarization password | repository | Environment, after 0.3.0 |
-| `SPARKLE_ED_PRIVATE_KEY` | update signing key | repository | Environment, as a new key |
+| Secret | What it is | Where |
+|---|---|---|
+| `MACOS_CERT_P12_BASE64` | certificate file | Environment `release` |
+| `MACOS_CERT_P12_PASSWORD` | password of the certificate file | Environment `release` |
+| `APPLE_TEAM_ID` | team identifier | Environment `release` |
+| `APPLE_ID` | Apple ID | Environment `release` |
+| `NOTARY_APP_PASSWORD` | notarization password | Environment `release` |
+| `SPARKLE_ED_PRIVATE_KEY` | update signing key | Environment `release` |
 
 `scripts/setup-signing.sh` and `scripts/setup-update-key.sh` run
 `gh secret set <name> --env release`. They check first that the Environment
@@ -64,37 +63,27 @@ that does not exist makes GitHub create it with no branch limit.
 3. Check:
    ```bash
    gh api repos/helgeu/minimalttab/environments/release/deployment-branch-policies --jq '.branch_policies[].name'   # main
-   gh secret list --env release        # three names
+   gh secret list --env release        # six names
+   gh secret list                      # no names
    ```
-   Until the Apple ID, the notarization password and the Sparkle key move,
-   `gh secret list` (repository) still shows those three names. This is right.
 4. Run a non-publishing release run (bead `mtt-7tb`). It must be green.
-5. Only after that green run, delete the old repository copies of the three
-   Environment secrets:
-   ```bash
-   for n in MACOS_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID; do gh secret delete "$n"; done
-   ```
-   Do not delete `APPLE_ID`, `NOTARY_APP_PASSWORD` or `SPARKLE_ED_PRIVATE_KEY`.
-   The job still needs them. Until step 5, a job from any branch can read the
-   old copies.
+5. Done (2027-01-01, `mtt-fmm`): the old repository copies of all six secrets
+   are deleted. Until step 5, a job from any branch could read the old copies.
 
 A release run from a branch other than `main` now stops with "Branch is not
 allowed to deploy to release". The `Require main` step stays as a second check.
 
-## Move the Apple ID and notarization password later
+## Move the Apple ID and notarization password
 
-Do this after version 0.3.0 is published. Create a new app-specific password
-first (https://account.apple.com, Sign-In and Security). The old one is in the
-notarytool keychain profile and GitHub never shows it. Then:
+Done (2027-01-01, `mtt-fmm`): `APPLE_ID` and `NOTARY_APP_PASSWORD` are in the
+Environment `release`, and the repository copies are deleted. To set a new
+app-specific password, create it first (https://account.apple.com, Sign-In and
+Security). GitHub never shows the old one. Then:
 
 ```bash
 gh secret set APPLE_ID --env release
 gh secret set NOTARY_APP_PASSWORD --env release
 ```
-
-After a green non-publishing release run, delete the two repository copies
-(`gh secret delete APPLE_ID`, `gh secret delete NOTARY_APP_PASSWORD`). Then
-`gh secret list --env release` shows five names.
 
 ## Rotate the update key
 
@@ -123,7 +112,7 @@ case: that is the existing key.
    ```
    The keychain asks you to allow `generate_keys`. Allow it. The script prints
    the new public key. Run no release between this step and the merge of the
-   public-key PR in step 3: the Environment secret shadows the repository secret
+   public-key PR in step 3: the Environment secret is the release key
    as soon as this step runs, so a release would be signed with the new key while
    the app still holds the old public key.
 2. Export a backup. Run the script again with `--backup` and a new file name:
@@ -135,8 +124,8 @@ case: that is the existing key.
    and merge that PR BEFORE the release run.
 4. Run a non-publishing release run. It must be green.
 5. Only after the green run, and only when the backup of the new key is safe:
-   1. Delete the old repository secret: `gh secret delete SPARKLE_ED_PRIVATE_KEY`
-      (no `--env`). The Environment keeps the new one.
+   1. Nothing to delete in GitHub: the repository holds no secret. The
+      Environment keeps the new key.
    2. Delete the old key in the keychain: in Keychain Access, find the item whose
       Account is exactly `ed25519`. Export it first with
       `scripts/setup-update-key.sh --backup <new file>` if you still want a copy of
