@@ -28,22 +28,3 @@ enum AboutPresentation {
     return shown.first { candidates[$0].className.contains("About") } ?? shown.last
   }
 }
-
-/// The level of the About panel. A restore always gives `.normal`. It never returns a saved
-/// level, so two opens within the restore delay cannot leave the panel floating.
-struct AboutPanelLevel: Equatable {
-  enum Level: Equatable {
-    case normal
-    case floating
-  }
-
-  private(set) var current = Level.normal
-
-  mutating func lift() {
-    current = .floating
-  }
-
-  mutating func restore() {
-    current = .normal
-  }
-}
