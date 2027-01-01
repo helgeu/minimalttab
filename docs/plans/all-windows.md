@@ -138,8 +138,8 @@ Constraints (the implement bead mtt-bom.15 builds all of them):
    list of option a.
 8. Proposal: move `_AXUIElementGetWindow` (today
    `minimalttab/Shell/Private/WindowNumber.swift`) into the same file, so the
-   guard has one allowed path. Decide in mtt-bom.15; then update
-   `docs/ARCHITECTURE.md` and `docs/ai/REVIEW.md`.
+   guard has one allowed path. Done in mtt-bom.15; `docs/ARCHITECTURE.md` and
+   `docs/ai/REVIEW.md` are updated.
 9. No private Space API. The ban on CGS and SLS Space calls stays.
 
 ## Steps (beads under mtt-bom, P1, in order)
