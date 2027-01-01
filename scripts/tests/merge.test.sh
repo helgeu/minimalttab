@@ -114,7 +114,7 @@ cat >"$tmp/pr.json" <<'JSON'
 JSON
 echo "body" >"$tmp/body.md"
 echo strict >"$tmp/mode"
-out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" FAKE_VALE_IN="$tmp/vale-in" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" FAKE_VALE_IN="$tmp/vale-in" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)"
 if grep -q "dry run: would merge PR #1" <<<"$out"; then echo "ok   dry run"; pass=$((pass + 1)); else echo "FAIL dry run: $out"; failed=$((failed + 1)); fi
 if grep -q "vale-commit: squash message is clean" <<<"$out"; then echo "ok   dry run reports the vale check"; pass=$((pass + 1)); else echo "FAIL dry run vale line: $out"; failed=$((failed + 1)); fi
 want=$'build: x\n\nbody\n\nAgent-Role: merger'
@@ -149,7 +149,7 @@ nocheck="${nocheck/@ 1111111/@ abc1234}"
 nocheck="${nocheck/\"CLEAN\"/\"BEHIND\"}"
 nocheck="${nocheck/\{\"name\":\"check\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"\},/}"
 printf '%s\n' "$nocheck" >"$tmp/pr-fast.json"
-out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-fast.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-fast.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)"
 if grep -q "merge mode: fast" <<<"$out" && grep -q "dry run: would merge" <<<"$out" && ! grep -q ACTION <<<"$out"; then echo "ok   dry run fast, BEHIND, no check job"; pass=$((pass + 1)); else echo "FAIL dry run fast: $out"; failed=$((failed + 1)); fi
 
 # subject differs from the PR title: refuse

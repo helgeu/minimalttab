@@ -30,6 +30,10 @@ expect "lost + real failure" "skip: a failed job ran steps or has no not-acquire
 expect "two lost jobs" rerun "$(run 1 "$(job check cancelled '[]' "$NA"),$(job release failure '[]' "$NA")")"
 expect "missing steps field" rerun "$(run 1 "{\"name\":\"c\",\"conclusion\":\"cancelled\",\"annotations\":$NA}")"
 expect "skipped job ignored" rerun "$(run 1 "$(job x skipped '[]' '[]'),$(job check cancelled '[]' "$NA")")"
+# A timed-out job is a real failure (mtt-ac2.9 MINOR 3).
+expect "timed out job alone" "skip: a failed job ran steps or has no not-acquired annotation: check" "$(run 1 "$(job check timed_out '[{"name":"x"}]' '[]')")"
+expect "lost job + timed out job" "skip: a failed job ran steps or has no not-acquired annotation: lint" "$(run 1 "$(job lint timed_out '[{"name":"x"}]' '[]'),$(job check cancelled '[]' "$NA")")"
+expect "timed out job without steps and no annotation" "skip: a failed job" "$(run 1 "$(job check timed_out '[]' '[]')")"
 
 if printf 'not json' | scripts/rerun-decision.sh >/dev/null 2>&1; then echo "FAIL bad input"; failed=1; else echo "ok   bad input fails"; fi
 exit "$failed"
