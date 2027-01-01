@@ -31,6 +31,7 @@ echo "$(basename "$0") cwd=$(pwd -P) $*" >>"$LOG"
 for a in "$@"; do
   case "$a" in *.swift) { echo "== $a"; cat "$a"; } >>"$LOG.content" ;; esac
 done
+[ ! -f .swiftlint.yml ] || cat .swiftlint.yml >>"$LOG.config"
 [ -z "${FAKE_OUT:-}" ] || echo "$FAKE_OUT"
 exit "${FAKE_EXIT:-0}"
 '
@@ -59,7 +60,7 @@ reset_repo() {
   git reset -q --hard
   git clean -qfd
   mkdir -p other minimalttabTests
-  rm -f "$LOG" "$LOG.content"
+  rm -f "$LOG" "$LOG.content" "$LOG.config"
 }
 
 # Usage: run_script <path> ; sets rc and out.
@@ -91,8 +92,12 @@ run_script "$PATH_BOTH"
 [ "$rc" = 0 ] || fail "clean file: expected exit 0, got $rc: $out"
 [ "$(wc -l <"$LOG" | tr -d ' ')" = 1 ] || fail "clean file: expected one tool call: $(cat "$LOG")"
 grep -q '^swiftlint ' "$LOG" || fail "clean file: swiftlint on PATH was not used first: $(cat "$LOG")"
-for want in 'lint' '--strict' '--quiet' 'minimalttab/New.swift'; do
+for want in 'lint' '--strict' '--quiet' '--no-cache' '--force-exclude' 'minimalttab/New.swift'; do
   grep -q -- "$want" "$LOG" || fail "clean file: argument '$want' missing: $(cat "$LOG")"
+done
+# SwiftLint must never change files in a hook.
+for unwanted in '--fix' '--autocorrect' '--format'; do
+  ! grep -q -e "$unwanted" "$LOG" || fail "clean file: argument '$unwanted' must not be passed: $(cat "$LOG")"
 done
 case "$(cat "$LOG")" in *"cwd=$(pwd -P) "*) fail "clean file: ran in the working tree, not a temp tree" ;; esac
 
@@ -171,6 +176,23 @@ run_script "$PATH_SWL"
 [ "$rc" = 0 ] || fail "rename: expected exit 0, got $rc: $out"
 grep -q 'minimalttabTests/Renamed.swift' "$LOG" || fail "rename: new name not linted: $(cat "$LOG" 2>/dev/null)"
 ! grep -q 'minimalttab/Old.swift' "$LOG" || fail "rename: old name passed"
+
+# 10b. The staged config is used, not the working tree config: for the file list and for swiftlint.
+reset_repo
+printf '# staged-config-marker\n' >>.swiftlint.yml && git add .swiftlint.yml
+printf '# worktree-config-marker\n' >>.swiftlint.yml
+echo 'let x = 1' >minimalttab/New.swift && git add minimalttab/New.swift
+run_script "$PATH_SWL"
+[ "$rc" = 0 ] || fail "staged config: expected exit 0, got $rc: $out"
+grep -q 'staged-config-marker' "$LOG.config" || fail "staged config: swiftlint did not get the staged config"
+! grep -q 'worktree-config-marker' "$LOG.config" || fail "staged config: swiftlint got the working tree config"
+reset_repo
+printf 'included:\n  - other\n' >.swiftlint.yml && git add .swiftlint.yml
+cp "$CONFIG" .swiftlint.yml
+echo 'let x = 1' >other/In.swift && echo 'let y = 1' >minimalttab/Out.swift && git add other/In.swift minimalttab/Out.swift
+run_script "$PATH_SWL"
+grep -q 'other/In.swift' "$LOG" || fail "staged folder list: a file of the staged folder was not linted: $(cat "$LOG" 2>/dev/null)"
+! grep -q 'minimalttab/Out.swift' "$LOG" || fail "staged folder list: the working tree folder list was used"
 
 # 11. The config is missing from the index: exit 1.
 reset_repo
