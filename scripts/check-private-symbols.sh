@@ -259,7 +259,7 @@ while IFS= read -r f; do
   if LC_ALL=C grep -qE "$config_pattern" "$f"; then violations=1; fi
 done < <(
   echo "$root/project.yml"
-  find "$root" -maxdepth 2 \( -path "$root/.worktrees" -o -path "$root/build" -o -path "$root/.git" \) -prune \
+  find "$root" -maxdepth 3 \( -path "$root/.worktrees" -o -path "$root/build" -o -path "$root/.git" \) -prune \
     -o -type f \( -name '*.xcconfig' -o -name '*.modulemap' -o -name '*.xcconfig.example' \) -print | LC_ALL=C sort
 )
 

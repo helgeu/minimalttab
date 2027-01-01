@@ -346,6 +346,14 @@ fresh
 expect_ok "empty files are fine"
 
 fresh
+put minimalttab/Shell/x.xcconfig 'OTHER_LDFLAGS = -weak_framework Foo'
+expect_fail "weak framework flag two folders deep (minimalttab/Shell/x.xcconfig)" "Shell/x.xcconfig:1: -weak_framework"
+
+fresh
+put minimalttab/Shell/Private/x.xcconfig 'OTHER_LDFLAGS = -weak_framework Foo'
+expect_ok "weak framework flag three folders deep is a known limit"
+
+fresh
 put project.yml 'name: x'
 put Config/Base.xcconfig 'SWIFT_VERSION = 5'
 expect_ok "clean config files pass"
