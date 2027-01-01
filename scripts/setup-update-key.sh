@@ -31,6 +31,7 @@ GENERATE_KEYS="${MTT_GENERATE_KEYS:-$ROOT/build/SourcePackages/artifacts/sparkle
 dry=0
 backup=""
 account=""
+rotate=0
 acct_args=()
 work=""
 
@@ -44,8 +45,8 @@ reuse the one that exists), sets the secret SPARKLE_ED_PRIVATE_KEY in the GitHub
 It never prints the private key. The keychain may ask you to allow generate_keys access. Allow it.
 
   --rotate <account>  make (or reuse) a NEW key in the keychain account <account>; the existing
-                      key (account "ed25519") stays untouched. Use a new name, for example
-                      "ed25519-2027". Works with --backup. See "Rotate the update key" in
+                      key (account "ed25519") stays untouched. Use a new name (letters, digits, . _ -;
+                      at most 64 characters), for example "minimalttab-release-2027". Works with --backup. See "Rotate the update key" in
                       docs/RELEASING.md.
   --backup <file>  do not set the secret; export the private key to <file> (mode 600, must not
                    exist) for your password manager. Delete the file after you saved it.
@@ -82,6 +83,7 @@ parse_args() {
       --rotate)
         [ $# -ge 2 ] || die "--rotate needs an account name"
         account="$2"
+        rotate=1
         shift
         ;;
       --help | -h)
@@ -95,9 +97,10 @@ parse_args() {
     esac
     shift
   done
-  if [ -n "$account" ]; then
+  if [ "$rotate" -eq 1 ]; then
+    [ "${#account}" -le 64 ] || die "bad account name: at most 64 characters"
     [[ "$account" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "bad account name '$account': use letters, digits, '.', '_' or '-', and start with a letter or digit"
-    [ "$account" != "$DEFAULT_ACCOUNT" ] || die "use a new account name; $DEFAULT_ACCOUNT is the existing key"
+    [ "$(printf '%s' "$account" | tr '[:upper:]' '[:lower:]')" != "$DEFAULT_ACCOUNT" ] || die "use a new account name; $DEFAULT_ACCOUNT is the existing key"
     acct_args=(--account "$account")
   fi
 }
@@ -149,7 +152,7 @@ main() {
 
   if [ "$dry" -eq 1 ]; then
     local gk="$GENERATE_KEYS${account:+ --account $account}"
-    if [ -n "$account" ]; then
+    if [ "$rotate" -eq 1 ]; then
       plan "rotate: use the new keychain account \"$account\"; the existing key (account $DEFAULT_ACCOUNT) is not touched"
     fi
     if [ -n "$backup" ]; then
@@ -190,10 +193,10 @@ main() {
   if [ -z "$backup" ]; then
     echo "Next: scripts/setup-update-key.sh${account:+ --rotate $account} --backup <new file> to save the private key."
   fi
-  if [ -n "$account" ]; then
+  if [ "$rotate" -eq 1 ]; then
     echo "Then put this public key in project.yml (MTT_SU_PUBLIC_ED_KEY, line ~101) and merge that PR BEFORE the release run."
   else
-    echo "Then put this public key in project.yml (MTT_SU_PUBLIC_ED_KEY, line ~101)."
+    echo "Check that it equals MTT_SU_PUBLIC_ED_KEY in project.yml (line ~101)."
   fi
 }
 

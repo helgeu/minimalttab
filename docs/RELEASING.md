@@ -98,24 +98,37 @@ After a green non-publishing release run, delete the two repository copies
 
 ## Rotate the update key
 
-Rule: the public key inside the app and the private key that signs the update
-file must match. If they do not match, every installed app refuses every update.
-So the PR with the new public key must merge BEFORE the release run that uses the
-new private key. The old key stays in the keychain until the end.
+Rule: the public key inside the app and the key that signs the update file must
+match. Sparkle's own rule (https://sparkle-project.org/documentation/, "Rotating
+signing keys"): "if you both code-sign your application with Apple's Developer ID
+program and include a public EdDSA key for signing your update archive, Sparkle
+allows rotating keys by issuing a new update that changes either your Apple code
+signing certificate or your EdDSA keys (but not both)". For an app with
+`SUVerifyUpdateBeforeExtraction` (this app sets it), "changing your EdDSA keys can
+only be done if the update archive is a notarized & stapled Developer ID signed
+disk image (dmg)". So: keep the same Developer ID, ship the update as a notarized
+and stapled dmg, and rotate before many installs exist.
+
+The PR with the new public key must merge BEFORE the release run that signs with
+the new private key. The old key stays in the keychain until the end.
 
 The owner does these steps at the Mac. Agents run the script only with `--dry-run`.
-Use a new account name, for example `ed25519-2027`. The script refuses `ed25519`
-(the existing key).
+Use a new account name, for example `minimalttab-release-2027` (letters, digits,
+`.`, `_`, `-`; at most 64 characters). The script refuses `ed25519` in any letter
+case: that is the existing key.
 
 1. Make the new key and set it as the secret in the Environment `release`:
    ```bash
-   scripts/setup-update-key.sh --rotate ed25519-2027
+   scripts/setup-update-key.sh --rotate minimalttab-release-2027
    ```
    The keychain asks you to allow `generate_keys`. Allow it. The script prints
-   the new public key.
+   the new public key. Run no release between this step and the merge of the
+   public-key PR in step 3: the Environment secret shadows the repository secret
+   as soon as this step runs, so a release would be signed with the new key while
+   the app still holds the old public key.
 2. Export a backup. Run the script again with `--backup` and a new file name:
    ```bash
-   scripts/setup-update-key.sh --rotate ed25519-2027 --backup ~/new-update-key.txt
+   scripts/setup-update-key.sh --rotate minimalttab-release-2027 --backup ~/new-update-key.txt
    ```
    Save the file in your password manager. Then delete it with `rm -P ~/new-update-key.txt`.
 3. Put the printed public key into `project.yml` (`MTT_SU_PUBLIC_ED_KEY`, line about 101)
@@ -124,6 +137,7 @@ Use a new account name, for example `ed25519-2027`. The script refuses `ed25519`
 5. Only after the green run, and only when the backup of the new key is safe:
    1. Delete the old repository secret: `gh secret delete SPARKLE_ED_PRIVATE_KEY`
       (no `--env`). The Environment keeps the new one.
-   2. Delete the old `ed25519` item in the keychain (Keychain Access, search `ed25519`).
-      Export it first with `scripts/setup-update-key.sh --backup <new file>` if you
-      still want a copy of the old key.
+   2. Delete the old key in the keychain: in Keychain Access, find the item whose
+      Account is exactly `ed25519`. Export it first with
+      `scripts/setup-update-key.sh --backup <new file>` if you still want a copy of
+      the old key.
