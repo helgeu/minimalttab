@@ -372,6 +372,14 @@ run_dump() {
   run_as_app "$APP" --dump-windows "$@"
 }
 
+# Window count of one pid in the last `evt=cache.snapshot` line on stdin (its `per_app=pid:n,...`).
+# Prints nothing when no line has the pid.
+# Usage: telemetry_log ... | snapshot_app_count <pid>
+snapshot_app_count() {
+  grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
+    | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$1://p"
+}
+
 # ---- Review header ----------------------------------------------------------
 # The exact first line of a review comment. scripts/review.jq parses it; scripts/merge.sh includes that file.
 # Usage: review_header <name> <sha7> <APPROVE|CHANGES_REQUESTED>

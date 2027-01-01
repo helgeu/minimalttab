@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|panel|coverage|offspace|orderout|about|updates|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|panel|coverage|offspace|fullscreen-start|orderout|about|updates|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -854,6 +854,82 @@ scenario_offspace() {
   echo "e2e offspace: PASS"
 }
 
+# MinimAltTab starts while a full-screen Space is active (mtt-bom.5). Two of four fixture
+# windows are in full screen, and Beta's Space is the active one. The probe holds the AX
+# elements from before and leaves full screen by AX (`AXFullScreen` false) on go0.
+# Hard checks, after full screen ends: the running instance caches all 4 fixture windows,
+# a `space.changed` event came, and a fresh dump lists all 4 titles. The counts while the
+# full-screen Space is active are printed only: the private AX path may list more there.
+# Needs a real full-screen Space on an unlocked Mac (owner window).
+scenario_fullscreen-start() {
+  local app_pid pid gate probe_out probe_pid count title changed_before changed_after dump
+  fx start "Alpha,Beta,Gamma,Delta"
+  pid="$(fixture_pid)"
+  gate="${TMPDIR:?}fullscreen-start-gate-$$"
+  rm -rf "$gate"
+  mkdir -p "$gate"
+  probe_out="${TMPDIR:?}fullscreen-start-probe-$$.txt"
+  dump="${TMPDIR:?}fullscreen-start-dump-$$.json"
+  wait_gate() {
+    for _ in $(seq 1 300); do
+      [ -e "$gate/phase$1" ] && return 0
+      sleep 0.2
+    done
+    die "fullscreen-start: probe did not reach phase $1"
+  }
+  panel_count() {
+    local before after
+    before="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+    send_keys opt-down tab esc opt-up
+    for _ in $(seq 1 40); do
+      after="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+      [ "$after" -gt "$before" ] && break
+      sleep 0.25
+    done
+    telemetry_log "$app_pid" | snapshot_app_count "$pid" || true
+  }
+  sleep 3
+  MTT_APP_TIMEOUT=200 run_e2e fullscreen-exit-probe --pid "$pid" --gate "$gate" "Alpha,Beta" >"$probe_out" &
+  probe_pid=$!
+  wait_gate 0
+  echo "case 1: Alpha and Beta in full screen; Beta's Space is active"
+  e2e fixture fullscreen Alpha --pid "$pid" >/dev/null
+  sleep 4
+  e2e fixture fullscreen Beta --pid "$pid" >/dev/null
+  sleep 4
+  ensure_fixture_front_any "$pid"
+  echo "case 2: start MinimAltTab inside the full-screen Space"
+  start_instance_ready
+  app_pid="$(recorded_instance)"
+  sleep 5
+  ensure_fixture_front_any "$pid"
+  count="$(panel_count)"
+  echo "  note (not a gate): cached fixture windows while the full-screen Space is active: ${count:-none} of 4"
+  changed_before="$(telemetry_log "$app_pid" | grep -c 'evt=space.changed' || true)"
+  echo "case 3: leave full screen by AX"
+  touch "$gate/go0"
+  wait_gate 1
+  sleep 3
+  ensure_fixture_front_any "$pid"
+  count="$(panel_count)"
+  soft_eq "${count:-none}" "4" "after full screen ended: cached fixture windows"
+  changed_after="$(telemetry_log "$app_pid" | grep -c 'evt=space.changed' || true)"
+  soft_eq "$([ "$changed_after" -gt "$changed_before" ] && echo yes || echo no)" "yes" \
+    "a space.changed event came after full screen ended ($changed_before before, $changed_after after)"
+  run_dump_required --settle 3 >"$dump" || die "fullscreen-start: dump failed (permission or AX read failure; see stderr above)"
+  for title in Alpha Beta Gamma Delta; do
+    soft_eq "$("$E2E_TOOL" dump-window "$title" --pid "$pid" --field title <"$dump" 2>/dev/null || echo missing)" \
+      "$title" "fresh dump lists $title"
+  done
+  touch "$gate/go1"
+  wait "$probe_pid" || die "fullscreen-start: probe failed"
+  echo "probe reads (AXFullScreen write and read-back per window):"
+  cat "$probe_out"
+  rm -rf "$gate" "$probe_out" "$dump"
+  [ "$FAILURES" = 0 ] || die "fullscreen-start: $FAILURES assertion(s) failed"
+  echo "e2e fullscreen-start: PASS"
+}
+
 # A window that the app hides with orderOut (Slack does this on Command+W) must leave the
 # cache, while the cache keeps windows that are only on another Space (mtt-jar.8).
 # AppKit invalidates the AX element of an orderOut window (-25202), so the cache drops it.
@@ -1075,8 +1151,8 @@ scenario_screenshot() {
 
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | orderout | about | updates | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, orderout, about, updates, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | fullscreen-start | orderout | about | updates | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, fullscreen-start, orderout, about, updates, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT
