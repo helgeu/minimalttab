@@ -87,6 +87,8 @@ Click the menu bar item.
   reads **Update to X.Y.Z…** and a small dot shows on the menu bar icon. Every update asks first.
 - **Check automatically**: checkmark item. Off until you choose it (the first time, Sparkle asks
   once, on the second launch). The Debug build and builds without an update feed show both items off.
+- **Copy Diagnostics**: puts a plain-text report on the clipboard (version, counters, and the
+  log lines of the last 15 minutes). It holds no window titles. Paste it into an issue.
 - **Show panel on**: Active display, Main display, or one named display. The choice is remembered per set of connected displays (the last 20 sets). A new set starts with Active display. "Forget other setups" clears the others.
 - **Launch at login**: starts MinimAltTab when you log in. macOS can ask you to approve
   it in System Settings, General, Login Items & Extensions.
