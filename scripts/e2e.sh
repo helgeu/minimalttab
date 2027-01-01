@@ -987,9 +987,10 @@ scenario_hiddenapp() {
 
 # Key-to-panel time: Option+Tab key press until the panel is on screen (owner decision
 # 2026-12-31, bead mtt-zp3.53.3). The 100 ms target is reported, not gated. The scenario fails
-# only above the hard limits (median 130 ms, warm p95 250 ms, first press after idle 100 ms) or
+# only above the hard limits (median 130 ms, warm p95 250 ms, first press after idle 130 ms) or
 # when a press shows no panel within 2 s. All are product timing misses, not test bugs.
-# The first-press limit catches a cold-start cost (bead mtt-zp3.53.7: icon lookups on the main thread).
+# The first press after idle is one sample, so it has a hard limit of 130 ms and a reported
+# target miss at 100 ms (owner decision 2027-01-01, bead mtt-zp3.53.7).
 scenario_panelspeed() {
   start_instance_ready
   local app_pid pid out
@@ -999,7 +1000,7 @@ scenario_panelspeed() {
   focus_fixture_window Alpha "$pid"
   sleep 2
   out="$(MTT_APP_TIMEOUT=150 e2e panel-speed --pid "$app_pid" --expect-front-pid "$pid" --cold 5 --warm 20 \
-    --idle-ms 3000 --target-ms 100 --median-limit-ms 130 --p95-limit-ms 250 --first-limit-ms 100)" || die "panel-speed did not run"
+    --idle-ms 3000 --target-ms 100 --median-limit-ms 130 --p95-limit-ms 250 --first-limit-ms 130)" || die "panel-speed did not run"
   echo "$out" | sed -n 's/.*"coldSamples":"\([^"]*\)".*/  cold ms: \1/p'
   echo "$out" | sed -n 's/.*"warmSamples":"\([^"]*\)".*/  warm ms: \1/p'
   for part in cold warm all; do
@@ -1011,6 +1012,11 @@ scenario_panelspeed() {
   median="$(echo "$out" | sed -n 's/.*"all":{[^}]*"median":"\([0-9.]*\)".*/\1/p')"
   if [ "$(echo "$out" | sed -n 's/.*"targetMiss":\([a-z]*\).*/\1/p')" = "true" ]; then
     echo "TARGET MISS: median ${median} ms is above the 100 ms target (product timing miss, not a test bug; reported, not gated)"
+  fi
+  local first
+  first="$(echo "$out" | sed -n 's/.*"firstPressMs":"\([0-9.]*\)".*/\1/p')"
+  if [ -n "$first" ] && awk -v v="$first" 'BEGIN { exit !(v > 100) }'; then
+    echo "TARGET MISS: first press after idle ${first} ms is above the 100 ms target (product timing miss, not a test bug; reported, gated at 130 ms)"
   fi
   if [ "$(echo "$out" | sed -n 's/.*"verdict":"\([A-Z]*\)".*/\1/p')" = "INCONCLUSIVE" ]; then
     inconclusive "panelspeed: $(echo "$out" | sed -n 's/.*"reason":"\([^"]*\)".*/\1/p')"

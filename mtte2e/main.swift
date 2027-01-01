@@ -504,7 +504,7 @@ func run(_ args: [String]) throws {
     let targetMs = Double(option("--target-ms", 100))
     let medianLimit = Double(option("--median-limit-ms", 130))
     let p95Limit = Double(option("--p95-limit-ms", 250))
-    let firstLimit = Double(option("--first-limit-ms", 0))
+    let firstLimit = Double(option("--first-limit-ms", 130))
     let timeoutMs = 2000
     // Events: Option down, Tab down, Tab up (with the Option flag set).
     let planned = try KeySpec.parse(["opt-down", "tab"]).mapError { Failure(message: $0.message) }
