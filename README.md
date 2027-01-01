@@ -74,8 +74,8 @@ Apple's pages: <https://developer.apple.com/news/?id=oqng0zjk> and <https://supp
 - A row shows the app icon and the window title. If the title is empty, it shows the
   app name. A row can end with `(minimized)` or `(hidden)`.
 - A minimized window is restored when you choose it.
-- The list holds the standard windows of all Spaces and full-screen windows. The list can still miss
-  a window that MinimAltTab never saw; see [the FAQ](#troubleshooting-and-faq) ("A window is missing").
+- The list holds the standard windows of all desktops (Spaces) and displays, and full-screen windows.
+  See [the FAQ](#troubleshooting-and-faq) ("Does the panel show windows on all desktops and in full screen?").
 
 ## Settings
 
@@ -141,14 +141,25 @@ listeners there. This is a macOS rule.
 **The panel closes when the screen locks, the Mac sleeps, or you switch user.** Nothing
 is switched. Press Option+Tab again after you come back.
 
-**A window is missing.** The list holds only standard windows. Dialogs, panels, and
-tool windows are not in it. Some apps tell macOS only about the windows of the current Space. MinimAltTab remembers
-a window that it has seen. It keeps the window while macOS still answers for it and the app has
-not closed it, also when the app stops listing it (for example after a full-screen window
-opens a new Space). A window that MinimAltTab never saw on the current Space can be missing.
-This can differ per app. macOS has no public way to list such windows.
+**Does the panel show windows on all desktops and in full screen?** Yes. The list holds the
+standard windows of every app on every desktop (Space) and display, windows in full screen,
+minimized windows, and windows of hidden apps. Choose a row and macOS switches to the desktop
+of that window and brings the window to the front. This also works while a full-screen desktop
+is active and when you start MinimAltTab there. Then macOS hides the windows of other desktops
+from apps, so MinimAltTab finds them with one undocumented macOS function. Apple can change it
+in a new macOS version. If macOS removes the function, MinimAltTab lists only the windows that
+the apps report, and a window that no app has reported since MinimAltTab started can be missing.
 
-**Why does a window on another Space show in the list?** The list holds the windows of other Spaces and displays that the app reported or that MinimAltTab saw open, so you can reach them without a Space switch first. Choose the row and macOS switches to that Space. Some windows can still be missing; see "A window is missing" above.
+**A window is missing.** The list holds only standard windows. Dialogs, panels, and
+tool windows are not in it. A window that an app closed or hid leaves the list. These cases are
+not checked, so a window can be missing there: a minimized window or a window of a hidden app
+while a full-screen desktop is active, and an app with a very large number of internal objects
+(element id above 5000). Report a missing window on the
+[issue tracker](https://github.com/helgeu/minimalttab/issues/new/choose) with the app name.
+
+**Why does a window on another Space show in the list?** MinimAltTab lists windows of other
+desktops and displays on purpose, so you can reach them without a desktop switch first. Choose the row
+and macOS switches to that desktop.
 
 **Why is there no App Store version?** The App Sandbox blocks the window API that the
 app needs.
