@@ -59,7 +59,12 @@ scratch files"), not what to avoid.
 - **Hooks.** Run `scripts/install-hooks.sh` once after you clone.
 - **Functional style.** Pure logic in `Core/` with tests. Thin shell adapters.
 - **No secrets.** Keep team IDs, certificates, keys, and `.p8`/`.p12` files out
-  of git. `Local.xcconfig` is git-ignored.
+  of git. `Local.xcconfig` is git-ignored. Show the signing identity name, team
+  ID and certificate IDs only as counts or placeholders, in PRs, bd notes,
+  reports and local shell output (no task needs the value). Pipe a command that
+  can print them into `scripts/redact.sh`, or a log into `scripts/scan-log.sh`.
+  The guard plugin refuses `codesign -d*`, `security find-identity`,
+  `scripts/release.sh --dry-run` and `gh run view --log` without that pipe.
 - **Naming.** Display name is `MinimAltTab` (app bundle, menu, dialogs, README and docs prose,
   user-facing script messages). Technical names stay lowercase `minimalttab` (bundle ID, repo,
   targets, folders, Swift module, Logger subsystem, beads prefix). The Debug build adds the

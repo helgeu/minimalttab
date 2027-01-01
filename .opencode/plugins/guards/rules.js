@@ -10,6 +10,8 @@ export const MSG = {
   merge: "Use scripts/merge.sh <PR>.",
   tapMerge: "Tap merge needs -R helgeu/homebrew-tap and --match-head-commit <sha>.",
   pr: "Open a PR with scripts/pr.sh create --title <t> --body-file <f>, and change its body with scripts/pr.sh edit <pr> --body-file <f>. The body needs a \"## Acceptance\" section with \"- [x]\" items.",
+  identity:
+    "This command can print signing identity data (name, team ID, certificate hash). Pipe it into scripts/redact.sh, or into scripts/scan-log.sh - for a log, right after the command. Add 2>&1 first for codesign -d and release.sh, which print to stderr. Example: codesign -dvv <app> 2>&1 | scripts/redact.sh",
   tapOperand: "Tap merge takes one PR number or branch name, not a URL.",
   push: "Push your own branch. Main changes only through a merged PR.",
   load: "Run load only through scripts/load.sh <workers> <seconds>, after the owner says OK.",
@@ -165,7 +167,12 @@ export function tokenize(command) {
       if (c === "&" && command[i - 1] === ">") continue
       if (c === "|" && command[i - 1] === ">") continue
       const single = c === "&" && command[i + 1] !== "&" && command[i - 1] !== "&" && command[i + 1] !== ">"
+      const pipe = c === "|" && command[i + 1] !== "|"
       while (command[i + 1] === c && c !== ";" && c !== "\n") i++
+      if (pipe) {
+        push()
+        if (segments.at(-1).length) segments.at(-1).pipe = true
+      }
       if (single) {
         push()
         if (segments.at(-1).length) segments.at(-1).background = true
@@ -353,6 +360,38 @@ function checkGh(args) {
   return null
 }
 
+const REDACTOR = /(^|\/)scripts\/(redact|scan-log)\.sh$/
+const LOGS_ENDPOINT = /\/actions\/(runs|jobs)\/\d+\/logs\/?$/
+
+// Whether a command can print signing identity data. Returns { stderr } (true when the data goes to stderr) or null.
+function identityPrinter(name, args) {
+  const words = args.filter((a) => typeof a === "string").slice(1)
+  if (name === "codesign" && words.some((w) => w === "--display" || w.startsWith("--display=") || /^-[A-Za-z]*d[A-Za-z]*$/.test(w)))
+    return { stderr: true }
+  if (name === "security" && positionals(words)[0] === "find-identity") return { stderr: false }
+  if (name === "release.sh" && words.includes("--dry-run")) return { stderr: true }
+  if (name === "gh") {
+    const pos = positionals(words)
+    if (pos[0] === "run" && pos[1] === "view" && words.some((w) => w === "--log" || w === "--log-failed")) return { stderr: false }
+    if (pos[0] === "api" && words.some((w) => LOGS_ENDPOINT.test(w))) return { stderr: false }
+  }
+  return null
+}
+
+function mergesStderr(args) {
+  return args.some((a, i) => typeof a === "object" && a.redirect === ">&" && args[i + 1] === "1")
+}
+
+// The output must go straight into scripts/redact.sh or scripts/scan-log.sh.
+function redactedPipe(segments, index, printer, args) {
+  if (printer.stderr && !mergesStderr(args)) return false
+  const segment = segments[index]
+  const next = segments[index + 1]
+  if (!segment.pipe || !next) return false
+  const first = argv(next)[0]
+  return typeof first === "string" && REDACTOR.test(first)
+}
+
 function checkTmpWrite(args) {
   const redirects = []
   for (let i = 0; i < args.length; i++) {
@@ -440,7 +479,8 @@ function shellScript(args) {
 
 export function checkShell(command, roots = [], guard = null) {
   let dir = guard?.cwd
-  for (const segment of tokenize(command)) {
+  const segments = tokenize(command)
+  for (const [index, segment] of segments.entries()) {
     const args = argv(segment)
     if (!args.length) continue
     const name = typeof args[0] === "string" ? base(args[0]) : ""
@@ -463,6 +503,8 @@ export function checkShell(command, roots = [], guard = null) {
       const r = checkGh(args)
       if (r) return r
     }
+    const printer = identityPrinter(name, args)
+    if (printer && !redactedPipe(segments, index, printer, args)) return MSG.identity
     if (SEARCH_TOOLS.has(name)) {
       const r = checkSearch(name, args.slice(1), roots)
       if (r) return r

@@ -43,8 +43,13 @@ reviews your work.
    says why. Footers: `Refs: mtt-zp3.N` and `Agent-Role: implementer`
    (`git commit --trailer "Agent-Role: implementer"`). The `commit-msg` hook
    rejects a commit without the role trailer.
-4. Run `vale-commit origin/main..HEAD` if it is installed. Fix all findings.
-5. Let every hook run. If a hook fails, fix the cause.
+4. When the diff touches `project.yml`, `.github/workflows/*.yml`,
+   `scripts/release.sh` or `scripts/publish.sh`: build a local Release archive with
+   the `release.sh` arguments (`scripts/release.sh --skip-notarize --version 0.0.0 > build/scan.log 2>&1`;
+   nothing goes to Apple) and run `scripts/scan-log.sh build/scan.log`. Write the
+   counts in the PR body. Never print the log or a value of the identity.
+5. Run `vale-commit origin/main..HEAD` if it is installed. Fix all findings.
+6. Let every hook run. If a hook fails, fix the cause.
 
 ## Hand-off
 
