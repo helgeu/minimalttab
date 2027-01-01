@@ -9,6 +9,7 @@ export const MSG = {
   worktree: "Use scripts/worktree.sh <name>.",
   merge: "Use scripts/merge.sh <PR>.",
   tapMerge: "Tap merge needs -R helgeu/homebrew-tap and --match-head-commit <sha>.",
+  tapOperand: "Tap merge takes one PR number or branch name, not a URL.",
   push: "Push your own branch. Main changes only through a merged PR.",
   load: "Run load only through scripts/load.sh <workers> <seconds>, after the owner says OK.",
   background:
@@ -296,27 +297,39 @@ function hasMatchHead(words) {
   return false
 }
 
-// The word after `gh pr`, skipping -R/--repo (a persistent flag of `pr`, so `gh pr -R x merge` works).
-function prSubcommand(words) {
+const GH_VALUE_FLAGS = new Set(["-R", "--repo", "--match-head-commit", "-b", "--body", "-F", "--body-file", "-t", "--subject", "-A", "--author-email"])
+
+// The words that are not flags, or values of flags, in gh arguments. Flags can stand before `pr`, between `pr` and `merge`, and after it.
+function positionals(words) {
+  const out = []
   for (let i = 0; i < words.length; i++) {
     const a = words[i]
-    if (a === "-R" || a === "--repo") i++
-    else if (!a.startsWith("-")) return { sub: a, at: i }
+    if (a === "--") {
+      out.push(...words.slice(i + 1))
+      break
+    }
+    if (GH_VALUE_FLAGS.has(a)) i++
+    else if (/^-[A-Za-z]{2,}$/.test(a) && GH_VALUE_FLAGS.has("-" + a.at(-1))) i++
+    else if (!a.startsWith("-")) out.push(a)
   }
-  return { sub: undefined, at: -1 }
+  return out
 }
+
+// The operand of `gh pr merge` may be a number, a branch name, or missing. A URL makes gh ignore -R.
+const MERGE_OPERAND = /^[A-Za-z0-9._/-]+$/
+const badOperand = (operands) =>
+  operands.length > 1 || operands.some((o) => !MERGE_OPERAND.test(o) || o.includes("github.com"))
 
 function checkGh(args) {
   const rest = args.slice(1).filter((a) => typeof a === "string")
-  if (rest[0] === "pr") {
-    const { sub } = prSubcommand(rest.slice(1))
-    if (sub === "merge") {
-      const repos = repoFlags(rest.slice(1))
-      if (repos.length === 0 || repos.some((r) => r !== TAP_REPO)) return MSG.merge
-      return hasMatchHead(rest.slice(1)) ? null : MSG.tapMerge
-    }
+  const pos = positionals(rest)
+  if (pos[0] === "pr" && pos[1] === "merge") {
+    const repos = repoFlags(rest)
+    if (repos.length === 0 || repos.some((r) => r !== TAP_REPO)) return MSG.merge
+    if (badOperand(pos.slice(2))) return MSG.tapOperand
+    return hasMatchHead(rest) ? null : MSG.tapMerge
   }
-  if (rest[0] === "api" && rest.slice(1).some((a) => MERGE_ENDPOINT.test(a))) return MSG.merge
+  if (pos[0] === "api" && rest.some((a) => MERGE_ENDPOINT.test(a))) return MSG.merge
   return null
 }
 
