@@ -359,11 +359,29 @@ final class SwitcherTests: XCTestCase {
   }
 
   func testHeldEscapeRepeatDoesNotCancelNewPanelAndPassesThrough() {
-    let d = decide(.active(step: 1), .keyDown, [.option], key: esc, escPassed: true)
+    let d = decide(
+      .active(step: 1), .keyDown, [.option], key: esc, escPassed: true, isRepeat: true)
     XCTAssertFalse(d.swallow)
     XCTAssertEqual(d.events, [])
     XCTAssertFalse(d.swallowedEscDown)
     XCTAssertTrue(d.passedEscDown)
+  }
+
+  func testEscapeRepeatWithoutPassedMarkCancels() {
+    let d = decide(
+      .active(step: 1), .keyDown, [.option], key: esc, escPassed: false, isRepeat: true)
+    XCTAssertTrue(d.swallow)
+    XCTAssertEqual(d.events, [.reset])
+    XCTAssertTrue(d.swallowedEscDown)
+  }
+
+  func testNewEscapePressCancelsWhenPassedMarkIsStale() {
+    let d = decide(
+      .active(step: 1), .keyDown, [.option], key: esc, escPassed: true, isRepeat: false)
+    XCTAssertTrue(d.swallow)
+    XCTAssertEqual(d.events, [.reset])
+    XCTAssertTrue(d.swallowedEscDown)
+    XCTAssertFalse(d.passedEscDown)
   }
 
   func testHeldEscapeKeyUpPassesAndClearsMark() {
