@@ -115,6 +115,7 @@ EOF
       gh) cat >"$bin/gh" <<'EOF'
 #!/usr/bin/env bash
 echo "gh $*" >>"$STUB_LOG/argv.log"
+if [ "${1:-}" = "api" ] && [ -n "${STUB_NO_ENV:-}" ]; then exit 1; fi
 if [ "${1:-}" = "secret" ] && [ "${2:-}" = "set" ]; then
   cat >"$STUB_LOG/secret.$3"
   [ "${STUB_GH_FAIL:-}" = "$3" ] && exit 1
@@ -222,6 +223,13 @@ STUB_UNAME=Linux run pre-linux "" --dry-run
 expect_rc 1 "not macOS"
 expect_out "needs macOS" "not macOS"
 
+# ---- the release environment must exist before any change ----
+STUB_NO_ENV=1 run noenv ""
+expect_rc 1 "missing environment"
+expect_out "Environment \"release\" does not exist" "missing environment"
+expect_no_secrets "missing environment"
+[ -z "$(grep -E 'security (import|export)|genrsa' "$LOG/argv.log" || true)" ] || fail "missing environment: a change ran before the check"
+
 # ---- help and flags ----
 run help "" --help
 expect_rc 0 "help"
@@ -269,7 +277,12 @@ for secret in "$STUB_P12_PW" "B64DATA"; do
 done
 if grep -qF "$APP_PW" "$TMP/ok/out"; then fail "app-specific password in output"; fi
 if grep -q '^NOTE: the script added a private key' "$TMP/ok/out"; then fail "no key note on success"; fi
-grep -q 'gh secret set MACOS_CERT_P12_BASE64$' "$LOG/argv.log" || fail "gh argv shape"
+grep -q 'gh secret set MACOS_CERT_P12_BASE64 --env release$' "$LOG/argv.log" || fail "gh argv shape"
+for n in MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID APPLE_ID NOTARY_APP_PASSWORD; do
+  grep -q "gh secret set $n --env release\$" "$LOG/argv.log" || fail "$n is not set in the release environment"
+done
+[ "$(grep -c 'gh secret set' "$LOG/argv.log")" = "$(grep -c 'gh secret set .* --env release$' "$LOG/argv.log")" ] || fail "a secret was set outside the release environment"
+grep -q 'gh api repos/{owner}/{repo}/environments/release' "$LOG/argv.log" || fail "preflight did not check the environment"
 grep -q -- '-legacy' "$LOG/argv.log" || fail "OpenSSL 3 needs -legacy for pkcs12"
 if grep -Eq 'security import.* -P ' "$LOG/argv.log"; then fail "security import used -P"; fi
 if grep -Eq 'security import.* -f openssl' "$LOG/argv.log"; then fail "key import used -f openssl"; fi
