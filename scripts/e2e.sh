@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|diagnostics|panel|coverage|offspace|fullscreen-start|orderout|about|updates|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|diagnostics|panel|coverage|offspace|fullscreen-start|orderout|about|updates|update|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -46,6 +46,7 @@ die() {
 
 SHOT_KEYS_PID=""
 SCENARIO_TMP=""
+FEED_SERVER_PID=""
 
 # Stops the background key poster of the screenshot scenario by PID. The helper releases held keys.
 stop_shot_keys() {
@@ -60,6 +61,7 @@ cleanup() {
   stop_app_runs >/dev/null 2>&1 || true
   "$ROOT/scripts/fixture.sh" quit >/dev/null 2>&1 || true
   stop_second_fixture
+  stop_feed_server
   stop_own_instance >/dev/null 2>&1 || true
   [ -z "$SCENARIO_TMP" ] || rm -rf "$SCENARIO_TMP"
   release_run_lock
@@ -657,6 +659,150 @@ scenario_updates() {
   echo "e2e updates: PASS"
 }
 
+# Stops the local feed server of the `update` scenario by its recorded PID, only while that PID still runs python.
+stop_feed_server() {
+  local pid="$FEED_SERVER_PID"
+  [ -n "$pid" ] || return 0
+  FEED_SERVER_PID=""
+  if pid_alive "$pid" && ps -p "$pid" -o comm= 2>/dev/null | grep -qi python; then
+    terminate_pid "$pid" || true
+  fi
+}
+
+# Makes an ed25519 test key in Sparkle's seed file format. Prints the public key (base64).
+# PKCS#8 DER ends with the 32-byte seed; the public key in SPKI DER ends with its 32 bytes.
+# Usage: make_test_key <scratch-dir> <seed-file>
+make_test_key() {
+  openssl genpkey -algorithm ed25519 -out "$1/key.pem" 2>/dev/null || return 1
+  openssl pkey -in "$1/key.pem" -outform DER | tail -c 32 | base64 >"$2"
+  openssl pkey -in "$1/key.pem" -pubout -outform DER | tail -c 32 | base64
+  rm -f "$1/key.pem"
+}
+
+# Writes a test appcast with one item and signs it (item enclosure and feed) with a key file.
+# Usage: write_test_appcast <dir> <sparkle-bin> <key-file> <version> <base-url>
+write_test_appcast() {
+  local dir="$1" bin="$2" keyfile="$3" version="$4" url="$5" sig
+  mkdir -p "$dir"
+  printf 'test archive for the update e2e; never installed\n' >"$dir/update.zip"
+  sig="$("$bin/sign_update" --ed-key-file "$keyfile" "$dir/update.zip")"
+  cat >"$dir/appcast.xml" <<EOF2
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle">
+  <channel>
+    <title>MinimAltTab e2e test feed</title>
+    <sparkle:bundleIdentifier>io.github.helgeu.minimalttab.dev</sparkle:bundleIdentifier>
+    <item>
+      <title>$version</title>
+      <sparkle:version>$version</sparkle:version>
+      <sparkle:shortVersionString>$version</sparkle:shortVersionString>
+      <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+      <enclosure url="$url/update.zip" type="application/octet-stream" $sig/>
+    </item>
+  </channel>
+</rss>
+EOF2
+  "$bin/sign_update" --ed-key-file "$keyfile" "$dir/appcast.xml" >/dev/null
+}
+
+# One `--probe-update` run against a feed URL. Prints the app output; sets PROBE_RC.
+# Usage: probe_update <feed-url>
+probe_update() {
+  PROBE_RC=0
+  PROBE_OUT="$(run_as_app "$APP" --probe-update -MTTUpdateFeedURL "$1" 2>&1)" || PROBE_RC=$?
+  echo "  | ${PROBE_OUT//$'\n'/$'\n'  | }"
+}
+
+# Waits until the unified log has a line of our app with the text, since scenario start.
+# Usage: wait_app_log_line <text>
+wait_app_log_line() {
+  for _ in $(seq 1 20); do
+    if /usr/bin/log show --style compact --info --debug --start "$SCENARIO_START" \
+      --predicate "subsystem == \"io.github.helgeu.minimalttab\" AND process == \"MinimAltTab Dev\"" 2>/dev/null \
+      | grep -qF -- "$1"; then
+      return 0
+    fi
+    sleep 0.5
+  done
+  return 1
+}
+
+# A Debug build (CFBundleVersion 1) with a test public key finds a newer entry in a local signed appcast
+# and ignores an older one. The test key pair is made here, in $TMPDIR, and is deleted on exit.
+scenario_update() {
+  local bin="${SPARKLE_BIN:-$ROOT/build/SourcePackages/artifacts/sparkle/Sparkle/bin}" base pub port i
+  [ -x "$bin/sign_update" ] || die "update: $bin/sign_update not found (scripts/build.sh makes it)"
+  SCENARIO_TMP="$(mktemp -d "${TMPDIR:?}/mtt-update.XXXXXX")"
+  local tmp="$SCENARIO_TMP" keyfile="$SCENARIO_TMP/seed.txt"
+
+  echo "step 1: test key pair in a scratch folder"
+  pub="$(make_test_key "$tmp" "$keyfile")" || die "update: openssl cannot make an ed25519 key"
+
+  echo "step 2: build Debug with the test public key"
+  # shellcheck disable=SC2046
+  xcb -project minimalttab.xcodeproj -scheme minimalttab -configuration Debug \
+    $(extra_build_args) build MTT_TEST_ED_PUBLIC_KEY="$pub"
+  assert_eq "$(plutil -extract SUPublicEDKey raw "$APP/Contents/Info.plist")" "$pub" "SUPublicEDKey of the built app"
+  assert_eq "$(plutil -extract CFBundleVersion raw "$APP/Contents/Info.plist")" "1" "CFBundleVersion of the built app"
+
+  echo "step 3: signed appcasts (newer and older than the build)"
+  mkdir -p "$tmp/feed"
+  : >"$tmp/server.log"
+  python3 -u -m http.server 0 --bind 127.0.0.1 --directory "$tmp/feed" >"$tmp/server.log" 2>&1 &
+  FEED_SERVER_PID=$!
+  port=""
+  for i in $(seq 1 50); do
+    port="$(sed -n 's/^Serving HTTP on 127.0.0.1 port \([0-9]*\).*/\1/p' "$tmp/server.log")"
+    [ -n "$port" ] && break
+    sleep 0.1
+  done
+  [ -n "$port" ] || die "update: the feed server did not start: $(cat "$tmp/server.log")"
+  echo "feed server: pid $FEED_SERVER_PID, port $port"
+  write_test_appcast "$tmp/feed/new" "$bin" "$keyfile" 999999 "http://127.0.0.1:$port/new"
+  write_test_appcast "$tmp/feed/old" "$bin" "$keyfile" 0 "http://127.0.0.1:$port/old"
+  make_test_key "$tmp" "$tmp/other-seed.txt" >/dev/null || die "update: openssl cannot make a second key"
+  write_test_appcast "$tmp/feed/foreign" "$bin" "$tmp/other-seed.txt" 999999 "http://127.0.0.1:$port/foreign"
+  base="http://127.0.0.1:$port"
+
+  echo "step 4: with automatic checks off and no probe, a 10 s run logs no update.check and sends no request"
+  START_INSTANCE_ARGS=(-MTTUpdateFeedURL "$base/new/appcast.xml")
+  start_instance >/dev/null
+  START_INSTANCE_ARGS=()
+  local app_pid
+  app_pid="$(recorded_instance)"
+  sleep 10
+  soft_eq "$(telemetry_log "$app_pid" | grep -c 'evt=app.started' || true)" "1" "the app started (control)"
+  soft_eq "$(telemetry_log "$app_pid" | grep -c 'evt=update.disabled' || true)" "0" "the updater was on (no update.disabled)"
+  soft_eq "$(telemetry_log "$app_pid" | grep -c 'evt=update\.' || true)" "0" "update lines in a run without probe"
+  soft_eq "$(grep -c 'GET ' "$tmp/server.log" || true)" "0" "requests to the feed server without probe"
+  stop_own_instance >/dev/null
+
+  echo "step 5: --probe-update with a newer entry"
+  probe_update "$base/new/appcast.xml"
+  soft_eq "$PROBE_RC" "0" "probe exit code (newer entry)"
+  case "$PROBE_OUT" in *"evt=update.found version=999999"*) echo "  ok: update.found version=999999" ;; *) soft_eq "missing" "evt=update.found version=999999" "probe output (newer entry)" ;; esac
+  case "$PROBE_OUT" in *"evt=update.check"*) echo "  ok: update.check" ;; *) soft_eq "missing" "evt=update.check" "probe output (newer entry)" ;; esac
+  wait_app_log_line "evt=update.found version=999999" || soft_eq "missing" "evt=update.found in the unified log" "log (newer entry)"
+  soft_eq "$(grep -c 'GET /new/appcast.xml' "$tmp/server.log" || true)" "1" "requests for the new appcast"
+
+  echo "step 6: --probe-update with an older entry"
+  probe_update "$base/old/appcast.xml"
+  soft_eq "$PROBE_RC" "0" "probe exit code (older entry)"
+  case "$PROBE_OUT" in *"evt=update.none"*) echo "  ok: update.none" ;; *) soft_eq "missing" "evt=update.none" "probe output (older entry)" ;; esac
+  case "$PROBE_OUT" in *"evt=update.found"*) soft_eq "found" "no update.found" "probe output (older entry)" ;; esac
+  wait_app_log_line "evt=update.none" || soft_eq "missing" "evt=update.none in the unified log" "log (older entry)"
+
+  echo "step 7: --probe-update with a newer entry that another key signed (the signature check is on)"
+  probe_update "$base/foreign/appcast.xml"
+  soft_eq "$PROBE_RC" "1" "probe exit code (foreign signature)"
+  case "$PROBE_OUT" in *"evt=update.failed code=other:1000"*) echo "  ok: update.failed code=other:1000" ;; *) soft_eq "missing" "evt=update.failed code=other:1000" "probe output (foreign signature)" ;; esac
+  case "$PROBE_OUT" in *"evt=update.found"*) soft_eq "found" "no update.found" "probe output (foreign signature)" ;; esac
+
+  stop_feed_server
+  [ "$FAILURES" -eq 0 ] || die "update: $FAILURES failed checks"
+  echo "e2e update: PASS"
+}
+
 scenario_telemetry() {
   start_instance_ready
   local app_pid lines
@@ -1200,8 +1346,8 @@ scenario_screenshot() {
 
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | diagnostics | panel | coverage | offspace | fullscreen-start | orderout | about | updates | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, diagnostics, panel, coverage, offspace, fullscreen-start, orderout, about, updates, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | diagnostics | panel | coverage | offspace | fullscreen-start | orderout | about | updates | update | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, diagnostics, panel, coverage, offspace, fullscreen-start, orderout, about, updates, update, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

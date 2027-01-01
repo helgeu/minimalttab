@@ -23,7 +23,9 @@ final class TelemetryTests: XCTestCase {
       .focusTargetGone(pid: Pid(7)),
       .permissionChanged(allowed: true), .settingsOpenFailed,
       .loginItemFailed(code: ErrorCode(domain: .serviceManagement, code: 1)),
-      .updateDisabled(reason: .noFeed), .statusIconFallback,
+      .updateDisabled(reason: .noFeed), .updateCheck,
+      .updateFound(version: AppVersion("999999")), .updateNone,
+      .updateFailed(code: ErrorCode(domain: .other, code: 4)), .statusIconFallback,
       .cacheStarted(apps: Count(4)),
       .cacheSnapshot(
         total: Count(5), apps: Count(2),
@@ -60,7 +62,7 @@ final class TelemetryTests: XCTestCase {
       .switchEnd, .focus,
       .focusObserved,
       .focusTargetGone, .permissionChanged, .settingsOpenFailed, .loginItemFailed,
-      .updateDisabled, .statusIconFallback:
+      .updateDisabled, .updateCheck, .updateFound, .updateNone, .updateFailed, .statusIconFallback:
       break
     }
   }

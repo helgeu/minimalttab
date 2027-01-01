@@ -270,11 +270,13 @@ own_binary_instance() {
 # Start the Debug app with `open` and record its PID. Needs the run lock.
 # `open` keeps LaunchServices permission behaviour, so we cannot get the PID
 # directly. We accept only a PID that runs our own binary path.
+# A caller sets START_INSTANCE_ARGS (an array) to pass launch arguments to the app.
+START_INSTANCE_ARGS=()
 start_instance() {
   local pid=""
   require_no_foreign_instance
   stop_own_instance
-  open "$APP"
+  if [ "${#START_INSTANCE_ARGS[@]}" -gt 0 ]; then open "$APP" --args "${START_INSTANCE_ARGS[@]}"; else open "$APP"; fi
   for _ in $(seq 1 50); do
     pid="$(own_binary_instance)"
     [ -n "$pid" ] && break

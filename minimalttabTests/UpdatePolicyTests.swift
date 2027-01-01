@@ -8,9 +8,11 @@ final class UpdatePolicyTests: XCTestCase {
   private func decide(
     bundleID: String? = "io.github.helgeu.minimalttab",
     feed: String? = "https://example.test/a.xml",
-    key: String? = "key", flavour: BuildFlavour = .release
+    key: String? = "key", flavour: BuildFlavour = .release, debugFeedOverride: Bool = false
   ) -> UpdatePolicy {
-    UpdatePolicy.decide(bundleID: bundleID, feedURL: feed, publicKey: key, flavour: flavour)
+    UpdatePolicy.decide(
+      bundleID: bundleID, feedURL: feed, publicKey: key, flavour: flavour,
+      debugFeedOverride: debugFeedOverride)
   }
 
   func testDebugFlavourIsDisabled() {
@@ -38,5 +40,21 @@ final class UpdatePolicyTests: XCTestCase {
 
   func testReleaseWithFeedAndKeyIsEnabled() {
     XCTAssertEqual(decide(), .enabled)
+  }
+
+  func testDebugFlavourWithFeedOverrideNeedsFeedAndKey() {
+    let dev = release + ".dev"
+    XCTAssertEqual(decide(bundleID: dev, flavour: .debug, debugFeedOverride: true), .enabled)
+    XCTAssertEqual(
+      decide(bundleID: dev, key: "", flavour: .debug, debugFeedOverride: true), .disabled(.noKey))
+    XCTAssertEqual(
+      decide(bundleID: dev, feed: "", flavour: .debug, debugFeedOverride: true),
+      .disabled(.noFeed))
+  }
+
+  func testReleaseFlavourIgnoresFeedOverride() {
+    XCTAssertEqual(
+      decide(bundleID: release + ".dev", flavour: .release, debugFeedOverride: true),
+      .disabled(.debugBuild))
   }
 }

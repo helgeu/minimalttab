@@ -141,7 +141,7 @@ let hotkey = HotkeyTap(report: HotkeyObserver.report(by: sink))
 | Switcher panel (`SwitcherController`) | `cache.snapshot`, `panel.shown` (issue 1); intervals `list`, `render`, `switch` end (issue 2) |
 | Focus (`WindowFocuser`) | `focus`, `focus.target.gone` |
 | Permission, login item | `permission.changed`, `settings.open.failed`, `login.item.failed` |
-| Updater (`Updater`) | `update.disabled` |
+| Updater (`Updater`) | `update.disabled`, `update.check`, `update.found`, `update.none`, `update.failed` |
 | Status item (`AppDelegate`) | `status.icon.fallback` |
 
 Some adapters are classes with callbacks. Two patterns are allowed. If the
@@ -184,6 +184,10 @@ Copy diagnostics.
 | `tap.disabled` | error | `reason` (`timeout`, `user_input`) | macOS disabled the tap (Q3) |
 | `tap.stopped` | notice | none | Event tap removed |
 | `update.disabled` | notice | `reason` (`debug_build`, `no_feed`, `no_key`) | The updater did not start at launch (`UpdatePolicy`) |
+| `update.check` | notice | none | Sparkle loaded an appcast (the updater asked the feed) |
+| `update.found` | notice | `version` | The feed has a valid newer update. `version` is the display version of the entry |
+| `update.none` | notice | none | The feed has no newer update |
+| `update.failed` | error | `code` (`ErrorCode`) | A check ended with an error (no feed, bad signature, network). A check with no update is `update.none`, never `update.failed` |
 | `status.icon.fallback` | error | none | The dog face image failed to load; the item shows the system symbol |
 | `hotkey.effect` | notice | `kind` (`show`, `select`, `commit`, `hide`), `step` (not for `hide`) | The tap sent one effect to the switcher |
 | `switch.end` | notice | `outcome` (`shown`, `cancelled`, `superseded`), `ms` | The `switch` interval ended. `ms` runs from the Option+Tab key-down to the end. Q2 uses only `outcome=shown`. `OSLogStore` returns no signposts, so the fold reads this line |
