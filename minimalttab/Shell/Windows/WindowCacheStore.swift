@@ -15,15 +15,23 @@ final class WindowCacheStore {
   private var seeded = false
   private var runGeneration = RunGeneration()
   private let privateAX: PrivateAX
+  private let frontmostPid: @MainActor () -> Int32?
   private var hiddenScanPending = false
   private var hiddenScanForgetsGhosts = false
   private static let seedDeadlineSeconds: TimeInterval = 3
   /// Triggers inside this time give one scan.
   private static let hiddenScanDelay: DispatchTimeInterval = .milliseconds(400)
 
-  init(observer: WindowCacheObserver = .silent, privateAX: PrivateAX = .live) {
+  /// `frontmostPid` names the front app. A test passes its own, so it needs no real front app.
+  init(
+    observer: WindowCacheObserver = .silent, privateAX: PrivateAX = .live,
+    frontmostPid: @escaping @MainActor () -> Int32? = {
+      NSWorkspace.shared.frontmostApplication?.processIdentifier
+    }
+  ) {
     self.observer = observer
     self.privateAX = privateAX
+    self.frontmostPid = frontmostPid
   }
 
   /// Safe to call many times. Call it only when the permission is allowed.
@@ -215,7 +223,7 @@ final class WindowCacheStore {
   /// A focus result from a worker of an older run, or of a non-frontmost app, does nothing.
   func deliverFocus(run: Int, pid: Int32, id: UInt64?, center: CGPoint?) {
     guard runGeneration.isCurrent(run) else { return }
-    guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return }
+    guard frontmostPid() == pid else { return }
     applyFocus(pid: pid, id: id, center: center)
   }
 
