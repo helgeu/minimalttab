@@ -14,7 +14,7 @@ bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 R="$TMP/repo"
 mkdir -p "$R/scripts" "$R/.opencode/plugins/guards"
 cp "$HERE/../check.sh" "$HERE/../lib.sh" "$R/scripts/"
-for s in gen format build build-harness test check-guards check-union-dupes gitleaks-tree; do
+for s in gen format build build-harness test warning-gate check-guards check-union-dupes gitleaks-tree; do
   printf '#!/usr/bin/env bash\nexit 0\n' >"$R/scripts/$s.sh"
 done
 mkdir "$TMP/bin"
@@ -22,6 +22,7 @@ printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/bin/gitleaks"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/bin/shellcheck"
 printf '#!/usr/bin/env bash\nexit 0\n' >"$TMP/bin/node"
 chmod +x "$R"/scripts/*.sh "$TMP"/bin/*
+echo "build/" >"$R/.gitignore"
 export PATH="$TMP/bin:$PATH"
 git -C "$R" init -q
 git -C "$R" -c user.name=t -c user.email=t@t add -A

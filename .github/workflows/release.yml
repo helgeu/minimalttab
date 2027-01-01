@@ -129,13 +129,16 @@ jobs:
       - name: Build, sign, notarize, staple
         run: |
           set -euo pipefail
-          scripts/release.sh --version "$VERSION" --build "$(git rev-list --count HEAD)" --keychain "$KEYCHAIN_PATH"
-          # release.sh checks the app inside the dmg; check the dmg itself again.
-          dmg="build/release/MinimAltTab-$VERSION.dmg"
-          codesign -vvv --strict "$dmg"
-          xcrun stapler validate "$dmg"
-          spctl -a -t open --context context:primary-signature -v "$dmg"
-          (cd build/release && shasum -a 256 -c "MinimAltTab-$VERSION.dmg.sha256")
+          # The output also goes to a file that the next scan step reads. The file stays on the runner.
+          {
+            scripts/release.sh --version "$VERSION" --build "$(git rev-list --count HEAD)" --keychain "$KEYCHAIN_PATH"
+            # release.sh checks the app inside the dmg; check the dmg itself again.
+            dmg="build/release/MinimAltTab-$VERSION.dmg"
+            codesign -vvv --strict "$dmg"
+            xcrun stapler validate "$dmg"
+            spctl -a -t open --context context:primary-signature -v "$dmg"
+            (cd build/release && shasum -a 256 -c "MinimAltTab-$VERSION.dmg.sha256")
+          } 2>&1 | tee "$RUNNER_TEMP/release-build.log"
         env:
           VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
       - name: Build release notes
@@ -147,6 +150,20 @@ jobs:
         env:
           VERSION: ${{ steps.gitversion.outputs.majorMinorPatch }}
           SPARKLE_ED_PRIVATE_KEY: ${{ secrets.SPARKLE_ED_PRIVATE_KEY }}
+      - name: Scan the build log for the signing identity
+        if: always()
+        run: |
+          set -euo pipefail
+          log="$RUNNER_TEMP/release-build.log"
+          if [ ! -f "$log" ]; then
+            echo "no build log: the build step did not run"
+            exit 0
+          fi
+          args=()
+          if [ -n "${KEYCHAIN_PATH:-}" ]; then args+=(--keychain "$KEYCHAIN_PATH"); fi
+          scripts/scan-log.sh "${args[@]}" "$log"
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

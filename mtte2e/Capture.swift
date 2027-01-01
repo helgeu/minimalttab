@@ -34,7 +34,10 @@ func runCapture(_ args: [String]) throws {
           + "Privacy & Security, Screen & System Audio Recording\n").utf8))
     finish(captureNotGrantedCode)
   }
-  _ = NSApplication.shared  // connects to the window server; ScreenCaptureKit asserts without it
+  // Connects to the window server; ScreenCaptureKit asserts without it. `main.swift` calls this
+  // function on the main thread, which `assumeIsolated` checks. Do not mark the function
+  // `@MainActor`: the `Task` below would then wait for the main thread that waits for it.
+  MainActor.assumeIsolated { _ = NSApplication.shared }
   let windowID = value(of: "--window-id").flatMap { UInt32($0) }
   let pid = requestedPid
   let box = CaptureBox()

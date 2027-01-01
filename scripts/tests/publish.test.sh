@@ -54,21 +54,25 @@ LOG='printf "%s\n" "$(basename "$0") $*" >>"$STUB_LOG"'
 stub git "$LOG
 case \"\$*\" in
   *merge-base*) [ -z \"\${STUB_NOT_ON_MAIN:-}\" ] ;;
-  *ls-remote*) [ -n \"\${STUB_TAG_EXISTS:-}\" ] ;;
+  *ls-remote*) if [ -n \"\${STUB_TAG_EXISTS:-}\" ]; then exit 0; elif [ -n \"\${STUB_TAG_ERROR:-}\" ]; then echo 'fatal: unable to access origin' >&2; exit 128; else exit 2; fi ;;
   *' show '*) [ -z \"\${STUB_COMMITTED_NOTES:-}\" ] || printf '%s\\n' \"\$STUB_COMMITTED_NOTES\" ;;
 esac"
 stub gh "$LOG
 case \"\$1 \$2\" in
-  'run view') echo '$ok_json' ;;
+  'run view') if [ -n \"\${STUB_RUN_JSON:-}\" ]; then echo \"\$STUB_RUN_JSON\"; else echo '$ok_json'; fi ;;
   'run download')
     while [ \$# -gt 0 ]; do if [ \"\$1\" = -D ]; then d=\$2; fi; shift; done
     mkdir -p \"\$d/MinimAltTab-1.2.3\"
-    echo dmg >\"\$d/MinimAltTab-1.2.3/MinimAltTab-1.2.3.dmg\"
-    (cd \"\$d/MinimAltTab-1.2.3\" && shasum -a 256 MinimAltTab-1.2.3.dmg >MinimAltTab-1.2.3.dmg.sha256)
+    n=\"\${STUB_DMG_NAME:-MinimAltTab-1.2.3.dmg}\"
+    echo dmg >\"\$d/MinimAltTab-1.2.3/\$n\"
+    (cd \"\$d/MinimAltTab-1.2.3\" && shasum -a 256 \"\$n\" >\"\$n.sha256\")
     cp \"\${STUB_APPCAST:-$TMP/good.xml}\" \"\$d/MinimAltTab-1.2.3/appcast.xml\"
     if [ -n \"\${STUB_NO_APPCAST:-}\" ]; then rm \"\$d/MinimAltTab-1.2.3/appcast.xml\"; fi
     if [ -n \"\${STUB_BAD_SUM:-}\" ]; then echo 'bad' >\"\$d/MinimAltTab-1.2.3/MinimAltTab-1.2.3.dmg\"; fi ;;
-  'release view') [ -n \"\${STUB_RELEASE_EXISTS:-}\" ] ;;
+  'release view')
+    if [ -n \"\${STUB_RELEASE_EXISTS:-}\" ]; then exit 0; fi
+    if [ -n \"\${STUB_RELEASE_ERROR:-}\" ]; then echo 'error connecting to api.github.com' >&2; exit 1; fi
+    echo 'release not found' >&2; exit 1 ;;
 esac"
 
 stub hdiutil "$LOG
@@ -110,6 +114,42 @@ eq "$RC" 1 "existing release exit"; contains "$OUTTXT" "already exists" "existin
 lacks "$CALLS" "release create" "no second release"
 run_publish env STUB_TAG_EXISTS=1 "$SCRIPT" --run 42
 eq "$RC" 1 "existing tag exit"; lacks "$CALLS" "release create" "no release over an existing tag"
+
+# A failed lookup is an error, not "absent" (mtt-ac2.3 NIT 1)
+run_publish env STUB_RELEASE_ERROR=1 "$SCRIPT" --run 42
+eq "$RC" 1 "release lookup error exit"; contains "$OUTTXT" "cannot look up release v1.2.3" "release lookup error message"
+contains "$OUTTXT" "error connecting to api.github.com" "release lookup error shows the cause"
+lacks "$CALLS" "release create" "no release after a failed release lookup"
+run_publish env STUB_TAG_ERROR=1 "$SCRIPT" --run 42
+eq "$RC" 1 "tag lookup error exit"; contains "$OUTTXT" "cannot look up tag v1.2.3 on origin" "tag lookup error message"
+lacks "$CALLS" "release create" "no release after a failed tag lookup"
+run_publish env STUB_RELEASE_ERROR=1 "$SCRIPT" --run 42 --dry-run
+eq "$RC" 1 "release lookup error exit in a dry run"
+
+# Refusals through the full script (mtt-ac2.3 NIT 3): the function tests above are not enough
+# when the script stops calling the function, so each refusal also runs the whole script.
+full_refusal() { # $1 = label, $2 = message part; env for the stubs comes from the caller via env
+  eq "$RC" 1 "$1 exit (full script)"; contains "$OUTTXT" "$2" "$1 message (full script)"
+  lacks "$CALLS" "release create" "no release for $1 (full script)"
+}
+run_publish env STUB_RUN_JSON="${ok_json/\"workflowName\":\"Release\"/\"workflowName\":\"CI\"}" "$SCRIPT" --run 42
+full_refusal "other workflow" "not 'Release'"
+run_publish env STUB_RUN_JSON="${ok_json/\"headBranch\":\"main\"/\"headBranch\":\"x\"}" "$SCRIPT" --run 42
+full_refusal "other branch" "not main"
+run_publish env STUB_RUN_JSON="${ok_json/\"conclusion\":\"success\"/\"conclusion\":\"failure\"}" "$SCRIPT" --run 42
+full_refusal "failed run" "not completed/success"
+run_publish env STUB_RUN_JSON="${ok_json/\"headSha\":\"$SHA\"/\"headSha\":\"abc\"}" "$SCRIPT" --run 42
+full_refusal "no commit sha" "no commit sha"
+run_publish env STUB_DMG_NAME=MinimAltTab-1.2.3-unnotarized.dmg "$SCRIPT" --run 42
+full_refusal "unnotarized dmg name" "unexpected dmg name"
+run_publish env STUB_NOT_ON_MAIN=1 "$SCRIPT" --run 42 --dry-run
+full_refusal "commit not on main (dry run)" "not on origin/main"
+run_publish env STUB_BUILD=99 "$SCRIPT" --run 42
+full_refusal "build number differs from the appcast" "sparkle:version is '77', the app build is '99'"
+run_publish env STUB_RELEASE_EXISTS=1 "$SCRIPT" --run 42 --dry-run
+full_refusal "existing release (dry run)" "already exists"
+run_publish env STUB_TAG_EXISTS=1 "$SCRIPT" --run 42
+full_refusal "existing tag" "already exists on origin"
 
 # Appcast checks
 run_publish "$SCRIPT" --run 42
