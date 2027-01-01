@@ -87,7 +87,7 @@ enum AXNotificationName: String, CaseIterable, Sendable {
 }
 
 enum TelemetryLevel: Sendable {
-  case debug, info, notice, error
+  case debug, notice, error
 }
 
 enum IntervalName: String, CaseIterable, Sendable {
@@ -111,6 +111,11 @@ enum SwitchOutcome: String, CaseIterable, Sendable {
 enum WindowNumberSupport: String, CaseIterable, Sendable {
   case available
   case missing
+}
+
+enum HiddenFocusResult: String, CaseIterable, Sendable {
+  case focused
+  case gaveUp = "gave_up"
 }
 
 /// Dotted version numbers, for example `1.2.3`.

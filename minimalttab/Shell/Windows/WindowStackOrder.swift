@@ -32,4 +32,22 @@ enum WindowStackOrder {
     }
     return counts
   }
+
+  /// Every row of the system window list, on any Space and in any layer. The caller filters
+  /// (`HiddenWindowDemand.candidates`). It needs no Screen Recording permission: it reads
+  /// only numbers, owners, layers and sizes.
+  static func systemRows() -> [SystemWindowRow] {
+    guard let list = CGWindowListCopyWindowInfo([.optionAll], kCGNullWindowID) as? [[String: Any]]
+    else { return [] }
+    return list.compactMap { entry in
+      guard let number = entry[kCGWindowNumber as String] as? UInt32,
+        let pid = entry[kCGWindowOwnerPID as String] as? Int32,
+        let layer = entry[kCGWindowLayer as String] as? Int,
+        let bounds = entry[kCGWindowBounds as String] as? [String: Double]
+      else { return nil }
+      return SystemWindowRow(
+        number: number, pid: pid, layer: layer, width: bounds["Width"] ?? 0,
+        height: bounds["Height"] ?? 0)
+    }
+  }
 }

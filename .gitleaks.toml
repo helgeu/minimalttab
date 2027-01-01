@@ -11,4 +11,8 @@ keywords = ["begin private key"]
 [[allowlists]]
 description = "Sparkle SUPublicEDKey (public key)"
 regexTarget = "match"
-regexes = ['''MTT_SU_PUBLIC_ED_KEY: "CzaJbXj2oPkzTP50OTfaLKupzo08WIzAPpMs2e73d7Q="''']
+# The first entry is the current key. The second is the rotated-out key: git history still holds it.
+regexes = [
+  '''MTT_SU_PUBLIC_ED_KEY: "La/fTnyjvNCouBsGhC9/Diqw19MKzv/jgQrNR4mYFRc="''',
+  '''MTT_SU_PUBLIC_ED_KEY: "CzaJbXj2oPkzTP50OTfaLKupzo08WIzAPpMs2e73d7Q="''',
+]

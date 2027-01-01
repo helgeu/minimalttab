@@ -61,9 +61,10 @@ and does no I/O. Protocols mark the core/shell seams. Effects are data.
     It logs the pre-built line as `logger.log(level: e.level,
     "\(e.message, privacy: .public)")`. Without `.public`, `log show` shows
     `<private>` for the whole line outside a debugger.
-  - `TelemetrySink.recording`: a test sink that appends to an array.
   - `LogStoreReader`: reads `OSLogStore` and returns `[TelemetryRecord]`.
   - The decorators, one per adapter.
+- **Tests** hold `TelemetrySink.recording(into:)`, a sink that appends to arrays
+  (`minimalttabTests/TelemetrySinkRecording.swift`).
 
 Reason: the event values and the fold are pure and need unit tests, so they
 belong in Core. Writing to the log is I/O, so the sink belongs in Shell.
@@ -92,7 +93,7 @@ text:
 | `AXCode` | `Int32` | `AXError.rawValue` |
 | `AppName` | app display name | `AppName(_ app: RunningAppRecord)` only |
 | `TapDisabledReason`, `SwitchOutcome`, `AXNotificationName` | `enum` | fixed cases |
-| `AppVersion`, `OSVersion` | version numbers (`Int` parts) | `Bundle.main`, `ProcessInfo.operatingSystemVersion` |
+| `AppVersion` | version numbers (`Int` parts) | `Bundle.main`, `ProcessInfo.operatingSystemVersion` |
 | `[PidCount]`, `[Pid]` | lists of the above | |
 
 Rules:
@@ -128,8 +129,8 @@ composition root see `TelemetrySink`.
 ```swift
 // App/AppDelegate.swift (composition root)
 let sink = TelemetrySink.os
-let reader = WindowReader.live.observed(by: sink)
-let tap = HotkeyTap(onEvent: handle).observed(by: sink)
+let windowCache = WindowCacheStore(observer: WindowCacheObserver.silent.observed(by: sink))
+let hotkey = HotkeyTap(report: HotkeyObserver.report(by: sink))
 ```
 
 | Adapter | Decorator records |
@@ -193,6 +194,8 @@ Copy diagnostics.
 | `settings.open.failed` | error | none | System Settings did not open |
 | `login.item.failed` | error | `code` (`ErrorCode`) | SMAppService change failed |
 | `space.changed` | notice | `apps` | Active Space changed. Every app worker reads its window list again (`apps`: worker count). No titles. The app activation also reads the activated app again (mtt-bom.4) |
+| `hidden.scan` | notice | `pids`, `windows`, `ms` | One pass that looked for windows that no public window list gave (mtt-bom.15). `pids`: apps that scanned, `windows`: windows found, `ms`: time of the whole pass. Logged only when an app scanned. Triggers: app start or launch, active Space change, app activation; one pass per 400 ms. No titles |
+| `hidden.focus` | notice | `pid`, `outcome` (`focused`, `gave_up`), `attempt` | End of the focus of a window that only the private call gave (second stage, up to 3 attempts, mtt-bom.15) |
 | `cache.seeded` | notice | `on_screen`, `numbers` (`available`, `missing`) | Start-up order seeded once |
 
 `debug` lines (per-change cache updates) have the names `cache.change` (`total`)

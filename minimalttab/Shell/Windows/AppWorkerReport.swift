@@ -13,6 +13,7 @@ enum AppWorkerSignal: Equatable, Sendable {
   case unresponsive(code: Int32)
   case responsive
   case focusTargetGone
+  case hiddenFocus(HiddenFocusPlan.Outcome)
 }
 
 typealias AppWorkerReport = @Sendable (AppWorkerSignal) -> Void
@@ -73,6 +74,10 @@ enum AppWorkerObserver {
         sink.event(.axResponsive(pid: pid))
       case .focusTargetGone:
         sink.event(.focusTargetGone(pid: pid))
+      case .hiddenFocus(.focused(let attempts)):
+        sink.event(.hiddenFocus(pid: pid, outcome: .focused, attempt: Count(attempts)))
+      case .hiddenFocus(.gaveUp(let attempts)):
+        sink.event(.hiddenFocus(pid: pid, outcome: .gaveUp, attempt: Count(attempts)))
       }
     }
   }

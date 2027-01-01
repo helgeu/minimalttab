@@ -5,7 +5,8 @@ This is the target design. Update it when a step changes the design.
 ## Principle: functional core, imperative shell
 
 - **Core (pure):** value types and pure functions. It imports Foundation
-  only (no AppKit, no AX); it holds no globals and does no I/O. Unit tests cover
+  only (no AppKit, no AX), plus CoreGraphics for one geometry type
+  (`UpdateDotPlacement`); it holds no globals and does no I/O. Unit tests cover
   all of it.
 - **Shell (effects):** thin adapters that talk to macOS. They turn OS callbacks
   into core events and run the effects that the core returns. Keep logic out of
@@ -21,13 +22,14 @@ OS callback ──► Event ──► reduce(State, Event) ──► (State, [Ef
 
 | Folder | Kind | Content |
 |---|---|---|
-| `Core/` | pure | `PermissionState`, `PermissionPane`, `Permission`; `SwitcherState`, `SwitcherEvent`, `SwitcherEffect`, `reduce`; `WindowInfo`; `MRUList` (touch, remove, reconcile); `WindowCache.orderedWindows`; window filter; `SwitcherList` (panel model, commit target; the list is `orderedWindows`); `focusPlan`; seeding/merge functions |
+| `Core/` | pure | `PermissionState`, `PermissionPane`, `Permission`; `SwitcherState`, `SwitcherEvent`, `SwitcherEffect`, `reduce`; `WindowInfo`; `MRUList` (touch, remove, reconcile); `WindowCache.orderedWindows`; window filter; `SwitcherList` (panel model, commit target; the list is `orderedWindows`); `focusPlan`; `HiddenWindowScan`, `HiddenWindowState`, `HiddenFocusPlan` (scan plan, acceptance rule, per-app map, focus retry plan for windows that only the private call gives); seeding/merge functions; `Core/Telemetry/` (event values, log line format, diagnostics text) |
 | `Shell/Hotkey/` | effect | `CGEventTap` adapter. Maps key events to `SwitcherEvent`. Decides only "swallow or pass". |
 | `Shell/Windows/` | effect | AX enumeration, `AXObserver` setup, AX timeout, window cache store |
-| `Shell/Private/` | effect | The only file that uses `_AXUIElementGetWindow` |
+| `Shell/Private/` | effect | `PrivateAX.swift`: the only file that names a private symbol (`_AXUIElementGetWindow`, `_AXUIElementCreateWithRemoteToken`) or calls `dlsym`. It has a banner at the top and exposes the typed `PrivateAX` API. Only files that `scripts/private-symbols.txt` lists may do this; `scripts/check-private-symbols.sh` (run by `scripts/check-guards.sh`) enforces it |
 | `Shell/Focus/` | effect | Unhide, un-minimize, raise, activate |
-| `Shell/UI/` | effect | Status item menu, switcher `NSPanel` |
-| `Shell/System/` | effect | Accessibility permission (`PermissionMonitor`), `SMAppService` login item |
+| `Shell/UI/` | effect | Status item menu, switcher `NSPanel`, row icon cache, About panel, display provider |
+| `Shell/System/` | effect | Accessibility permission (`PermissionMonitor`), `SMAppService` login item, Sparkle updater (`Updater`) |
+| `Shell/Telemetry/` | effect | `TelemetrySink` (the only `Logger` and `OSSignposter` user) and the decorators that record events (`docs/OBSERVABILITY.md`) |
 | `App/` | wiring | App entry point. Builds the store and connects adapters. |
 
 Tests live in `minimalttabTests/` and target `Core/` first.

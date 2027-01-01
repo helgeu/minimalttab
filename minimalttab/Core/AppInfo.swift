@@ -6,16 +6,19 @@ struct AboutLink: Equatable {
 }
 
 enum AppInfo {
+  static let versionKey = "CFBundleShortVersionString"
+  static let buildKey = "CFBundleVersion"
+
   static func versionString(from info: [String: Any]?) -> String {
-    (info?["CFBundleShortVersionString"] as? String).map { "v\($0)" } ?? "unknown"
+    (info?[versionKey] as? String).map { "v\($0)" } ?? "unknown"
   }
 
   static func version(from info: [String: Any]?) -> String {
-    info?["CFBundleShortVersionString"] as? String ?? "unknown"
+    info?[versionKey] as? String ?? "unknown"
   }
 
   static func build(from info: [String: Any]?) -> String {
-    info?["CFBundleVersion"] as? String ?? "unknown"
+    info?[buildKey] as? String ?? "unknown"
   }
 
   static let repositoryURL = URL(string: "https://github.com/helgeu/minimalttab")!

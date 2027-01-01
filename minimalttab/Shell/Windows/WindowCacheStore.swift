@@ -14,10 +14,16 @@ final class WindowCacheStore {
   private var awaitingFirstRead: Set<Int32> = []
   private var seeded = false
   private var runGeneration = RunGeneration()
+  private let privateAX: PrivateAX
+  private var hiddenScanPending = false
+  private var hiddenScanForgetsGhosts = false
   private static let seedDeadlineSeconds: TimeInterval = 3
+  /// Triggers inside this time give one scan.
+  private static let hiddenScanDelay: DispatchTimeInterval = .milliseconds(400)
 
-  init(observer: WindowCacheObserver = .silent) {
+  init(observer: WindowCacheObserver = .silent, privateAX: PrivateAX = .live) {
     self.observer = observer
+    self.privateAX = privateAX
   }
 
   /// Safe to call many times. Call it only when the permission is allowed.
@@ -70,6 +76,8 @@ final class WindowCacheStore {
     focusedWindowCenter = nil
     awaitingFirstRead = []
     seeded = false
+    hiddenScanPending = false
+    hiddenScanForgetsGhosts = false
   }
 
   private func observe(
@@ -92,12 +100,72 @@ final class WindowCacheStore {
     guard let worker = workers[pid] else { return }
     worker.requestRefresh()
     worker.requestFocusRead()
+    requestHiddenScan(forgetGhosts: false)
   }
 
   /// A Space switch changes which windows the AX list shows. Read every app again.
   private func spaceChanged() {
     observer.spaceChanged(workers.count)
     for worker in workers.values { worker.requestRefresh() }
+    requestHiddenScan(forgetGhosts: true)
+  }
+
+  /// One scan for windows that no public list gave, after a short delay. The delay lets the
+  /// normal refresh publish the windows that the public list does have. Many triggers in
+  /// that time give one scan. The scan runs on the worker queues, never on the main thread.
+  private func requestHiddenScan(forgetGhosts: Bool) {
+    guard privateAX.canBuildElements else { return }
+    hiddenScanForgetsGhosts = hiddenScanForgetsGhosts || forgetGhosts
+    guard !hiddenScanPending else { return }
+    hiddenScanPending = true
+    let run = runGeneration.generation
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.hiddenScanDelay) { [weak self] in
+      MainActor.assumeIsolated {
+        guard let self, self.runGeneration.isCurrent(run) else { return }
+        self.startHiddenScan(run: run)
+      }
+    }
+  }
+
+  private func startHiddenScan(run: Int) {
+    hiddenScanPending = false
+    let forgetGhosts = hiddenScanForgetsGhosts
+    hiddenScanForgetsGhosts = false
+    let published = cache.windows.reduce(into: [Int32: Set<UInt32>]()) { result, window in
+      if let number = window.windowID { result[window.pid, default: []].insert(number) }
+    }
+    DispatchQueue.global(qos: .utility).async { [weak self] in
+      let present = HiddenWindowDemand.candidates(in: WindowStackOrder.systemRows())
+      DispatchQueue.main.async {
+        MainActor.assumeIsolated {
+          guard let self, self.runGeneration.isCurrent(run) else { return }
+          self.dispatchHiddenScan(
+            present: present, published: published, forgetGhosts: forgetGhosts, run: run)
+        }
+      }
+    }
+  }
+
+  private func dispatchHiddenScan(
+    present: [Int32: Set<UInt32>], published: [Int32: Set<UInt32>], forgetGhosts: Bool, run: Int
+  ) {
+    let targets = present.compactMap { pid, numbers in workers[pid].map { (pid, $0, numbers) } }
+    guard !targets.isEmpty else { return }
+    let tally = HiddenScanTally(waiting: targets.count)
+    let pass = HiddenScanPass(tally: tally, start: .now())
+    for (pid, worker, numbers) in targets {
+      worker.scanHidden(
+        present: numbers, published: published[pid] ?? [], forgetGhosts: forgetGhosts
+      ) { [weak self] summary in
+        DispatchQueue.main.async {
+          MainActor.assumeIsolated {
+            guard let self, self.runGeneration.isCurrent(run), let result = pass.record(summary)
+            else { return }
+            self.observer.hiddenScan(result.scanned, result.windows, result.milliseconds)
+          }
+        }
+      }
+    }
   }
 
   func worker(for pid: Int32) -> AppWorker? { workers[pid] }
@@ -113,6 +181,7 @@ final class WindowCacheStore {
       .appLaunched(
         AppRecord(pid: pid, bundleID: app.bundleIdentifier, appName: name, isHidden: app.isHidden)))
     let run = runGeneration.generation
+    requestHiddenScan(forgetGhosts: false)
     let worker = AppWorker(
       pid: pid,
       deliver: { [weak self] pid, windows in
@@ -129,7 +198,7 @@ final class WindowCacheStore {
           }
         }
       },
-      report: observer.workerReport(record))
+      report: observer.workerReport(record), privateAX: privateAX)
     workers[pid] = worker
     worker.start()
   }
@@ -168,7 +237,7 @@ final class WindowCacheStore {
     seeded = true
     awaitingFirstRead = []
     let order = WindowStackOrder.onScreenFrontToBack()
-    observer.seeded(order.count, WindowNumber.isAvailable ? .available : .missing)
+    observer.seeded(order.count, privateAX.canReadWindowNumbers ? .available : .missing)
     dispatch(.seeded(frontToBack: order))
   }
 
@@ -194,5 +263,25 @@ final class WindowCacheStore {
     cache = apply(cache, change)
     if cache != before { observer.changed(cache.windows.count) }
     seedWhenReady()
+  }
+}
+
+/// The answers of one hidden-window pass. It gives the result once, when the last app answered.
+@MainActor
+private final class HiddenScanPass {
+  private var tally: HiddenScanTally
+  private let start: DispatchTime
+
+  init(tally: HiddenScanTally, start: DispatchTime) {
+    self.tally = tally
+    self.start = start
+  }
+
+  /// The totals when this answer completes the pass and at least one app scanned.
+  func record(_ summary: HiddenScanSummary) -> (scanned: Int, windows: Int, milliseconds: Int)? {
+    tally.record(summary)
+    guard tally.isDone, tally.scanned > 0 else { return nil }
+    let nanos = DispatchTime.now().uptimeNanoseconds - start.uptimeNanoseconds
+    return (tally.scanned, tally.windows, Int(nanos / 1_000_000))
   }
 }

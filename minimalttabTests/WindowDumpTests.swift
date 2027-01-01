@@ -34,7 +34,7 @@ final class WindowDumpTests: XCTestCase {
     XCTAssertLessThan(bundle.lowerBound, windowID.lowerBound)
   }
 
-  func testRoundTrip() throws {
+  func testDumpSurvivesJsonRoundTrip() throws {
     let snapshot = WindowSnapshot(
       appName: "A", bundleID: nil, pid: 1, title: "", isMinimized: false,
       isHidden: true, windowID: nil)

@@ -50,8 +50,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     let info = Bundle.main.infoDictionary
     sink.event(
       .appStarted(
-        version: AppVersion(info?["CFBundleShortVersionString"] as? String),
-        build: AppVersion(info?["CFBundleVersion"] as? String),
+        version: AppVersion(info?[AppInfo.versionKey] as? String),
+        build: AppVersion(info?[AppInfo.buildKey] as? String),
         macos: AppVersion(parts: [os.majorVersion, os.minorVersion, os.patchVersion])))
     hotkey.onEffect = HotkeyObserver.observed(
       trace: trace, sink: sink, forward: { [switcher] in switcher.run($0) })

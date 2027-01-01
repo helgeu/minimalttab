@@ -5,10 +5,13 @@ import AppKit
 final class SwitcherPanel {
   private static let rowHeight = CGFloat(PanelMetrics.rowHeight)
   private static let width: CGFloat = 520
+  /// The frame to centre on when no screen is known.
+  private static let fallbackVisibleFrame = NSRect(x: 0, y: 0, width: 1280, height: 800)
   private static let padding = CGFloat(PanelMetrics.padding)
 
   private let panel: NSPanel
   private let stack = NSStackView()
+  private let icons = PanelIconCache()
 
   init() {
     panel = NSPanel(
@@ -45,7 +48,7 @@ final class SwitcherPanel {
     render(model)
     let visible =
       (screen ?? NSScreen.screens.first)?.visibleFrame
-      ?? NSRect(x: 0, y: 0, width: 1280, height: 800)
+      ?? Self.fallbackVisibleFrame
     let height = min(Self.height(of: model), visible.height)
     let frame = NSRect(
       x: visible.midX - Self.width / 2, y: visible.midY - height / 2, width: Self.width,
@@ -81,7 +84,7 @@ final class SwitcherPanel {
       stack.removeArrangedSubview(old)
       old.removeFromSuperview()
     }
-    var views = model.rows.map(Self.rowView)
+    var views = model.rows.map { Self.rowView($0, icons: icons) }
     if model.above > 0 { views.insert(Self.indicatorView("↑ \(model.above) more"), at: 0) }
     if model.below > 0 { views.append(Self.indicatorView("↓ \(model.below) more")) }
     for row in views {
@@ -100,23 +103,7 @@ final class SwitcherPanel {
     return label
   }
 
-  private static func icon(for row: PanelRow) -> NSImage {
-    for source in PanelIconSource.sources(pid: row.pid, bundleID: row.bundleID) {
-      switch source {
-      case .runningApp(let pid):
-        if let icon = NSRunningApplication(processIdentifier: pid)?.icon { return icon }
-      case .bundleID(let id):
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
-          return NSWorkspace.shared.icon(forFile: url.path)
-        }
-      case .symbol:
-        break
-      }
-    }
-    return NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil) ?? NSImage()
-  }
-
-  private static func rowView(_ row: PanelRow) -> NSView {
+  private static func rowView(_ row: PanelRow, icons: PanelIconCache) -> NSView {
     let view = NSView()
     view.wantsLayer = true
     view.layer?.cornerRadius = 8
@@ -124,7 +111,7 @@ final class SwitcherPanel {
       row.isSelected ? NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor : nil
     view.heightAnchor.constraint(equalToConstant: rowHeight).isActive = true
 
-    let icon = NSImageView(image: Self.icon(for: row))
+    let icon = NSImageView(image: icons.icon(for: row))
     icon.imageScaling = .scaleProportionallyUpOrDown
     let suffix = row.isMinimized ? " (minimized)" : row.isAppHidden ? " (hidden)" : ""
     let label = NSTextField(labelWithString: row.title + suffix)

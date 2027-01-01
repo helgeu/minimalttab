@@ -27,6 +27,10 @@ done
 cat >"$TMP/generate_keys" <<'EOF2'
 #!/usr/bin/env bash
 echo "generate_keys $*" >>"$STUB_LOG/argv.log"
+if [ "${1:-}" = "--account" ]; then
+  echo "$2" >>"$STUB_LOG/account.log"
+  shift 2
+fi
 case "${1:-}" in
   -p)
     [ -f "$STUB_LOG/keychain" ] || { echo "ERROR: No existing signing key found!"; exit 1; }
@@ -48,6 +52,7 @@ EOF2
 cat >"$TMP/bin/gh" <<'EOF2'
 #!/usr/bin/env bash
 echo "gh $*" >>"$STUB_LOG/argv.log"
+if [ "${1:-}" = "api" ] && [ -n "${STUB_NO_ENV:-}" ]; then exit 1; fi
 if [ "${1:-}" = "secret" ] && [ "${2:-}" = "set" ]; then
   # The exported key file is the stdin of this stub; generate_keys -x logged its path.
   p="$(cat "$STUB_LOG/exported.path")"
@@ -99,6 +104,31 @@ run nobackuparg --backup
 expect_rc 1 nobackuparg
 expect_out "--backup needs a file path" nobackuparg
 
+# ---- --rotate: name checks ----
+run rotate-noname --rotate
+expect_rc 1 "rotate without a name"
+expect_out "--rotate needs an account name" "rotate without a name"
+run rotate-default --rotate ed25519
+expect_rc 1 "rotate to the existing account"
+expect_out "use a new account name; ed25519 is the existing key" "rotate to the existing account"
+long65="$(printf '%065d' 0)"
+# shellcheck disable=SC2016
+for bad in "" "-x" "--help" "a b" "../k" ".hidden" 'a;b' '$(x)' "$long65" "ED25519" "Ed25519"; do
+  run rotate-bad --rotate "$bad"
+  expect_rc 1 "rotate bad name '$bad'"
+  [[ "$out" == *"bad account name"* || "$out" == *"ed25519 is the existing key"* ]] || fail "rotate bad name '$bad': wrong error: $out"
+  [[ "$out" != *"Usage:"* || "$bad" != "--help" ]] || fail "rotate bad name --help printed the usage"
+  [ ! -e "$LOG/argv.log" ] || fail "rotate bad name '$bad' called a tool"
+done
+
+run rotate-64 --dry-run --rotate "$(printf '%064d' 0)"
+expect_rc 0 "rotate with a 64-character name"
+run rotate-empty-dry --dry-run --rotate ""
+expect_rc 1 "rotate with an empty name, dry run"
+run rotate-empty-back --rotate "" --backup "$TMP/empty.key"
+expect_rc 1 "rotate with an empty name and backup"
+[ ! -e "$TMP/empty.key" ] || fail "empty rotate name wrote a backup"
+
 # ---- dry run changes nothing and runs no tool ----
 for flags in "" "--backup $TMP/b.key"; do
   # shellcheck disable=SC2086
@@ -109,6 +139,11 @@ for flags in "" "--backup $TMP/b.key"; do
   expect_no_tmp "dry run"
 done
 [ ! -e "$TMP/b.key" ] || fail "dry run wrote the backup"
+run dry-rotate --dry-run --rotate minimalttab-release-2027
+expect_rc 0 "dry run rotate"
+expect_out "--account minimalttab-release-2027" "dry run rotate plan"
+expect_out "Nothing changed" "dry run rotate"
+[ ! -e "$LOG/argv.log" ] || fail "dry run rotate called a tool: $(cat "$LOG/argv.log")"
 
 # ---- missing tools ----
 GK="$TMP/nope" run nogk
@@ -120,6 +155,10 @@ for t in "$TMP"/bin/*; do [ "$(basename "$t")" = gh ] || ln -sf "$(readlink "$t"
 RUN_PATH="$TMP/bin-nogh" run nogh
 expect_rc 1 "missing gh"
 expect_out "gh is missing" "missing gh"
+STUB_NO_ENV=1 run noenv
+expect_rc 1 "missing environment"
+expect_out "Environment \"release\" does not exist" "missing environment"
+[ ! -e "$LOG/exported.path" ] || fail "missing environment: the key was exported"
 STUB_NOAUTH=1 run noauth
 expect_rc 1 "gh not authenticated"
 expect_out "gh is not authenticated" "gh not authenticated"
@@ -129,13 +168,19 @@ run fresh
 expect_rc 0 "fresh run"
 grep -q '^generate_keys $' "$LOG/argv.log" || fail "fresh run must generate a key"
 [ "$(cat "$LOG/secret.SPARKLE_ED_PRIVATE_KEY")" = "$PRIV" ] || fail "secret value wrong"
-grep -q 'gh secret set SPARKLE_ED_PRIVATE_KEY -R helgeu/minimalttab$' "$LOG/argv.log" || fail "gh argv shape"
+grep -q 'gh secret set SPARKLE_ED_PRIVATE_KEY --env release -R helgeu/minimalttab$' "$LOG/argv.log" || fail "gh argv shape"
+grep -q 'gh api repos/helgeu/minimalttab/environments/release' "$LOG/argv.log" || fail "preflight did not check the environment"
 [ "$(cat "$LOG/secret.mode")" = "600" ] || fail "key file mode is '$(cat "$LOG/secret.mode")', want 600"
 expect_no_private fresh
 expect_no_tmp fresh
 [ ! -e "$(cat "$LOG/exported.path")" ] || fail "exported file still exists"
 expect_out "$PUB" "public key shown"
+expect_out "Check that it equals MTT_SU_PUBLIC_ED_KEY" "fresh run: check line"
 [ "$(grep -c -F "$PUB" "$TMP/fresh/out")" -ge 1 ] || fail "public key missing"
+
+# ---- without --rotate: argv has no --account ----
+if grep -q -- '--account' "$LOG/argv.log"; then fail "fresh run passed --account"; fi
+[ ! -e "$LOG/account.log" ] || fail "fresh run passed an account to generate_keys"
 
 # ---- generate_keys failure text reaches the owner ----
 STUB_GEN_FAIL=1 run genfail
@@ -203,6 +248,7 @@ expect_rc 0 "backup"
 if grep -q 'gh secret' "$LOG/argv.log"; then fail "backup set a secret"; fi
 expect_no_private backup
 expect_out "$PUB" "backup shows the public key"
+expect_out "Check that it equals MTT_SU_PUBLIC_ED_KEY" "backup run: check line"
 run backup-exists --backup "$TMP/backup.key"
 expect_rc 1 "backup exists"
 expect_out "already exists" "backup exists"
@@ -212,6 +258,40 @@ STUB_X_FAIL=1 run backupfail --backup "$TMP/never.key"
 expect_rc 1 "backup failure"
 [ ! -e "$TMP/never.key" ] || fail "failed backup left a file"
 expect_no_private backupfail
+
+# ---- rotate: every generate_keys call gets --account <name>; the secret is set ----
+run rotate --rotate minimalttab-release-2027
+expect_rc 0 "rotate run"
+grep -q '^generate_keys --account minimalttab-release-2027 -p$' "$LOG/argv.log" || fail "rotate: -p call lacks the account"
+grep -q '^generate_keys --account minimalttab-release-2027$' "$LOG/argv.log" || fail "rotate: bare call lacks the account"
+grep -q '^generate_keys --account minimalttab-release-2027 -x ' "$LOG/argv.log" || fail "rotate: -x call lacks the account"
+if grep '^generate_keys' "$LOG/argv.log" | grep -qv -- '--account minimalttab-release-2027'; then fail "rotate: a call has no account"; fi
+grep -q 'gh secret set SPARKLE_ED_PRIVATE_KEY --env release -R helgeu/minimalttab$' "$LOG/argv.log" || fail "rotate: secret not set"
+[ "$(cat "$LOG/secret.SPARKLE_ED_PRIVATE_KEY")" = "$PRIV" ] || fail "rotate: secret value wrong"
+expect_out "$PUB" "rotate shows the public key"
+expect_out "MTT_SU_PUBLIC_ED_KEY" "rotate names the project.yml key"
+expect_out "BEFORE the release run" "rotate names the merge order"
+expect_no_private rotate
+expect_no_tmp rotate
+
+# ---- rotate with an existing key in that account: reused, -p gets the account ----
+prepare_keychain rotate-reuse
+run rotate-reuse --rotate minimalttab-release-2027
+expect_rc 0 "rotate reuse"
+expect_out "reused" "rotate reuse message"
+if grep -q '^generate_keys --account minimalttab-release-2027$' "$LOG/argv.log"; then fail "rotate reuse regenerated the key"; fi
+
+# ---- rotate with backup: -x gets the account args; no secret ----
+prepare_keychain rotate-backup
+run rotate-backup --rotate minimalttab-release-2027 --backup "$TMP/rotate.key"
+expect_rc 0 "rotate backup"
+grep -q "^generate_keys --account minimalttab-release-2027 -x $TMP/rotate.key\$" "$LOG/argv.log" || fail "rotate backup: -x call lacks the account"
+grep -q '^generate_keys --account minimalttab-release-2027 -p$' "$LOG/argv.log" || fail "rotate backup: -p call lacks the account"
+[ "$(cat "$TMP/rotate.key")" = "$PRIV" ] || fail "rotate backup content wrong"
+[ "$(mode_of "$TMP/rotate.key")" = "600" ] || fail "rotate backup mode is not 600"
+if grep -q 'gh secret' "$LOG/argv.log"; then fail "rotate backup set a secret"; fi
+expect_out "BEFORE the release run" "rotate backup names the merge order"
+expect_no_private rotate-backup
 
 if [ "$fails" -ne 0 ]; then exit 1; fi
 echo "setup-update-key tests ok"

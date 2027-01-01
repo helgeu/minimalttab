@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Close a beads issue and record its three-line step check.
 # Usage: close.sh <id> --reason <r> --went-wrong <t> --slowed <t> --change <t>
-#                [--retro <path-or-url>] [--dry-run]
+#                [--retro <path>] [--dry-run]
 # Write "nothing" for an answer that has no content. The entry goes to
 # docs/retros/<epic-id>.md in the fixed worktree .worktrees/retros, on branch
 # docs/retros-<epic-id>. The script commits it (Agent-Role: orchestrator),
@@ -18,7 +18,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 source "$(dirname "${BASH_SOURCE[0]}")/retro-lib.sh"
 
 usage() {
-  echo "usage: close.sh <id> --reason <r> --went-wrong <t> --slowed <t> --change <t> [--retro <path-or-url>] [--dry-run]" >&2
+  echo "usage: close.sh <id> --reason <r> --went-wrong <t> --slowed <t> --change <t> [--retro <path>] [--dry-run]" >&2
   exit 2
 }
 

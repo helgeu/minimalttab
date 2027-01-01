@@ -18,8 +18,6 @@ final class HotkeyTap {
     self.report = report
   }
 
-  var isRunning: Bool { tap != nil }
-
   func start() {
     guard tap == nil else { return }
     let mask: CGEventMask =

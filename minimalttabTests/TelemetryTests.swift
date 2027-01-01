@@ -13,6 +13,8 @@ final class TelemetryTests: XCTestCase {
         macos: AppVersion(parts: [27, 2, 1])),
       .cacheChange(total: Count(5)),
       .spaceChanged(apps: Count(9)),
+      .hiddenScan(pids: Count(2), windows: Count(5), ms: Milliseconds(37)),
+      .hiddenFocus(pid: Pid(7), outcome: .gaveUp, attempt: Count(3)),
       .cacheSeeded(onScreen: Count(6), numbers: .available),
       .hotkeyEffect(.select(step: -2)),
       .switchEnd(outcome: .shown, ms: Milliseconds(41)),
@@ -53,7 +55,7 @@ final class TelemetryTests: XCTestCase {
       .axReadFailed,
       .axRoleReadFailed, .axAttributeReadFailed, .axSubscribeFailed, .axUnresponsive,
       .axResponsive, .panelShown,
-      .appStarted, .cacheChange, .spaceChanged,
+      .appStarted, .cacheChange, .spaceChanged, .hiddenScan, .hiddenFocus,
       .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect,
       .switchEnd, .focus,
       .focusObserved,
@@ -83,7 +85,7 @@ final class TelemetryTests: XCTestCase {
 
   // MARK: line format
 
-  func testLineFormat() {
+  func testAxReadLineFormat() {
     XCTAssertEqual(
       TelemetryEvent.axRead(
         pid: Pid(7), app: AppName(safari), windows: Count(3), ms: Milliseconds(41)
@@ -111,6 +113,15 @@ final class TelemetryTests: XCTestCase {
     XCTAssertEqual(TelemetryEvent.spaceChanged(apps: Count(9)).message, "evt=space.changed apps=9")
   }
 
+  func testHiddenWindowLines() {
+    XCTAssertEqual(
+      TelemetryEvent.hiddenScan(pids: Count(2), windows: Count(5), ms: Milliseconds(37)).message,
+      "evt=hidden.scan pids=2 windows=5 ms=37")
+    XCTAssertEqual(
+      TelemetryEvent.hiddenFocus(pid: Pid(7), outcome: .gaveUp, attempt: Count(3)).message,
+      "evt=hidden.focus pid=7 outcome=gave_up attempt=3")
+  }
+
   func testSnapshotListsUseDashWhenEmpty() {
     let event = TelemetryEvent.cacheSnapshot(
       total: Count(0), apps: Count(0), perApp: [], untracked: [])
@@ -127,7 +138,7 @@ final class TelemetryTests: XCTestCase {
     XCTAssertEqual(AppName(app).token, "Pages__Numbers")
   }
 
-  func testRoundTrip() throws {
+  func testEveryEventParsesBackToItsRecord() throws {
     for event in samples {
       let record = try XCTUnwrap(TelemetryRecord.parse(message: event.message))
       XCTAssertEqual(record.name, event.name)

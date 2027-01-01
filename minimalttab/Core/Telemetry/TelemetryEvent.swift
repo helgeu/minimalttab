@@ -22,6 +22,8 @@ enum TelemetryEvent: Equatable, Sendable {
   case cacheChange(total: Count)
   case cacheSeeded(onScreen: Count, numbers: WindowNumberSupport)
   case spaceChanged(apps: Count)
+  case hiddenScan(pids: Count, windows: Count, ms: Milliseconds)
+  case hiddenFocus(pid: Pid, outcome: HiddenFocusResult, attempt: Count)
   case tapCreated
   case tapFailed
   case tapDisabled(reason: TapDisabledReason)
@@ -43,7 +45,8 @@ enum TelemetryEvent: Equatable, Sendable {
     "app.terminated", "ax.read", "ax.read.failed", "ax.role.failed", "ax.attr.failed",
     "ax.subscribe.failed", "ax.unresponsive", "ax.responsive", "panel.shown", "cache.change",
     "cache.seeded",
-    "space.changed", "tap.created", "tap.failed", "tap.disabled", "tap.stopped",
+    "space.changed", "hidden.scan", "hidden.focus", "tap.created", "tap.failed", "tap.disabled",
+    "tap.stopped",
     "hotkey.effect", "switch.end", "focus", "focus.observed", "focus.target.gone",
     "permission.changed", "settings.open.failed", "login.item.failed", "update.disabled",
     "status.icon.fallback",
@@ -68,6 +71,8 @@ enum TelemetryEvent: Equatable, Sendable {
     case .cacheChange: "cache.change"
     case .cacheSeeded: "cache.seeded"
     case .spaceChanged: "space.changed"
+    case .hiddenScan: "hidden.scan"
+    case .hiddenFocus: "hidden.focus"
     case .tapCreated: "tap.created"
     case .tapFailed: "tap.failed"
     case .tapDisabled: "tap.disabled"
@@ -84,6 +89,8 @@ enum TelemetryEvent: Equatable, Sendable {
     case .statusIconFallback: "status.icon.fallback"
     }
   }
+
+  var category: String { TelemetryRecord.category(ofName: name) }
 
   var level: TelemetryLevel {
     switch self {
@@ -153,6 +160,10 @@ enum TelemetryEvent: Equatable, Sendable {
       [("on_screen", "\(onScreen.value)"), ("numbers", numbers.rawValue)]
     case .spaceChanged(let apps):
       [("apps", "\(apps.value)")]
+    case .hiddenScan(let pids, let windows, let ms):
+      [("pids", "\(pids.value)"), ("windows", "\(windows.value)"), ("ms", "\(ms.value)")]
+    case .hiddenFocus(let pid, let outcome, let attempt):
+      [("pid", "\(pid.value)"), ("outcome", outcome.rawValue), ("attempt", "\(attempt.value)")]
     case .tapCreated, .tapFailed, .tapStopped, .settingsOpenFailed, .statusIconFallback:
       []
     case .tapDisabled(let reason):

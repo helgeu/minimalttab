@@ -26,6 +26,31 @@ scratch files"), not what to avoid.
   third-party MIT binary (owner: "allow sparkle", 2026-12-30). Write our own
   code from Sparkle's API reference and copy no Sparkle sample code. Sparkle's
   LICENSE ships in the app (`minimalttab/Resources/Acknowledgements.txt`).
+  Second declared exception: one private accessibility function that returns an
+  accessibility element for a window that the public window list omits, found
+  through the window list of the system (owner, 2027-01-01, verbatim: "there is
+  no other solution than allow private. do investigate. take a note that this
+  code then has to be superclean and not throw this kind of undocumented code
+  around. so it has to be ONE place only and clearly marked."). Reason: macOS
+  hides windows of other desktops from the public accessibility list while a
+  full-screen desktop is active. The spike `mtt-bom.14` measures the exact name,
+  signature, and input; the banner of the one file records them. The exception
+  covers this one function only; any other private symbol needs a new owner
+  decision recorded here. Keep every private symbol name of this function in ONE
+  file, marked at the top with a banner that says it is undocumented API, why it
+  is needed, the macOS versions tested, what happens when the symbol is missing,
+  what was measured, and what came from public knowledge. Look the symbol up at
+  run time with `dlsym`; when it is missing, the app behaves as without the
+  exception. The owner's ban on private Space calls stays.
+  Allowed sources for this function: Apple documentation, this repo,
+  measurements on the owner's Mac, and the publicly known behaviour of the
+  function (its name, arguments, and token layout as reported by the developer
+  community), confirmed by measurement here. Copy no code and no comments from
+  other projects.
+  The existing private call `_AXUIElementGetWindow`
+  (documented in `docs/PLAN.md` "Private API") moved into the same file
+  (`minimalttab/Shell/Private/PrivateAX.swift`) with unchanged behaviour
+  (`mtt-bom.15`).
 - **Separate review.** A new reviewer session reviews the code. The agent that
   wrote it hands over.
 - **One issue, one branch, one PR.** Branch from up-to-date `main`. Squash-merge.

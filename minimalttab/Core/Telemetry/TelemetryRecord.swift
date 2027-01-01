@@ -23,11 +23,12 @@ struct TelemetryRecord: Equatable, Sendable {
       guard let separator = part.firstIndex(of: "=") else { return nil }
       fields[String(part[..<separator])] = String(part[part.index(after: separator)...])
     }
-    let category = name.split(separator: ".").first.map(String.init) ?? name
-    return TelemetryRecord(date: date, category: category, kind: kind, name: name, fields: fields)
+    return TelemetryRecord(
+      date: date, category: category(ofName: name), kind: kind, name: name, fields: fields)
   }
-}
 
-extension TelemetryEvent {
-  var category: String { name.split(separator: ".").first.map(String.init) ?? name }
+  /// The part before the first dot: `ax` for `ax.read`.
+  static func category(ofName name: String) -> String {
+    name.split(separator: ".").first.map(String.init) ?? name
+  }
 }
