@@ -109,7 +109,7 @@ enum DiagnosticsValueShape: Equatable, Sendable {
       !forbidden.contains(character) && !character.isWhitespace
         && !character.unicodeScalars.contains { $0.properties.generalCategory == .control }
     }
-    return plain && !isIPv4(text) && !isIPv6(text) && !isHexToken(text)
+    return plain && !isIPv4(text) && !isIPv4WithPort(text) && !isIPv6(text) && !isHexToken(text)
   }
 
   private static func isIPv4(_ text: String) -> Bool {
@@ -117,8 +117,18 @@ enum DiagnosticsValueShape: Equatable, Sendable {
     return parts.count == 4 && parts.allSatisfy { $0.count <= 3 && isDigits($0) }
   }
 
+  /// `10.0.0.1:80`: an IPv4 address with a port.
+  private static func isIPv4WithPort(_ text: String) -> Bool {
+    let parts = text.split(separator: ":", omittingEmptySubsequences: false)
+    return parts.count == 2 && isIPv4(String(parts[0])) && isDigits(parts[1])
+  }
+
+  /// Hex digits, `:` and `.` (an embedded IPv4), with at least two `:`. A zone after `%`
+  /// (`fe80::1%en0`) is ignored.
   private static func isIPv6(_ text: String) -> Bool {
-    text.filter { $0 == ":" }.count >= 2 && text.allSatisfy { $0 == ":" || $0.isHexDigit }
+    let address = text.prefix { $0 != "%" }
+    return address.filter { $0 == ":" }.count >= 2
+      && address.allSatisfy { $0 == ":" || $0 == "." || ($0.isHexDigit && $0.isASCII) }
   }
 
   /// Twelve or more hex digits, with an optional `0x` prefix and `-` separators (a UUID).

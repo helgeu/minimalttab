@@ -114,6 +114,8 @@ final class TelemetryTests: XCTestCase {
     XCTAssertEqual(Milliseconds(elapsed: .seconds(Int64.max / 1000 + 1)).value, Int.max)
     XCTAssertEqual(Milliseconds(elapsed: .seconds(Int64.min)).value, 0)
     XCTAssertEqual(
+      Milliseconds(elapsed: .seconds(Int64.max / 1000) + .milliseconds(900)).value, Int.max)
+    XCTAssertEqual(
       Milliseconds(elapsed: .seconds(Int64.max / 1000)).value, 9_223_372_036_854_775_000)
   }
 

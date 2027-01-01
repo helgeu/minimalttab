@@ -37,7 +37,7 @@ enum DiagnosticsReport {
     maxLines: Int = DiagnosticsReport.maxLines, maxBytes: Int = DiagnosticsReport.maxBytes
   ) -> String {
     let head = header(facts) + "\n\n" + OpenMetrics.render(summary) + "\n"
-    let kept = lines.compactMap(sanitize)
+    let kept = lines.compactMap { sanitize($0) }
     let markerReserve = "truncated=\(kept.count)\n".utf8.count
     var budget = maxBytes - head.utf8.count - markerReserve
     var chosen: [String] = []
@@ -67,8 +67,12 @@ enum DiagnosticsReport {
     return result
   }
 
-  /// Nil for a line that is not a telemetry line.
-  static func sanitize(_ line: String) -> String? {
+  /// Nil for a line that is not a telemetry line. A field that is allowed but has no shape in
+  /// `shapes` gets `<redacted>`.
+  static func sanitize(
+    _ line: String, allowedKeys: Set<String> = DiagnosticsReport.allowedKeys,
+    shapes: [String: DiagnosticsValueShape] = DiagnosticsValueShape.byKey
+  ) -> String? {
     guard let record = TelemetryRecord.parse(message: line),
       TelemetryEvent.names.contains(record.name)
     else { return nil }
@@ -79,8 +83,7 @@ enum DiagnosticsReport {
       let key = String(part[..<separator])
       guard allowedKeys.contains(key) else { continue }
       let value = String(part[part.index(after: separator)...])
-      let shape = DiagnosticsValueShape.byKey[key] ?? .name
-      out.append("\(key)=\(safe(value, shape))")
+      out.append("\(key)=\(shapes[key].map { safe(value, $0) } ?? redacted)")
     }
     return out.joined(separator: " ")
   }

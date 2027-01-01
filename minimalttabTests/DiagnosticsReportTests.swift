@@ -107,9 +107,29 @@ final class DiagnosticsReportTests: XCTestCase {
     }
   }
 
+  func testErrorCodeNeedsAKnownDomainAndANumber() {
+    for value in ["jane:5", "Users/x:5", "cocoa:x", "cocoa:", ":5", "posix:1:2", "Cocoa:5"] {
+      let text = render([line("code", value, event: "login.item.failed")])
+      XCTAssertTrue(text.hasSuffix("\nevt=login.item.failed code=<redacted>\n"), value)
+    }
+    for domain in ErrorCode.Domain.allCases {
+      let entry = "evt=login.item.failed code=\(domain.rawValue):-5"
+      XCTAssertTrue(render([entry]).hasSuffix("\n" + entry + "\n"), entry)
+    }
+  }
+
+  func testAllowedKeyWithoutAShapeIsRedacted() {
+    let out = DiagnosticsReport.sanitize(
+      "evt=focus pid=1 steps=2", allowedKeys: ["pid", "steps"],
+      shapes: ["pid": .integer])
+    XCTAssertEqual(out, "evt=focus pid=1 steps=<redacted>")
+  }
+
   func testAppNameGenericRule() {
     for value in [
-      "C:\\Users\\x", "Users/x", "~x", "10.0.0.1", "::1", "deadbeefcafe1234",
+      "C:\\Users\\x", "Users/x", "~x", "10.0.0.1", "::1", "::ffff:1.2.3.4", "fe80::1%en0",
+      "10.0.0.1:80",
+      "deadbeefcafe1234",
       "0x00ff00ff00ff", "123e4567-e89b-12d3-a456-426614174000", "a=b\"c", "a\0b", "a\tb",
       "jane@example.com",
     ] {
