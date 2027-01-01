@@ -9,6 +9,7 @@ final class HotkeyTap {
   private var swallowedTabDown = false
   private var swallowedEscDown = false
   private var passedEscDown = false
+  private var swallowedKeys = Set<Int64>()
 
   /// Receives every effect. Set before `start()`.
   var onEffect: @MainActor (SwitcherEffect) -> Void = { _ in }
@@ -53,6 +54,7 @@ final class HotkeyTap {
     swallowedTabDown = false
     swallowedEscDown = false
     passedEscDown = false
+    swallowedKeys = []
     apply(.reset)
     report(.stopped)
   }
@@ -62,11 +64,14 @@ final class HotkeyTap {
     let flags = CGEventSource.flagsState(.combinedSessionState)
     guard let event = reason.event(optionHeld: flags.contains(.maskAlternate)) else { return }
     swallowedTabDown = false
+    swallowedKeys = []
     apply(event)
   }
 
   /// Returns true when the event must not reach other apps.
-  fileprivate func handle(type: CGEventType, keyCode: Int64, flags: CGEventFlags) -> Bool {
+  fileprivate func handle(
+    type: CGEventType, keyCode: Int64, flags: CGEventFlags, isRepeat: Bool
+  ) -> Bool {
     switch type {
     case .tapDisabledByTimeout, .tapDisabledByUserInput:
       report(.disabled(type == .tapDisabledByTimeout ? .timeout : .userInput))
@@ -75,6 +80,7 @@ final class HotkeyTap {
       swallowedTabDown = false
       swallowedEscDown = false
       passedEscDown = false
+      swallowedKeys = []
       if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
       // Key events may be lost while the tap was off. Check the real modifier state.
       let current = Self.modifiers(CGEventSource.flagsState(.combinedSessionState))
@@ -83,20 +89,25 @@ final class HotkeyTap {
     case .keyDown, .keyUp, .flagsChanged:
       let kind: Hotkey.InputKind =
         type == .keyDown ? .keyDown : type == .keyUp ? .keyUp : .flagsChanged
-      return decide(kind: kind, keyCode: keyCode, modifiers: Self.modifiers(flags))
+      return decide(
+        kind: kind, keyCode: keyCode, modifiers: Self.modifiers(flags), isRepeat: isRepeat)
     default:
       return false
     }
   }
 
-  private func decide(kind: Hotkey.InputKind, keyCode: Int64, modifiers: KeyModifiers) -> Bool {
+  private func decide(
+    kind: Hotkey.InputKind, keyCode: Int64, modifiers: KeyModifiers, isRepeat: Bool = false
+  ) -> Bool {
     let decision = Hotkey.decide(
       state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
-      passedEscDown: passedEscDown,
-      input: Hotkey.Input(kind: kind, keyCode: keyCode, modifiers: modifiers))
+      passedEscDown: passedEscDown, swallowedKeys: swallowedKeys,
+      input: Hotkey.Input(
+        kind: kind, keyCode: keyCode, modifiers: modifiers, isRepeat: isRepeat))
     swallowedTabDown = decision.swallowedTabDown
     swallowedEscDown = decision.swallowedEscDown
     passedEscDown = decision.passedEscDown
+    swallowedKeys = decision.swallowedKeys
     decision.events.forEach(apply)
     return decision.swallow
   }
@@ -130,10 +141,11 @@ private func hotkeyTapCallback(
   let address = Int(bitPattern: userInfo)
   let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
   let flags = event.flags.rawValue
+  let isRepeat = event.getIntegerValueField(.keyboardEventAutorepeat) != 0
   let swallow = MainActor.assumeIsolated {
     guard let pointer = UnsafeRawPointer(bitPattern: address) else { return false }
     return Unmanaged<HotkeyTap>.fromOpaque(pointer).takeUnretainedValue().handle(
-      type: type, keyCode: keyCode, flags: CGEventFlags(rawValue: flags))
+      type: type, keyCode: keyCode, flags: CGEventFlags(rawValue: flags), isRepeat: isRepeat)
   }
   return swallow ? nil : Unmanaged.passUnretained(event)
 }
