@@ -9,6 +9,7 @@ export const MSG = {
   worktree: "Use scripts/worktree.sh <name>.",
   merge: "Use scripts/merge.sh <PR>.",
   tapMerge: "Tap merge needs -R helgeu/homebrew-tap and --match-head-commit <sha>.",
+  pr: "Open a PR with scripts/pr.sh create --title <t> --body-file <f>, and change its body with scripts/pr.sh edit <pr> --body-file <f>. The body needs a \"## Acceptance\" section with \"- [x]\" items.",
   tapOperand: "Tap merge takes one PR number or branch name, not a URL.",
   push: "Push your own branch. Main changes only through a merged PR.",
   load: "Run load only through scripts/load.sh <workers> <seconds>, after the owner says OK.",
@@ -27,6 +28,8 @@ const WRAPPERS = new Set(["do", "then", "else", "elif", "sudo", "env", "xargs", 
 const WRAPPER_VALUE_FLAGS = new Set(["-n", "-s", "-k", "--adjustment", "--interval", "--signal", "--kill-after"])
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
 const WRITE_TOOLS = new Set(["edit", "write", "patch"])
+const PULLS_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls(\/\d+)?\/?$/
+const API_WRITE_FLAGS = new Set(["-f", "-F", "--field", "--raw-field", "--input", "-X", "--method"])
 const MERGE_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls\/\d+\/merge\/?$/
 const TAP_REPO = "helgeu/homebrew-tap"
 const TMP_RE = /^(\/private)?\/tmp(\/|$)/
@@ -320,9 +323,26 @@ const MERGE_OPERAND = /^[A-Za-z0-9._/-]+$/
 const badOperand = (operands) =>
   operands.length > 1 || operands.some((o) => !MERGE_OPERAND.test(o) || o.includes("github.com"))
 
+// `gh pr edit` flags that set the body. A short cluster counts when it ends in b or F (a value flag).
+function hasBodyFlag(words) {
+  for (const a of words) {
+    if (a === "--") break
+    if (/^(--body|--body-file|-b|-F)(=|$)/.test(a) || /^-[A-Za-z]*[bF]$/.test(a)) return true
+  }
+  return false
+}
+
 function checkGh(args) {
   const rest = args.slice(1).filter((a) => typeof a === "string")
   const pos = positionals(rest)
+  const tapOnly = () => {
+    const repos = repoFlags(rest)
+    return repos.length > 0 && repos.every((r) => r === TAP_REPO)
+  }
+  if (pos[0] === "pr" && pos[1] === "create" && !tapOnly()) return MSG.pr
+  if (pos[0] === "pr" && pos[1] === "edit" && hasBodyFlag(rest) && !tapOnly()) return MSG.pr
+  if (pos[0] === "api" && pos.slice(1).some((a) => PULLS_ENDPOINT.test(a) && !a.includes(TAP_REPO)) && rest.some((a) => API_WRITE_FLAGS.has(a) || /^-[A-Za-z]*[fFX]$/.test(a)))
+    return MSG.pr
   if (pos[0] === "pr" && pos[1] === "merge") {
     const repos = repoFlags(rest)
     if (repos.length === 0 || repos.some((r) => r !== TAP_REPO)) return MSG.merge

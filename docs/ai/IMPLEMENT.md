@@ -48,9 +48,12 @@ reviews your work.
 
 ## Hand-off
 
-1. Push the branch and open a PR with `gh pr create`. Title = the Conventional
-   Commits subject. Body = what changed, how you checked each acceptance
-   criterion, and open questions.
+1. Push the branch and open a PR with `scripts/pr.sh create --title <t> --body-file <f>`
+   (the guard plugin refuses a direct `gh pr create`). Title = the Conventional
+   Commits subject. Body = what changed, open questions, and a `## Acceptance`
+   section with one `- [x]` line per acceptance criterion and the proof for it.
+   `pr.sh` refuses a body with no `## Acceptance` heading or no item under it.
+   Change the body later with `scripts/pr.sh edit <pr> --body-file <f>`.
 2. Add a note: `bd update <id> --notes "PR: <url>. Checked: ..."`.
 3. Report back: the PR URL, the check results, and any criterion you could not
    check (with the reason).
