@@ -14,6 +14,8 @@ Where the secrets are (checked 2027-01-01, bead `mtt-fmm`):
   secret.
 - The Environment allows only the branch `main` and has no required reviewer.
 - `release.yml` is the only workflow that reads secrets.
+- `sparkle-watch.yml` (weekly Sparkle version check, `scripts/sparkle-watch.sh`) reads no secret. Its job has
+  `contents: read` and `issues: write`, and nothing else.
 
 | Secret | What it is | Where |
 |---|---|---|
