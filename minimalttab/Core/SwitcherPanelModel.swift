@@ -9,7 +9,7 @@ struct PanelRow: Equatable, Sendable, Identifiable {
 }
 
 /// Where the panel may take a row icon from.
-enum PanelIconSource: Equatable, Sendable {
+enum PanelIconSource: Hashable, Sendable {
   case runningApp(pid: Int32)
   case bundleID(String)
   case symbol

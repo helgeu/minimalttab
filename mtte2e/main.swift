@@ -488,7 +488,7 @@ func run(_ args: [String]) throws {
     guard let appPid = requestedPid else {
       throw Failure(
         message:
-          "usage: panel-speed --pid <app pid> --expect-front-pid <pid> [--cold N] [--warm N] [--idle-ms N] [--median-limit-ms N] [--p95-limit-ms N]"
+          "usage: panel-speed --pid <app pid> --expect-front-pid <pid> [--cold N] [--warm N] [--idle-ms N] [--median-limit-ms N] [--p95-limit-ms N] [--first-limit-ms N]"
       )
     }
     func option(_ name: String, _ fallback: Int) -> Int {
@@ -504,6 +504,7 @@ func run(_ args: [String]) throws {
     let targetMs = Double(option("--target-ms", 100))
     let medianLimit = Double(option("--median-limit-ms", 130))
     let p95Limit = Double(option("--p95-limit-ms", 250))
+    let firstLimit = Double(option("--first-limit-ms", 0))
     let timeoutMs = 2000
     // Events: Option down, Tab down, Tab up (with the Option flag set).
     let planned = try KeySpec.parse(["opt-down", "tab"]).mapError { Failure(message: $0.message) }
@@ -618,13 +619,20 @@ func run(_ args: [String]) throws {
       failures.append(
         "warm p95 \(String(format: "%.1f", warmP95)) ms is above the \(Int(p95Limit)) ms limit")
     }
+    if firstLimit > 0, let first = cold.first, first > firstLimit {
+      failures.append(
+        "first press after idle \(String(format: "%.1f", first)) ms is above the \(Int(firstLimit)) ms limit"
+      )
+    }
     emit([
       "cold": stats(cold), "warm": warmStats, "all": all, "misses": misses,
       "firstPressMs": cold.first.map { String(format: "%.1f", $0) } ?? "none",
       "coldSamples": cold.map { String(format: "%.1f", $0) }.joined(separator: ","),
       "warmSamples": warm.map { String(format: "%.1f", $0) }.joined(separator: ","),
       "targetMiss": median > targetMs,
-      "limits": ["targetMs": targetMs, "medianMs": medianLimit, "warmP95Ms": p95Limit],
+      "limits": [
+        "targetMs": targetMs, "medianMs": medianLimit, "warmP95Ms": p95Limit, "firstMs": firstLimit,
+      ],
       "failures": failures.joined(separator: "; "),
       "verdict": failures.isEmpty ? "PASS" : "FAIL",
     ])
