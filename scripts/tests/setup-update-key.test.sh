@@ -48,6 +48,7 @@ EOF2
 cat >"$TMP/bin/gh" <<'EOF2'
 #!/usr/bin/env bash
 echo "gh $*" >>"$STUB_LOG/argv.log"
+if [ "${1:-}" = "api" ] && [ -n "${STUB_NO_ENV:-}" ]; then exit 1; fi
 if [ "${1:-}" = "secret" ] && [ "${2:-}" = "set" ]; then
   # The exported key file is the stdin of this stub; generate_keys -x logged its path.
   p="$(cat "$STUB_LOG/exported.path")"
@@ -120,6 +121,10 @@ for t in "$TMP"/bin/*; do [ "$(basename "$t")" = gh ] || ln -sf "$(readlink "$t"
 RUN_PATH="$TMP/bin-nogh" run nogh
 expect_rc 1 "missing gh"
 expect_out "gh is missing" "missing gh"
+STUB_NO_ENV=1 run noenv
+expect_rc 1 "missing environment"
+expect_out "Environment \"release\" does not exist" "missing environment"
+[ ! -e "$LOG/exported.path" ] || fail "missing environment: the key was exported"
 STUB_NOAUTH=1 run noauth
 expect_rc 1 "gh not authenticated"
 expect_out "gh is not authenticated" "gh not authenticated"
@@ -129,7 +134,8 @@ run fresh
 expect_rc 0 "fresh run"
 grep -q '^generate_keys $' "$LOG/argv.log" || fail "fresh run must generate a key"
 [ "$(cat "$LOG/secret.SPARKLE_ED_PRIVATE_KEY")" = "$PRIV" ] || fail "secret value wrong"
-grep -q 'gh secret set SPARKLE_ED_PRIVATE_KEY -R helgeu/minimalttab$' "$LOG/argv.log" || fail "gh argv shape"
+grep -q 'gh secret set SPARKLE_ED_PRIVATE_KEY --env release -R helgeu/minimalttab$' "$LOG/argv.log" || fail "gh argv shape"
+grep -q 'gh api repos/helgeu/minimalttab/environments/release' "$LOG/argv.log" || fail "preflight did not check the environment"
 [ "$(cat "$LOG/secret.mode")" = "600" ] || fail "key file mode is '$(cat "$LOG/secret.mode")', want 600"
 expect_no_private fresh
 expect_no_tmp fresh

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Owner script: make the Developer ID Application certificate, import it, save the
-# notarytool profile and set the five GitHub secrets for the release workflow.
+# notarytool profile and set the five secrets of the GitHub Environment "release".
 # The owner runs it once. Agents run it only with --dry-run (and in tests, with stubs).
 # Apple allows at most 5 Developer ID Application certificates, so the script never
 # wastes one: the key goes into the login keychain before the CSR is uploaded, the
@@ -15,6 +15,7 @@ set -euo pipefail
 umask 077
 
 readonly PROFILE="minimalttab-notary"
+readonly RELEASE_ENV="release"
 readonly CERT_URL="https://developer.apple.com/account/resources/certificates/list"
 readonly ACCOUNT_URL="https://account.apple.com"
 readonly CA_URL="https://www.apple.com/certificateauthority/"
@@ -40,8 +41,8 @@ usage() {
 Usage: scripts/setup-signing.sh [--dry-run] [--cer <path>] [--skip-cert] [--skip-notary] [--skip-secrets] [--help]
 
 Makes the Developer ID Application certificate and a .p12, imports the identity
-into the login keychain, sets the GitHub secrets MACOS_CERT_P12_BASE64,
-MACOS_CERT_P12_PASSWORD and APPLE_TEAM_ID, saves the notarytool profile
+into the login keychain, sets the secrets MACOS_CERT_P12_BASE64,
+MACOS_CERT_P12_PASSWORD and APPLE_TEAM_ID in the GitHub Environment "release", saves the notarytool profile
 "minimalttab-notary" and sets APPLE_ID and NOTARY_APP_PASSWORD (names only).
 
 Apple allows 5 Developer ID Application certificates. To keep from wasting one:
@@ -56,6 +57,9 @@ certificate secrets are set before the notary steps. If a run stops, repeat it:
   --skip-cert     reuse an existing identity: export it and set the secrets
   --skip-notary   do not save or test the notarytool profile
   --skip-secrets  do not set the GitHub secrets
+
+The secrets go to the Environment "release" (gh secret set --env release), not to the repository.
+The Environment must exist and allow only main (see docs/RELEASING.md).
   --help          show this text
 EOF
 }
@@ -122,11 +126,14 @@ preflight() {
   command -v expect >/dev/null 2>&1 || die "expect is missing (macOS ships /usr/bin/expect)"
   if [ "$dry" -eq 1 ]; then
     echo "openssl: $OPENSSL"
-    plan "check gh authentication and xcrun notarytool (skipped in a dry run)"
+    plan "check gh authentication, the GitHub Environment $RELEASE_ENV and xcrun notarytool (skipped in a dry run)"
     return
   fi
   gh auth status >/dev/null 2>&1 || die "gh is not authenticated; run: gh auth login"
   gh repo view --json nameWithOwner >/dev/null 2>&1 || die "gh cannot see this repository; run it inside the repo folder"
+  if [ "$skip_secrets" -eq 0 ]; then
+    gh api "repos/{owner}/{repo}/environments/$RELEASE_ENV" >/dev/null 2>&1 || die "the GitHub Environment \"$RELEASE_ENV\" does not exist or gh cannot read it. Create it first (docs/RELEASING.md); nothing was changed"
+  fi
   xcrun --find notarytool >/dev/null 2>&1 || die "xcrun notarytool is missing (install Xcode)"
   echo "openssl: $OPENSSL ($("$OPENSSL" version 2>/dev/null || echo unknown))"
 }
@@ -331,7 +338,7 @@ store_notary_profile() {
 
 set_secret() {
   local name="$1" value="$2"
-  printf '%s' "$value" | gh secret set "$name" || die "gh secret set $name failed. Run again with --skip-cert to retry"
+  printf '%s' "$value" | gh secret set "$name" --env "$RELEASE_ENV" || die "gh secret set $name failed. Run again with --skip-cert to retry"
 }
 
 main() {
@@ -358,14 +365,14 @@ main() {
     fi
     plan "make a random password; build the .p12 (with -legacy on OpenSSL 3 and later)"
     if [ "$skip_secrets" -eq 0 ]; then
-      for n in MACOS_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID; do plan "gh secret set $n (value on stdin)"; done
+      for n in MACOS_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID; do plan "gh secret set $n --env $RELEASE_ENV (value on stdin)"; done
     fi
     if [ "$skip_notary" -eq 0 ]; then
       plan "open $ACCOUNT_URL; ask for the Apple ID and the app-specific password (hidden)"
       plan "xcrun notarytool store-credentials $PROFILE (through expect on stdin: no password in argv; validated value = secret value)"
       plan "xcrun notarytool history --keychain-profile $PROFILE"
       if [ "$skip_secrets" -eq 0 ]; then
-        for n in APPLE_ID NOTARY_APP_PASSWORD; do plan "gh secret set $n (value on stdin)"; done
+        for n in APPLE_ID NOTARY_APP_PASSWORD; do plan "gh secret set $n --env $RELEASE_ENV (value on stdin)"; done
       fi
     fi
     plan "delete key, CSR, .cer copy and .p12; offer to delete the downloaded .cer"
@@ -471,7 +478,7 @@ EOF
 
   if [ "$skip_secrets" -eq 0 ]; then
     info "Set the certificate secrets"
-    "$OPENSSL" base64 -A -in "$p12" | gh secret set MACOS_CERT_P12_BASE64 || die "gh secret set MACOS_CERT_P12_BASE64 failed. Run again with --skip-cert to retry"
+    "$OPENSSL" base64 -A -in "$p12" | gh secret set MACOS_CERT_P12_BASE64 --env "$RELEASE_ENV" || die "gh secret set MACOS_CERT_P12_BASE64 failed. Run again with --skip-cert to retry"
     set_secret MACOS_CERT_P12_PASSWORD "$p12pw"
     set_secret APPLE_TEAM_ID "$team"
   fi
@@ -525,7 +532,7 @@ EOF
   echo "Keychain identity: Developer ID Application ($team), fingerprint $hash"
   if [ "$skip_notary" -eq 0 ]; then echo "notarytool profile: $PROFILE"; fi
   if [ "$skip_secrets" -eq 0 ]; then
-    echo "GitHub secrets set: MACOS_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID$([ "$skip_notary" -eq 0 ] && echo ' APPLE_ID NOTARY_APP_PASSWORD')"
+    echo "Secrets set in the GitHub Environment $RELEASE_ENV: MACOS_CERT_P12_BASE64 MACOS_CERT_P12_PASSWORD APPLE_TEAM_ID$([ "$skip_notary" -eq 0 ] && echo ' APPLE_ID NOTARY_APP_PASSWORD')"
   fi
   echo "Temporary key copies, CSR and .p12 are deleted."
 }
