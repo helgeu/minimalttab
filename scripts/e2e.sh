@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|telemetry|panel|coverage|offspace|orderout|toggle3|multiapp|hiddenapp|screenshot]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|panel|coverage|offspace|orderout|about|updates|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -20,7 +20,7 @@ E2E_LEDGER="$ROOT/build/e2e-posted-keys"
 # The run's own processes: fixtures and the MinimAltTab instance, as "pid,pid".
 own_pids() {
   local list="" p
-  for p in "$(cat "$ROOT/build/fixture.pid" 2>/dev/null || true)" \
+  for p in "$(cat "$FIXTURE_PID_FILE" 2>/dev/null || true)" \
     "$(cat "$SECOND_PID_FILE" 2>/dev/null || true)" "$(recorded_instance 2>/dev/null || true)"; do
     [ -n "$p" ] && list="${list:+$list,}$p"
   done
@@ -161,7 +161,6 @@ start_fixture_front() {
   ensure_fixture_front "$first" "$pid"
 }
 
-# Post keys. The helper refuses unless the fixture is frontmost.
 # The fixture must be the front app, with any window (a full-screen Space has no known title).
 ensure_fixture_front_any() {
   for _ in $(seq 1 5); do
@@ -174,6 +173,7 @@ ensure_fixture_front_any() {
   die "fixture is not the front app (pid $1)"
 }
 
+# Post keys. The helper refuses unless the fixture is frontmost.
 send_keys() {
   e2e keys "$@" --expect-front-pid "$(fixture_pid)" >/dev/null
 }
@@ -558,6 +558,10 @@ signpost_log() {
     | grep -E 'begin\]|end\]' || true
 }
 
+now_ms() {
+  perl -MTime::HiRes=time -e 'printf "%d", time * 1000'
+}
+
 # One click on "About MinimAltTab" must show the panel in front of the active app,
 # every time. Six rounds: the fixture is frontmost, one click (two quick clicks in round 6),
 # then the top window is ours within 1 s (polled from 0.3 s; our panel may be at layers 0 to 8: it is lifted to layer 3
@@ -565,10 +569,6 @@ signpost_log() {
 # A floating window of another app (layer > 0, such as Outlook) never counts. A panel of ours that
 # stays raised is not at layer 0, so the 2 s check fails. The fixture shows a floating window in
 # the whole scenario, to prove this.
-now_ms() {
-  perl -MTime::HiRes=time -e 'printf "%d", time * 1000'
-}
-
 scenario_about() {
   start_instance_ready
   local app_pid pid round top0 top2 layer2 t0 top0_ms closed

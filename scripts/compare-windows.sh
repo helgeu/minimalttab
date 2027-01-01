@@ -38,8 +38,8 @@ run_dump --settle 3 --allow-ax-failures >"$work/dump.json" \
 jq -r --slurpfile dump "$work/dump.json" '
   ($dump[0].windows | group_by(.pid) | map({key: (.[0].pid | tostring), value: length}) | from_entries) as $d
   | .apps[]
-  | [.pid, .name, .onScreen, .offScreen, ($d[.pid | tostring] // 0), .isHidden] | @tsv' \
-  "$work/cg.json" | sort -t$'\t' -k2 | while IFS=$'\t' read -r pid name on off dumped _; do
+  | [.pid, .name, .onScreen, .offScreen, ($d[.pid | tostring] // 0)] | @tsv' \
+  "$work/cg.json" | sort -t$'\t' -k2 | while IFS=$'\t' read -r pid name on off dumped; do
   verdict=ok
   [ "$dumped" -lt "$on" ] && verdict=missing
   [ "$dumped" -gt $((on + off)) ] && verdict=extra
