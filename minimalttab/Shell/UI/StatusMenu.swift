@@ -1,28 +1,61 @@
 import AppKit
 
+/// What the status menu shows.
+struct StatusMenuContent {
+  let version: String
+  let permission: PermissionState
+  let loginStatus: LoginItemStatus
+  let displayEntries: [DisplayMenuEntry]
+  let canForgetSetups: Bool
+  let updateItems: [UpdateMenuItem]
+  let copyDiagnosticsState: CopyDiagnosticsState
+}
+
+/// The object and the selectors that the menu items call.
+struct StatusMenuActions {
+  let target: AnyObject
+  let showAbout: Selector
+  let checkForUpdates: Selector
+  let toggleAutomaticChecks: Selector
+  let copyDiagnostics: Selector
+  let openSettings: Selector
+  let toggleLogin: Selector
+  let chooseDisplay: Selector
+  let forgetSetups: Selector
+}
+
 @MainActor
-func makeStatusMenu(
-  version: String, permission: PermissionState, loginStatus: LoginItemStatus,
-  displayEntries: [DisplayMenuEntry], canForgetSetups: Bool, updateItems: [UpdateMenuItem],
-  copyDiagnosticsState: CopyDiagnosticsState,
-  target: AnyObject, showAbout: Selector, checkForUpdates: Selector,
-  toggleAutomaticChecks: Selector, copyDiagnostics: Selector,
-  openSettings: Selector, toggleLogin: Selector,
-  chooseDisplay: Selector, forgetSetups: Selector
-) -> NSMenu {
+func makeStatusMenu(_ content: StatusMenuContent, actions: StatusMenuActions) -> NSMenu {
   let menu = NSMenu()
   menu.autoenablesItems = false
-  let title = NSMenuItem(title: "MinimAltTab \(version)", action: nil, keyEquivalent: "")
+  addHeaderItems(to: menu, content: content, actions: actions)
+  addPermissionItems(to: menu, content: content, actions: actions)
+  addDisplayItems(to: menu, content: content, actions: actions)
+  addLoginItems(to: menu, content: content, actions: actions)
+  menu.addItem(
+    NSMenuItem(
+      title: "Quit MinimAltTab",
+      action: #selector(NSApplication.terminate(_:)),
+      keyEquivalent: "q"))
+  return menu
+}
+
+@MainActor
+private func addHeaderItems(
+  to menu: NSMenu, content: StatusMenuContent, actions: StatusMenuActions
+) {
+  let target = actions.target
+  let title = NSMenuItem(title: "MinimAltTab \(content.version)", action: nil, keyEquivalent: "")
   title.isEnabled = false
   menu.addItem(title)
-  let about = NSMenuItem(title: "About MinimAltTab", action: showAbout, keyEquivalent: "")
+  let about = NSMenuItem(title: "About MinimAltTab", action: actions.showAbout, keyEquivalent: "")
   about.target = target
   menu.addItem(about)
-  for entry in updateItems {
+  for entry in content.updateItems {
     let action: Selector? =
       switch entry.action {
-      case .checkForUpdates: checkForUpdates
-      case .toggleAutomaticChecks: toggleAutomaticChecks
+      case .checkForUpdates: actions.checkForUpdates
+      case .toggleAutomaticChecks: actions.toggleAutomaticChecks
       case .none: nil
       }
     let item = NSMenuItem(title: entry.title, action: action, keyEquivalent: "")
@@ -31,56 +64,70 @@ func makeStatusMenu(
     item.state = entry.isChecked ? .on : .off
     menu.addItem(item)
   }
-  let copy = NSMenuItem(title: "", action: copyDiagnostics, keyEquivalent: "")
+  let copy = NSMenuItem(title: "", action: actions.copyDiagnostics, keyEquivalent: "")
   copy.target = target
   copy.identifier = copyDiagnosticsID
   menu.addItem(copy)
-  applyCopyDiagnostics(copyDiagnosticsState, to: menu)
+  applyCopyDiagnostics(content.copyDiagnosticsState, to: menu)
   menu.addItem(.separator())
+}
+
+@MainActor
+private func addPermissionItems(
+  to menu: NSMenu, content: StatusMenuContent, actions: StatusMenuActions
+) {
   let status = NSMenuItem(title: "", action: nil, keyEquivalent: "")
   status.isEnabled = false
   status.identifier = permissionStatusID
   menu.addItem(status)
-  let open = NSMenuItem(title: "", action: openSettings, keyEquivalent: "")
-  open.target = target
+  let open = NSMenuItem(title: "", action: actions.openSettings, keyEquivalent: "")
+  open.target = actions.target
   open.identifier = openSettingsID
   menu.addItem(open)
-  applyPermission(permission, to: menu)
+  applyPermission(content.permission, to: menu)
   menu.addItem(.separator())
+}
+
+@MainActor
+private func addDisplayItems(
+  to menu: NSMenu, content: StatusMenuContent, actions: StatusMenuActions
+) {
+  let target = actions.target
   let displays = NSMenuItem(title: PanelDisplay.menuTitle, action: nil, keyEquivalent: "")
   let submenu = NSMenu(title: PanelDisplay.menuTitle)
   submenu.autoenablesItems = false
-  for entry in displayEntries {
-    let item = NSMenuItem(title: entry.title, action: chooseDisplay, keyEquivalent: "")
+  for entry in content.displayEntries {
+    let item = NSMenuItem(title: entry.title, action: actions.chooseDisplay, keyEquivalent: "")
     item.target = target
     item.representedObject = entry.choice.stored
     item.state = entry.isChecked ? .on : .off
     submenu.addItem(item)
   }
   submenu.addItem(.separator())
-  let forget = NSMenuItem(title: PanelDisplay.forgetTitle, action: forgetSetups, keyEquivalent: "")
+  let forget = NSMenuItem(
+    title: PanelDisplay.forgetTitle, action: actions.forgetSetups, keyEquivalent: "")
   forget.target = target
-  forget.isEnabled = canForgetSetups
+  forget.isEnabled = content.canForgetSetups
   submenu.addItem(forget)
   displays.submenu = submenu
   menu.addItem(displays)
   menu.addItem(.separator())
-  let login = NSMenuItem(title: LaunchAtLogin.title, action: toggleLogin, keyEquivalent: "")
-  login.target = target
+}
+
+@MainActor
+private func addLoginItems(
+  to menu: NSMenu, content: StatusMenuContent, actions: StatusMenuActions
+) {
+  let login = NSMenuItem(title: LaunchAtLogin.title, action: actions.toggleLogin, keyEquivalent: "")
+  login.target = actions.target
   login.identifier = loginItemID
   menu.addItem(login)
   let note = NSMenuItem(title: "", action: nil, keyEquivalent: "")
   note.isEnabled = false
   note.identifier = loginNoteID
   menu.addItem(note)
-  applyLoginStatus(loginStatus, to: menu)
+  applyLoginStatus(content.loginStatus, to: menu)
   menu.addItem(.separator())
-  menu.addItem(
-    NSMenuItem(
-      title: "Quit MinimAltTab",
-      action: #selector(NSApplication.terminate(_:)),
-      keyEquivalent: "q"))
-  return menu
 }
 
 private let permissionStatusID = NSUserInterfaceItemIdentifier("permissionStatus")

@@ -25,14 +25,26 @@ final class PermissionMenuTests: XCTestCase {
     XCTAssertEqual(allowed, PermissionMenuItems(state: .allowed, pane: pane))
   }
 
-  private let panes: [(major: Int, minor: Int, name: String)] = [
-    (14, 0, "Accessibility"),
-    (26, 0, "Accessibility"),
-    (27, 0, "Device Control and Data Access"),
-    (27, 1, "Device Control and Data Access"),
-    (27, 2, "Device Control and Data Access"),
-    (27, 3, "System & App Protection Override"),
-    (28, 0, "System & App Protection Override"),
+  private struct PaneCase {
+    let major: Int
+    let minor: Int
+    let name: String
+
+    init(_ major: Int, _ minor: Int, _ name: String) {
+      self.major = major
+      self.minor = minor
+      self.name = name
+    }
+  }
+
+  private let panes: [PaneCase] = [
+    PaneCase(14, 0, "Accessibility"),
+    PaneCase(26, 0, "Accessibility"),
+    PaneCase(27, 0, "Device Control and Data Access"),
+    PaneCase(27, 1, "Device Control and Data Access"),
+    PaneCase(27, 2, "Device Control and Data Access"),
+    PaneCase(27, 3, "System & App Protection Override"),
+    PaneCase(28, 0, "System & App Protection Override"),
   ]
 
   func testEveryPaneShowsItsNameInBothStates() {

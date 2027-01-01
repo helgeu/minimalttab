@@ -33,7 +33,7 @@
       // Sparkle expects an application object. `.prohibited` shows no Dock icon and no window.
       NSApplication.shared.setActivationPolicy(.prohibited)
       let outcome = Outcome()
-      let live = TelemetrySink.os
+      let live = TelemetrySink.osLog
       let sink = TelemetrySink(
         event: { event in
           print(event.message)

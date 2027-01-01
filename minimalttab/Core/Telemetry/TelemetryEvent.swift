@@ -9,7 +9,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case cacheGap(gaps: [PidGap])
   case appLaunched(pid: Pid, app: AppName)
   case appTerminated(pid: Pid, total: Count)
-  case axRead(pid: Pid, app: AppName, windows: Count, ms: Milliseconds)
+  case axRead(pid: Pid, app: AppName, windows: Count, duration: Milliseconds)
   case axReadFailed(pid: Pid, app: AppName, code: AXCode, attempt: Attempt)
   case axRoleReadFailed(pid: Pid, app: AppName, window: WindowRef, code: AXCode, count: Count)
   case axAttributeReadFailed(
@@ -23,18 +23,19 @@ enum TelemetryEvent: Equatable, Sendable {
   case cacheChange(total: Count)
   case cacheSeeded(onScreen: Count, numbers: WindowNumberSupport)
   case spaceChanged(apps: Count)
-  case hiddenScan(pids: Count, windows: Count, ms: Milliseconds)
+  case hiddenScan(pids: Count, windows: Count, duration: Milliseconds)
   case hiddenFocus(pid: Pid, outcome: HiddenFocusResult, attempt: Count)
   case tapCreated
   case tapFailed
   case tapDisabled(reason: TapDisabledReason)
   case tapStopped
   case hotkeyEffect(SwitcherEffect)
-  case switchEnd(outcome: SwitchOutcome, ms: Milliseconds)
+  case switchEnd(outcome: SwitchOutcome, duration: Milliseconds)
   case focus(pid: Pid, steps: Count)
   case focusObserved(pid: Pid)
   case focusTargetGone(pid: Pid)
-  case unminimizeWait(pid: Pid, subscribed: Bool, outcome: UnminimizeOutcome, ms: Milliseconds)
+  case unminimizeWait(
+    pid: Pid, subscribed: Bool, outcome: UnminimizeOutcome, duration: Milliseconds)
   case permissionChanged(allowed: Bool)
   case settingsOpenFailed
   case loginItemFailed(code: ErrorCode)
@@ -135,10 +136,10 @@ enum TelemetryEvent: Equatable, Sendable {
       [("pid", "\(pid.value)"), ("app", app.token)]
     case .appTerminated(let pid, let total):
       [("pid", "\(pid.value)"), ("total", "\(total.value)")]
-    case .axRead(let pid, let app, let windows, let ms):
+    case .axRead(let pid, let app, let windows, let duration):
       [
         ("pid", "\(pid.value)"), ("app", app.token), ("windows", "\(windows.value)"),
-        ("ms", "\(ms.value)"),
+        ("ms", "\(duration.value)"),
       ]
     case .axReadFailed(let pid, let app, let code, let attempt):
       [
@@ -177,8 +178,8 @@ enum TelemetryEvent: Equatable, Sendable {
       [("on_screen", "\(onScreen.value)"), ("numbers", numbers.rawValue)]
     case .spaceChanged(let apps):
       [("apps", "\(apps.value)")]
-    case .hiddenScan(let pids, let windows, let ms):
-      [("pids", "\(pids.value)"), ("windows", "\(windows.value)"), ("ms", "\(ms.value)")]
+    case .hiddenScan(let pids, let windows, let duration):
+      [("pids", "\(pids.value)"), ("windows", "\(windows.value)"), ("ms", "\(duration.value)")]
     case .hiddenFocus(let pid, let outcome, let attempt):
       [("pid", "\(pid.value)"), ("outcome", outcome.rawValue), ("attempt", "\(attempt.value)")]
     case .tapCreated, .tapFailed, .tapStopped, .settingsOpenFailed, .statusIconFallback,
@@ -193,16 +194,16 @@ enum TelemetryEvent: Equatable, Sendable {
       case .commit(let step): [("kind", "commit"), ("step", "\(step)")]
       case .hide: [("kind", "hide")]
       }
-    case .switchEnd(let outcome, let ms):
-      [("outcome", outcome.rawValue), ("ms", "\(ms.value)")]
+    case .switchEnd(let outcome, let duration):
+      [("outcome", outcome.rawValue), ("ms", "\(duration.value)")]
     case .focus(let pid, let steps):
       [("pid", "\(pid.value)"), ("steps", "\(steps.value)")]
     case .focusObserved(let pid), .focusTargetGone(let pid):
       [("pid", "\(pid.value)")]
-    case .unminimizeWait(let pid, let subscribed, let outcome, let ms):
+    case .unminimizeWait(let pid, let subscribed, let outcome, let duration):
       [
         ("pid", "\(pid.value)"), ("subscribed", subscribed ? "true" : "false"),
-        ("outcome", outcome.rawValue), ("ms", "\(ms.value)"),
+        ("outcome", outcome.rawValue), ("ms", "\(duration.value)"),
       ]
     case .permissionChanged(let allowed):
       [("allowed", allowed ? "true" : "false")]

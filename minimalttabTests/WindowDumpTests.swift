@@ -5,7 +5,7 @@ import XCTest
 final class WindowDumpTests: XCTestCase {
   func testEmptyDumpEncodesWithSchemaVersion() throws {
     let data = try WindowDump.empty.jsonData()
-    let text = String(decoding: data, as: UTF8.self)
+    let text = try XCTUnwrap(String(bytes: data, encoding: .utf8))
     XCTAssertEqual(
       text,
       """
@@ -26,7 +26,7 @@ final class WindowDumpTests: XCTestCase {
       appName: "A", bundleID: "b.c", pid: 7, title: "T",
       isMinimized: true, isHidden: false, windowID: 42)
     let dump = WindowDump(schemaVersion: 1, windows: [snapshot], mru: [snapshot])
-    let text = String(decoding: try dump.jsonData(), as: UTF8.self)
+    let text = try XCTUnwrap(String(bytes: try dump.jsonData(), encoding: .utf8))
     let appName = try XCTUnwrap(text.range(of: "\"appName\""))
     let bundle = try XCTUnwrap(text.range(of: "\"bundleID\""))
     let windowID = try XCTUnwrap(text.range(of: "\"windowID\""))

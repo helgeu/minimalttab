@@ -72,7 +72,7 @@ struct AppName: Equatable, Sendable {
 
   /// The name with every character that breaks the line or list format replaced by `_`.
   var token: String {
-    let text = String(decoding: utf8, as: UTF8.self)
+    let text = String(bytes: utf8, encoding: .utf8) ?? ""
     return String(text.map { $0.isWhitespace || $0 == "=" || $0 == "," || $0.isNewline ? "_" : $0 })
   }
 }
@@ -158,8 +158,8 @@ struct ErrorCode: Equatable, Sendable {
   }
 
   init(_ error: Error) {
-    let ns = error as NSError
-    switch ns.domain {
+    let nsError = error as NSError
+    switch nsError.domain {
     case NSCocoaErrorDomain: domain = .cocoa
     case NSPOSIXErrorDomain: domain = .posix
     case NSMachErrorDomain: domain = .mach
@@ -167,7 +167,7 @@ struct ErrorCode: Equatable, Sendable {
     case "SMAppServiceErrorDomain": domain = .serviceManagement
     default: domain = .other
     }
-    code = ns.code
+    code = nsError.code
   }
 
   var token: String { "\(domain.rawValue):\(code)" }

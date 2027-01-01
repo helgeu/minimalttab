@@ -17,12 +17,14 @@ final class CopyDiagnosticsMenuTests: XCTestCase {
 
   private func menu(state: CopyDiagnosticsState = .idle) -> NSMenu {
     let selector = Selector(("noop"))
-    return makeStatusMenu(
+    let content = StatusMenuContent(
       version: "1.0", permission: .allowed, loginStatus: .notRegistered, displayEntries: [],
-      canForgetSetups: false, updateItems: [], copyDiagnosticsState: state, target: self,
-      showAbout: selector, checkForUpdates: selector, toggleAutomaticChecks: selector,
-      copyDiagnostics: selector, openSettings: selector, toggleLogin: selector,
-      chooseDisplay: selector, forgetSetups: selector)
+      canForgetSetups: false, updateItems: [], copyDiagnosticsState: state)
+    let actions = StatusMenuActions(
+      target: self, showAbout: selector, checkForUpdates: selector,
+      toggleAutomaticChecks: selector, copyDiagnostics: selector, openSettings: selector,
+      toggleLogin: selector, chooseDisplay: selector, forgetSetups: selector)
+    return makeStatusMenu(content, actions: actions)
   }
 
   func testMenuHasTheCopyDiagnosticsItemWithItsAction() throws {

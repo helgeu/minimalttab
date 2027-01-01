@@ -132,16 +132,26 @@ struct HiddenScanCursor<Element> {
     case .noElement, .invalid:
       break
     case .read(let read):
-      guard let number = read.windowNumber else { break }
-      hit = true
-      if read.role == WindowRules.windowRole { maxWindowID = max(maxWindowID ?? id, id) }
-      if HiddenAcceptance.accepts(
-        role: read.role, subrole: read.subrole, windowNumber: number, wanted: wanted),
-        !found.contains(where: { $0.number == number })
-      {
-        found.append(HiddenFound(number: number, id: id, element: read.element))
-      }
+      hit = absorb(read, id: id)
     }
+    track(hit: hit, id: id)
+    advance(from: id)
+  }
+
+  /// Records a read that has a window number. Returns whether the read was a hit.
+  private mutating func absorb(_ read: HiddenRead<Element>, id: UInt64) -> Bool {
+    guard let number = read.windowNumber else { return false }
+    if read.role == WindowRules.windowRole { maxWindowID = max(maxWindowID ?? id, id) }
+    if HiddenAcceptance.accepts(
+      role: read.role, subrole: read.subrole, windowNumber: number, wanted: wanted),
+      !found.contains(where: { $0.number == number })
+    {
+      found.append(HiddenFound(number: number, id: id, element: read.element))
+    }
+    return true
+  }
+
+  private mutating func track(hit: Bool, id: UInt64) {
     if hit {
       if let lastHit { maxGap = max(maxGap, Int(id - lastHit)) }
       lastHit = id
@@ -150,6 +160,9 @@ struct HiddenScanCursor<Element> {
     } else if counting {
       quiet += 1
     }
+  }
+
+  private mutating func advance(from id: UInt64) {
     if wanted.isSubset(of: Set(found.map(\.number))) {
       finish(.allFound)
     } else if quiet >= plan.quietLimit {

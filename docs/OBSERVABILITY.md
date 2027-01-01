@@ -56,7 +56,7 @@ and does no I/O. Protocols mark the core/shell seams. Effects are data.
 - **Shell** holds the effects:
   - `TelemetrySink`: a `struct` of two closures (`event`, `interval`).
     This is the neutral interface. A count is an event; the fold counts it.
-  - `TelemetrySink.os`: the live sink. It owns the `Logger` and
+  - `TelemetrySink.osLog`: the live sink. It owns the `Logger` and
     `OSSignposter` values. It is the only file that imports `os` for telemetry.
     It logs the pre-built line as `logger.log(level: e.level,
     "\(e.message, privacy: .public)")`. Without `.public`, `log show` shows
@@ -132,7 +132,7 @@ composition root see `TelemetrySink`.
 
 ```swift
 // App/AppDelegate.swift (composition root)
-let sink = TelemetrySink.os
+let sink = TelemetrySink.osLog
 let windowCache = WindowCacheStore(observer: WindowCacheObserver.silent.observed(by: sink))
 let hotkey = HotkeyTap(report: HotkeyObserver.report(by: sink))
 ```
@@ -255,7 +255,7 @@ decorator and to the panel decorator.
 All three run on the main actor, so the holder needs no lock. The fold uses
 only the outcome `shown` for Q2.
 
-The end signpost of the os sink (`TelemetrySink.os`) carries only the bare
+The end signpost of the os sink (`TelemetrySink.osLog`) carries only the bare
 outcome as its message (`shown`, `cancelled`, `superseded`, or `none` for an
 interval with no outcome), never `outcome=shown`. The `outcome=<o>` text exists
 only in the `evt=switch.end` line, which `SwitchTrace` writes when it ends the

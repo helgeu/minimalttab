@@ -106,8 +106,8 @@ final class Updater: NSObject, SPUStandardUserDriverDelegate, SPUUpdaterDelegate
   }
 
   nonisolated func updater(_ updater: SPUUpdater, didAbortWithError error: any Error) {
-    let ns = error as NSError
-    guard UpdateFailure.isReportable(domain: ns.domain, code: ns.code) else { return }
+    let nsError = error as NSError
+    guard UpdateFailure.isReportable(domain: nsError.domain, code: nsError.code) else { return }
     sink.event(.updateFailed(code: ErrorCode(error)))
   }
 

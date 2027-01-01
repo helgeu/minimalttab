@@ -49,7 +49,7 @@ struct WindowCacheObserver {
         spaceChanged($0)
       },
       hiddenScan: {
-        sink.event(.hiddenScan(pids: Count($0), windows: Count($1), ms: Milliseconds($2)))
+        sink.event(.hiddenScan(pids: Count($0), windows: Count($1), duration: Milliseconds($2)))
         hiddenScan($0, $1, $2)
       },
       seeded: {

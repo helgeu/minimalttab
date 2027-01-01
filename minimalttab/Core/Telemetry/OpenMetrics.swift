@@ -28,8 +28,8 @@ enum OpenMetrics {
     lines.append("# TYPE \(family) summary")
     lines.append("# UNIT \(family) seconds")
     let sorted = samples.sorted()
-    for (label, p) in [("0.5", 0.5), ("0.95", 0.95)] {
-      if let value = percentile(p, of: sorted) {
+    for (label, fraction) in [("0.5", 0.5), ("0.95", 0.95)] {
+      if let value = percentile(fraction, of: sorted) {
         lines.append("\(family){quantile=\"\(label)\"} \(seconds(value))")
       }
     }

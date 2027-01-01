@@ -69,7 +69,7 @@ final class DiagnosticsCopierTests: XCTestCase {
 
   func testMetricLabelsOfHostileReasonAndCodeAreRedacted() async {
     let bidi = String(UnicodeScalar(0x202E)!)
-    let at = String(UnicodeScalar(0x40)!)
+    let atSign = String(UnicodeScalar(0x40)!)
     let box = Box()
     let copier = copier(
       entries: {
@@ -77,7 +77,7 @@ final class DiagnosticsCopierTests: XCTestCase {
           Self.entry("evt=tap.disabled reason=Acme_Payroll\(bidi)", level: .error),
           Self.entry("evt=tap.disabled reason=timeout", level: .error),
           Self.entry("evt=ax.read.failed pid=1 code=Acme_Payroll attempt=1"),
-          Self.entry("evt=ax.read.failed pid=1 code=jane\(at)example.com attempt=1"),
+          Self.entry("evt=ax.read.failed pid=1 code=jane\(atSign)example.com attempt=1"),
           Self.entry("evt=ax.subscribe.failed pid=1 notification=title_changed code=Secret\(bidi)"),
         ]
       }, box: box)
