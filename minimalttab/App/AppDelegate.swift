@@ -44,6 +44,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       },
       windowServerCounts: WindowStackOrder.layerZeroCountsByPid))
   private let displaySetting = PanelDisplaySetting(defaults: .standard)
+  private let launched = Date()
 
   func applicationDidFinishLaunching(_ notification: Notification) {
     let os = ProcessInfo.processInfo.operatingSystemVersion
@@ -80,7 +81,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     rebuildMenu(monitor.state)
     updateServices(monitor.state)
     monitor.start()
+    #if DEBUG
+      startDiagnosticsDumpIfRequested()
+    #endif
   }
+
+  #if DEBUG
+    private func startDiagnosticsDumpIfRequested() {
+      guard DiagnosticsDumpRunner.isRequested(CommandLine.arguments) else { return }
+      DiagnosticsDumpRunner.start(
+        show: { [hotkey] in hotkey.onEffect(.show(step: 1)) },
+        hide: { [hotkey] in hotkey.onEffect(.hide) },
+        facts: { [self] in
+          .live(
+            launched: launched, accessibilityAllowed: permission == .allowed,
+            eventTapActive: hotkey.isActive)
+        })
+    }
+  #endif
 
   /// The dog face template image. The system symbol takes over when the asset fails to load.
   private func statusImage() -> NSImage? {
