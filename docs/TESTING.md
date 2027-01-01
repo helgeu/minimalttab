@@ -366,7 +366,13 @@ hotkey did. Open TextEdit with an empty document.
 
 `release.yml` runs `scripts/release-notes.sh` and `scripts/appcast.sh` after the dmg step. The secret
 `SPARKLE_ED_PRIVATE_KEY` reaches `generate_appcast` only on stdin. Script tests use stub tools and a fake key:
-`scripts/tests/appcast.test.sh`, `release-notes.test.sh`, `publish.test.sh`. A real release run must prove:
+`scripts/tests/appcast.test.sh`, `release-notes.test.sh`, `publish.test.sh`.
+
+Release text: to write a friendly note, commit `docs/release-notes/X.Y.Z.md` before the run (X.Y.Z is the
+GitVersion version). `release-notes.sh` copies it, the appcast embeds it, and `publish.sh` uses the same
+committed file for the GitHub release. Without the file, the notes come from the commit subjects and the
+release page from `--generate-notes`. The feed is signed, so write the file before the run. A real release
+run must prove:
 
 1. The artifact holds `appcast.xml` and `MinimAltTab-X.Y.Z.md`.
 2. The run log shows no key, signing identity, or team ID.

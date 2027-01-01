@@ -56,5 +56,18 @@ RC=0
 release_notes_main --version bad >/dev/null 2>&1 || RC=$?
 eq "$RC" 2 "bad version exit"
 
+# A committed docs/release-notes/X.Y.Z.md replaces the commit subjects (same text for feed and release page).
+export RELEASE_NOTES_DIR="$TMP/notes"
+mkdir -p "$RELEASE_NOTES_DIR"
+printf 'Switching now ignores stray keys while the panel is open.\n' >"$RELEASE_NOTES_DIR/1.2.3.md"
+release_notes_main --version 1.2.3 --out "$TMP/out" >/dev/null
+eq "$(cat "$TMP/out/MinimAltTab-1.2.3.md")" "Switching now ignores stray keys while the panel is open." "hand-written notes used"
+release_notes_main --version 1.2.4 --out "$TMP/out" >/dev/null
+contains "$(cat "$TMP/out/MinimAltTab-1.2.4.md")" "- After the tag" "other version falls back to subjects"
+printf ' \n\n' >"$RELEASE_NOTES_DIR/1.2.5.md"
+release_notes_main --version 1.2.5 --out "$TMP/out" >/dev/null
+contains "$(cat "$TMP/out/MinimAltTab-1.2.5.md")" "- After the tag" "blank notes file falls back to subjects"
+unset RELEASE_NOTES_DIR
+
 if [ "$fails" -ne 0 ]; then exit 1; fi
 echo "release-notes tests ok"
