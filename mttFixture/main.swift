@@ -115,6 +115,13 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
 
   private func handle(action: String, title: String?) {
     let target = windows.first { $0.title == title }
+    if handleWindow(action, target) { return }
+    if handleOpening(action, title: title, target: target) { return }
+    handleApp(action, title: title)
+  }
+
+  /// Actions on one window. Returns false for an action of another kind.
+  private func handleWindow(_ action: String, _ target: NSWindow?) -> Bool {
     switch action {
     case "minimize": target?.miniaturize(nil)
     case "unminimize": target?.deminiaturize(nil)
@@ -122,11 +129,30 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     case "orderout": target?.orderOut(nil)
     case "orderin": target?.makeKeyAndOrderFront(nil)
     case "fullscreen": target?.toggleFullScreen(nil)
+    default: return false
+    }
+    return true
+  }
+
+  /// Actions that open or close extra windows. Returns false for an action of another kind.
+  private func handleOpening(_ action: String, title: String?, target: NSWindow?) -> Bool {
+    switch action {
     case "dialog": openDialog()
     case "open":
       if let title, target == nil {
         windows.append(makeWindow(title: title, index: windows.count, key: false))
       }
+    case "float": openFloating()
+    case "unfloat":
+      floating?.close()
+      floating = nil
+    default: return false
+    }
+    return true
+  }
+
+  private func handleApp(_ action: String, title: String?) {
+    switch action {
     case "busy": newWindowsBusy = title == "on"
     case "hide": NSApp.hide(nil)
     case "unhide": NSApp.unhide(nil)
@@ -136,10 +162,6 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
       }
     case "clear-text":
       (NSApp.keyWindow?.firstResponder as? NSTextView)?.string = ""
-    case "float": openFloating()
-    case "unfloat":
-      floating?.close()
-      floating = nil
     case "quit": NSApp.terminate(nil)
     default: break
     }

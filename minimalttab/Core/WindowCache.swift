@@ -56,20 +56,7 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
     return next
 
   case .windowsReplaced(let pid, let infos):
-    guard let record = cache.apps[pid] else { return cache }
-    let stamped = infos.filter { $0.pid == pid }.map { stamp($0, record) }
-    let liveIDs = Set(stamped.map(\.id))
-    var memory = cache.visibleSubroles.filter { $0.value.pid != pid || liveIDs.contains($0.key) }
-    for window in stamped where !window.isMinimized && !window.isAppHidden {
-      memory[window.id] = VisibleSubrole(pid: pid, subrole: window.subrole)
-    }
-    var next = cache
-    next.visibleSubroles = memory
-    next.windows =
-      cache.windows.filter { $0.pid != pid }
-      + stamped.filter { WindowRules.isSwitchable($0, visibleSubrole: memory[$0.id]) }
-    next.mru = cache.mru.reconciled(with: next.windows.map(\.id))
-    return next
+    return replacingWindows(cache, pid: pid, infos)
 
   case .appHidden(let pid):
     return settingHidden(cache, pid: pid, true)
@@ -78,24 +65,51 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
     return settingHidden(cache, pid: pid, false)
 
   case .windowFocused(let pid, let id):
-    guard cache.windows.contains(where: { $0.id == id && $0.pid == pid }) else { return cache }
-    var next = cache
-    next.mru = cache.mru.touching(id)
-    if !cache.isSeeded {
-      next.focusedBeforeSeed = MRUList(order: [id] + cache.focusedBeforeSeed).order
-    }
-    return next
+    return focusing(cache, pid: pid, id: id)
 
   case .seeded(let frontToBack):
-    guard !cache.isSeeded else { return cache }
-    var next = cache
-    next.mru = StartupOrder.seeded(
-      cache.mru, windows: cache.windows, frontToBack: frontToBack,
-      focusedBefore: cache.focusedBeforeSeed)
-    next.isSeeded = true
-    next.focusedBeforeSeed = []
-    return next
+    return seeding(cache, frontToBack: frontToBack)
   }
+}
+
+private func replacingWindows(_ cache: WindowCache, pid: Int32, _ infos: [WindowInfo])
+  -> WindowCache
+{
+  guard let record = cache.apps[pid] else { return cache }
+  let stamped = infos.filter { $0.pid == pid }.map { stamp($0, record) }
+  let liveIDs = Set(stamped.map(\.id))
+  var memory = cache.visibleSubroles.filter { $0.value.pid != pid || liveIDs.contains($0.key) }
+  for window in stamped where !window.isMinimized && !window.isAppHidden {
+    memory[window.id] = VisibleSubrole(pid: pid, subrole: window.subrole)
+  }
+  var next = cache
+  next.visibleSubroles = memory
+  next.windows =
+    cache.windows.filter { $0.pid != pid }
+    + stamped.filter { WindowRules.isSwitchable($0, visibleSubrole: memory[$0.id]) }
+  next.mru = cache.mru.reconciled(with: next.windows.map(\.id))
+  return next
+}
+
+private func focusing(_ cache: WindowCache, pid: Int32, id: UInt64) -> WindowCache {
+  guard cache.windows.contains(where: { $0.id == id && $0.pid == pid }) else { return cache }
+  var next = cache
+  next.mru = cache.mru.touching(id)
+  if !cache.isSeeded {
+    next.focusedBeforeSeed = MRUList(order: [id] + cache.focusedBeforeSeed).order
+  }
+  return next
+}
+
+private func seeding(_ cache: WindowCache, frontToBack: [UInt32]) -> WindowCache {
+  guard !cache.isSeeded else { return cache }
+  var next = cache
+  next.mru = StartupOrder.seeded(
+    cache.mru, windows: cache.windows, frontToBack: frontToBack,
+    focusedBefore: cache.focusedBeforeSeed)
+  next.isSeeded = true
+  next.focusedBeforeSeed = []
+  return next
 }
 
 private func stamp(_ window: WindowInfo, _ record: AppRecord) -> WindowInfo {

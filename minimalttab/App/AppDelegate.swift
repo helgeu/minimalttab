@@ -181,23 +181,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     rebuildMenu(permission)
   }
 
-  @objc func chooseDisplay(_ sender: NSMenuItem) {
-    let choice = DisplayChoice(stored: sender.representedObject as? String)
-    let key = currentSetupKey
-    let name = DisplayProvider.connected.first { .display($0.id) == choice }?.name
-    displaySetting.set(choice, name: name ?? displaySetting.lastName(for: key), for: key)
-    rebuildMenu(permission)
-  }
-
-  @objc func forgetOtherSetups() {
-    displaySetting.forgetOthers(keeping: currentSetupKey)
-    rebuildMenu(permission)
-  }
-
-  private var currentSetupKey: String {
-    DisplaySetup.key(DisplayProvider.connected.map(\.id))
-  }
-
   private func panelScreen() -> NSScreen? {
     let displays = DisplayProvider.connected
     let target = PanelDisplay.target(
@@ -236,6 +219,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       hotkey.stop()
       windowCache.stop()
     }
+  }
+}
+
+// MARK: status menu
+
+extension AppDelegate {
+  @objc func chooseDisplay(_ sender: NSMenuItem) {
+    let choice = DisplayChoice(stored: sender.representedObject as? String)
+    let key = currentSetupKey
+    let name = DisplayProvider.connected.first { .display($0.id) == choice }?.name
+    displaySetting.set(choice, name: name ?? displaySetting.lastName(for: key), for: key)
+    rebuildMenu(permission)
+  }
+
+  @objc func forgetOtherSetups() {
+    displaySetting.forgetOthers(keeping: currentSetupKey)
+    rebuildMenu(permission)
+  }
+
+  private var currentSetupKey: String {
+    DisplaySetup.key(DisplayProvider.connected.map(\.id))
   }
 
   private var updateMenuState: UpdateMenuState {

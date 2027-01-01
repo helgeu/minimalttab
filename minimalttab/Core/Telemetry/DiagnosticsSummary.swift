@@ -23,31 +23,34 @@ struct DiagnosticsSummary: Equatable, Sendable {
 
   static func fold(_ records: [TelemetryRecord]) -> DiagnosticsSummary {
     var summary = DiagnosticsSummary()
-    for record in records {
-      guard record.kind == .event else { continue }
+    for record in records where record.kind == .event {
       summary.extendWindow(record.date)
-      switch record.name {
-      case "tap.disabled":
-        summary.bump(.tapDisabled(reason: record.fields["reason"] ?? unknownLabel))
-      case "ax.read.failed":
-        summary.bump(.axReadFailed(code: record.fields["code"] ?? unknownLabel))
-      case "ax.subscribe.failed":
-        summary.bump(.axSubscribeFailed(code: record.fields["code"] ?? unknownLabel))
-      case "ax.unresponsive":
-        summary.bump(.axUnresponsive)
-      case "panel.shown":
-        summary.bump(.panelShown)
-      case "switch.end":
-        if record.fields["outcome"] == "shown", let duration = milliseconds(record) {
-          summary.switchDurations.append(duration)
-        }
-      case "ax.read":
-        if let duration = milliseconds(record) { summary.axReadDurations.append(duration) }
-      default:
-        break
-      }
+      summary.absorb(record)
     }
     return summary
+  }
+
+  private mutating func absorb(_ record: TelemetryRecord) {
+    switch record.name {
+    case "tap.disabled":
+      bump(.tapDisabled(reason: record.fields["reason"] ?? Self.unknownLabel))
+    case "ax.read.failed":
+      bump(.axReadFailed(code: record.fields["code"] ?? Self.unknownLabel))
+    case "ax.subscribe.failed":
+      bump(.axSubscribeFailed(code: record.fields["code"] ?? Self.unknownLabel))
+    case "ax.unresponsive":
+      bump(.axUnresponsive)
+    case "panel.shown":
+      bump(.panelShown)
+    case "switch.end":
+      if record.fields["outcome"] == "shown", let duration = Self.milliseconds(record) {
+        switchDurations.append(duration)
+      }
+    case "ax.read":
+      if let duration = Self.milliseconds(record) { axReadDurations.append(duration) }
+    default:
+      break
+    }
   }
 
   private mutating func bump(_ key: CounterKey) { counts[key, default: 0] += 1 }

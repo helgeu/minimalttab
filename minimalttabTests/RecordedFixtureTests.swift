@@ -5,16 +5,17 @@ import XCTest
 /// Replays AX recordings of the mttFixture app from CI (`scripts/e2e.sh record`).
 /// The files hold real OS behaviour. Do not edit them by hand.
 final class RecordedFixtureTests: XCTestCase {
+  private struct RecordedWindow: Decodable {
+    let title: String
+    let role: String?
+    let subrole: String?
+    let isMinimized: Bool
+  }
+
   private struct Recording: Decodable {
-    struct Entry: Decodable {
-      let title: String
-      let role: String?
-      let subrole: String?
-      let isMinimized: Bool
-    }
     let macOS: String
     let appHidden: Bool
-    let windows: [Entry]
+    let windows: [RecordedWindow]
   }
 
   private let app = AppRecord(pid: 10, bundleID: "fixture", appName: "Fixture", isHidden: false)
