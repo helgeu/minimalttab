@@ -111,6 +111,16 @@ final class TelemetryTests: XCTestCase {
     XCTAssertEqual(Milliseconds(elapsed: .milliseconds(-5)).value, 0)
   }
 
+  func testMillisecondsSaturateForAHugeDuration() {
+    XCTAssertEqual(Milliseconds(elapsed: .seconds(Int64.max)).value, Int.max)
+    XCTAssertEqual(Milliseconds(elapsed: .seconds(Int64.max / 1000 + 1)).value, Int.max)
+    XCTAssertEqual(Milliseconds(elapsed: .seconds(Int64.min)).value, 0)
+    XCTAssertEqual(
+      Milliseconds(elapsed: .seconds(Int64.max / 1000) + .milliseconds(900)).value, Int.max)
+    XCTAssertEqual(
+      Milliseconds(elapsed: .seconds(Int64.max / 1000)).value, 9_223_372_036_854_775_000)
+  }
+
   func testSpaceChangedLine() {
     XCTAssertEqual(TelemetryEvent.spaceChanged(apps: Count(9)).message, "evt=space.changed apps=9")
   }

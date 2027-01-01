@@ -12,7 +12,8 @@ struct DiagnosticsFacts: Equatable, Sendable {
 
 /// Builds the Copy Diagnostics text. It is pure: the shell reads the log and passes the lines in.
 /// Only log lines in the `evt=` format with known field names and safe values reach the text.
-/// A value with an email address or a user path becomes `<redacted>`.
+/// Each field name has a value shape (`DiagnosticsValueShape`). A value that does not fit the
+/// shape of its name becomes `<redacted>`. Only `app` is free text and gets the generic rule.
 enum DiagnosticsReport {
   static let maxLines = 2000
   static let maxBytes = 256 * 1024
@@ -36,7 +37,7 @@ enum DiagnosticsReport {
     maxLines: Int = DiagnosticsReport.maxLines, maxBytes: Int = DiagnosticsReport.maxBytes
   ) -> String {
     let head = header(facts) + "\n\n" + OpenMetrics.render(summary) + "\n"
-    let kept = lines.compactMap(sanitize)
+    let kept = lines.compactMap { sanitize($0) }
     let markerReserve = "truncated=\(kept.count)\n".utf8.count
     var budget = maxBytes - head.utf8.count - markerReserve
     var chosen: [String] = []
@@ -66,8 +67,12 @@ enum DiagnosticsReport {
     return result
   }
 
-  /// Nil for a line that is not a telemetry line.
-  static func sanitize(_ line: String) -> String? {
+  /// Nil for a line that is not a telemetry line. A field that is allowed but has no shape in
+  /// `shapes` gets `<redacted>`.
+  static func sanitize(
+    _ line: String, allowedKeys: Set<String> = DiagnosticsReport.allowedKeys,
+    shapes: [String: DiagnosticsValueShape] = DiagnosticsValueShape.byKey
+  ) -> String? {
     guard let record = TelemetryRecord.parse(message: line),
       TelemetryEvent.names.contains(record.name)
     else { return nil }
@@ -77,7 +82,8 @@ enum DiagnosticsReport {
       guard let separator = part.firstIndex(of: "=") else { return nil }
       let key = String(part[..<separator])
       guard allowedKeys.contains(key) else { continue }
-      out.append("\(key)=\(safe(String(part[part.index(after: separator)...])))")
+      let value = String(part[part.index(after: separator)...])
+      out.append("\(key)=\(shapes[key].map { safe(value, $0) } ?? redacted)")
     }
     return out.joined(separator: " ")
   }
@@ -85,19 +91,16 @@ enum DiagnosticsReport {
   private static func header(_ facts: DiagnosticsFacts) -> String {
     [
       "MinimAltTab diagnostics",
-      "version=\(safe(facts.version)) build=\(safe(facts.build)) macos=\(safe(facts.macOS))",
+      "version=\(safe(facts.version, .version)) build=\(safe(facts.build, .version))"
+        + " macos=\(safe(facts.macOS, .version))",
       "uptime_s=\(facts.uptimeSeconds)",
       "accessibility=\(facts.accessibilityAllowed ? "allowed" : "denied")",
-      "event_tap=\(safe(facts.eventTap))",
+      "event_tap=\(safe(facts.eventTap, .name))",
     ].joined(separator: "\n")
   }
 
-  private static func safe(_ value: String) -> String {
-    let value = String(value.prefix(maxValueLength))
-    let isPath =
-      value.hasPrefix("/") || value.hasPrefix("~") || value.contains("/Users/")
-      || value.contains("/Volumes/")
-    let spaced = value.contains(where: \.isWhitespace)
-    return value.contains("@") || isPath || spaced ? redacted : value
+  /// Checks the whole value, then cuts it to `maxValueLength`.
+  private static func safe(_ value: String, _ shape: DiagnosticsValueShape) -> String {
+    shape.accepts(value) ? String(value.prefix(maxValueLength)) : redacted
   }
 }

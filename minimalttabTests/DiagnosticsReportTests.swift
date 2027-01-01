@@ -46,6 +46,148 @@ final class DiagnosticsReportTests: XCTestCase {
     XCTAssertTrue(text.contains("evt=focus pid=2 steps=1"))
   }
 
+  private func line(_ key: String, _ value: String, event: String = "focus") -> String {
+    "evt=\(event) \(key)=\(value)"
+  }
+
+  func testNumericKeysRedactEveryValueThatIsNotANumber() {
+    let bad = [
+      "C:\\Users\\x", "Users/x", "jane", "10.0.0.1", "192.168.1.20", "deadbeefcafe1234",
+      "a=b\"c", "1.5", "12a", "", "--1", "٣",
+    ]
+    for key in ["pid", "steps", "ms", "windows", "count", "window", "apps", "total"] {
+      for value in bad {
+        let text = render([line(key, value)])
+        XCTAssertTrue(text.hasSuffix("\nevt=focus \(key)=<redacted>\n"), "\(key)=\(value)")
+      }
+    }
+  }
+
+  func testNumericKeysKeepNumbers() {
+    for value in ["0", "42", "-25204", "18446744073709551615"] {
+      let text = render([line("window", value)])
+      XCTAssertTrue(text.hasSuffix("\nevt=focus window=\(value)\n"), value)
+    }
+  }
+
+  func testListKeysNeedTheListShape() {
+    let good = [
+      "evt=cache.snapshot total=3 apps=2 per_app=10:2,11:1 untracked=-",
+      "evt=cache.snapshot total=3 apps=2 per_app=- untracked=5,6",
+      "evt=cache.gap gaps=10:3/2,11:1/0",
+    ]
+    for entry in good { XCTAssertTrue(render([entry]).hasSuffix("\n" + entry + "\n"), entry) }
+    XCTAssertTrue(
+      render(["evt=cache.gap gaps=jane"]).hasSuffix("evt=cache.gap gaps=<redacted>\n"))
+    XCTAssertTrue(
+      render(["evt=cache.snapshot per_app=10:jane"]).hasSuffix("per_app=<redacted>\n"))
+    XCTAssertTrue(
+      render(["evt=cache.snapshot untracked=1.2.3.4"]).hasSuffix("untracked=<redacted>\n"))
+  }
+
+  func testEnumKeysAcceptOnlyTheirWords() {
+    let good = [
+      "evt=ax.attr.failed pid=7 app=Safari window=5 attr=subrole code=-1 count=2",
+      "evt=ax.subscribe.failed pid=7 notification=title_changed code=-25205",
+      "evt=tap.disabled reason=user_input", "evt=update.disabled reason=no_key",
+      "evt=hotkey.effect kind=commit step=2", "evt=switch.end outcome=shown ms=4",
+      "evt=hidden.focus pid=1 outcome=gave_up attempt=3", "evt=permission.changed allowed=true",
+      "evt=cache.seeded on_screen=2 numbers=missing", "evt=login.item.failed code=posix:13",
+    ]
+    for entry in good { XCTAssertTrue(render([entry]).hasSuffix("\n" + entry + "\n"), entry) }
+    for (key, event) in [
+      ("attr", "ax.attr.failed"), ("notification", "ax.subscribe.failed"),
+      ("reason", "tap.disabled"), ("kind", "hotkey.effect"), ("outcome", "switch.end"),
+      ("allowed", "permission.changed"), ("numbers", "cache.seeded"), ("code", "ax.unresponsive"),
+    ] {
+      for value in ["jane", "Users/x", "10.0.0.1", "C:\\x", "timeout2"] {
+        let text = render([line(key, value, event: event)])
+        XCTAssertTrue(text.hasSuffix("\(key)=<redacted>\n"), "\(key)=\(value)")
+      }
+    }
+  }
+
+  func testErrorCodeNeedsAKnownDomainAndANumber() {
+    for value in ["jane:5", "Users/x:5", "cocoa:x", "cocoa:", ":5", "posix:1:2", "Cocoa:5"] {
+      let text = render([line("code", value, event: "login.item.failed")])
+      XCTAssertTrue(text.hasSuffix("\nevt=login.item.failed code=<redacted>\n"), value)
+    }
+    for domain in ErrorCode.Domain.allCases {
+      let entry = "evt=login.item.failed code=\(domain.rawValue):-5"
+      XCTAssertTrue(render([entry]).hasSuffix("\n" + entry + "\n"), entry)
+    }
+  }
+
+  func testAllowedKeyWithoutAShapeIsRedacted() {
+    let out = DiagnosticsReport.sanitize(
+      "evt=focus pid=1 steps=2", allowedKeys: ["pid", "steps"],
+      shapes: ["pid": .integer])
+    XCTAssertEqual(out, "evt=focus pid=1 steps=<redacted>")
+  }
+
+  func testAppNameGenericRule() {
+    for value in [
+      "C:\\Users\\x", "Users/x", "~x", "10.0.0.1", "::1", "::ffff:1.2.3.4", "fe80::1%en0",
+      "10.0.0.1:80",
+      "deadbeefcafe1234",
+      "0x00ff00ff00ff", "123e4567-e89b-12d3-a456-426614174000", "a=b\"c", "a\0b", "a\tb",
+      "jane@example.com",
+    ] {
+      let text = render([line("app", value, event: "ax.read")])
+      XCTAssertTrue(text.hasSuffix("\nevt=ax.read app=<redacted>\n"), value)
+    }
+    for value in ["Safari", "Visual_Studio_Code", "Zoom.us", "Été", "Final_Cut_Pro_11.0"] {
+      let text = render([line("app", value, event: "ax.read")])
+      XCTAssertTrue(text.hasSuffix("\nevt=ax.read app=\(value)\n"), value)
+    }
+  }
+
+  func testLongListIsCutAfterTheWholeValueIsChecked() {
+    let list = (1...40).map { "\($0):1" }.joined(separator: ",")
+    let text = render(["evt=cache.snapshot per_app=\(list)"])
+    XCTAssertTrue(text.hasSuffix("per_app=\(list.prefix(DiagnosticsReport.maxValueLength))\n"))
+  }
+
+  func testHeaderFactsFollowTheirShape() {
+    var bad = facts
+    bad.version = "jane"
+    bad.build = "10.0.0.1.2.3.4"
+    bad.macOS = "C:\\x"
+    let text = DiagnosticsReport.render(facts: bad, summary: DiagnosticsSummary(), lines: [])
+    XCTAssertTrue(
+      text.hasPrefix(
+        "MinimAltTab diagnostics\nversion=<redacted> build=<redacted> macos=<redacted>\n"))
+  }
+
+  func testEveryAllowedKeyHasAShape() {
+    XCTAssertEqual(Set(DiagnosticsValueShape.byKey.keys), DiagnosticsReport.allowedKeys)
+  }
+
+  func testEveryEventFieldOfTheCatalogueSurvivesTheReport() {
+    let events: [TelemetryEvent] = [
+      .appStarted(
+        version: AppVersion("1.2.3"), build: AppVersion("42"), macos: AppVersion("27.3.1")),
+      .cacheSnapshot(
+        total: Count(3), apps: Count(2), perApp: [PidCount(pid: Pid(1), count: Count(2))],
+        untracked: [Pid(9)]),
+      .cacheGap(gaps: [PidGap(pid: Pid(1), windowServer: Count(3), cached: Count(2))]),
+      .axRead(
+        pid: Pid(4), app: AppName(RunningAppRecord(pid: 4, displayName: "Visual Studio Code")),
+        windows: Count(2), ms: Milliseconds(7)),
+      .axSubscribeFailed(pid: Pid(4), notification: .windowCreated, code: AXCode(-25204)),
+      .hotkeyEffect(.show(step: 1)),
+      .loginItemFailed(code: ErrorCode(domain: .serviceManagement, code: 1)),
+      .updateDisabled(reason: .debugBuild),
+      .hiddenFocus(pid: Pid(1), outcome: .gaveUp, attempt: Count(2)),
+      .switchEnd(outcome: .cancelled, ms: Milliseconds(3)),
+      .permissionChanged(allowed: false),
+      .cacheSeeded(onScreen: Count(1), numbers: .available),
+    ]
+    for event in events {
+      XCTAssertTrue(render([event.message]).hasSuffix("\n" + event.message + "\n"), event.message)
+    }
+  }
+
   func testAttributeFailureLineKeepsItsAttrField() {
     let line = "evt=ax.attr.failed pid=7 app=Safari window=5 attr=minimized code=-25204 count=2"
     XCTAssertTrue(render([line]).hasSuffix("\n" + line + "\n"))
