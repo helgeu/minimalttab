@@ -92,6 +92,8 @@ enum Hotkey {
     let kind: InputKind
     let keyCode: Int64
     let modifiers: KeyModifiers
+    /// True for an auto-repeat key-down (the key is still held from an earlier key-down).
+    var isRepeat = false
   }
 
   struct Decision: Equatable, Sendable {
@@ -100,6 +102,8 @@ enum Hotkey {
     let swallowedTabDown: Bool
     var swallowedEscDown = false
     var passedEscDown = false
+    /// Key codes (not Tab, not Escape) whose key-down was swallowed and whose key-up is still due.
+    var swallowedKeys: Set<Int64> = []
   }
 
   /// Decides what to do with one key event. Rules, in order:
@@ -111,20 +115,30 @@ enum Hotkey {
   ///    swallowed. Its repeats and its key-up are swallowed too. Escape passes through otherwise.
   /// 6. An Escape key-down that passed through (for example Escape held before Option+Tab) marks
   ///    the press as passed. Its repeats never cancel and pass through, up to its key-up.
+  /// 7. Any other key-down with the panel open, Option held, and no Command or Control is
+  ///    swallowed, so no key reaches the app behind the panel (Option+F would type "ƒ").
+  ///    The key code goes in `swallowedKeys`. Its repeats are swallowed, also when Option is
+  ///    released first, and its key-up is swallowed too.
+  /// 8. A repeat of a key pressed before the panel opened is not in `swallowedKeys`. It passes
+  ///    through, and so does its key-up. A new (non-repeat) key-down that the panel does not
+  ///    own passes through and drops a stale entry of that key.
   static func decide(
     state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool = false,
-    passedEscDown: Bool = false, input: Input
+    passedEscDown: Bool = false, swallowedKeys: Set<Int64> = [], input: Input
   ) -> Decision {
     var decision = decideKey(
       state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
-      passedEscDown: passedEscDown, input: input)
+      passedEscDown: passedEscDown, swallowedKeys: swallowedKeys, input: input)
     if input.keyCode != escapeKeyCode { decision.passedEscDown = passedEscDown }
+    if input.keyCode == escapeKeyCode || input.keyCode == tabKeyCode {
+      decision.swallowedKeys = swallowedKeys
+    }
     return decision
   }
 
   private static func decideKey(
     state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool, passedEscDown: Bool,
-    input: Input
+    swallowedKeys: Set<Int64>, input: Input
   ) -> Decision {
     let guardEvents: [SwitcherEvent]
     if state.isActive && !input.modifiers.isDisjoint(with: [.command, .control]) {
@@ -140,9 +154,9 @@ enum Hotkey {
         passedEscDown: passedEscDown, guardEvents: guardEvents, input: input)
     }
     guard input.keyCode == tabKeyCode else {
-      return Decision(
-        swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown,
-        swallowedEscDown: swallowedEscDown)
+      return decideOther(
+        state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
+        swallowedKeys: swallowedKeys, guardEvents: guardEvents, input: input)
     }
     switch input.kind {
     case .keyUp:
@@ -154,6 +168,33 @@ enum Hotkey {
       return Decision(swallow: false, events: guardEvents, swallowedTabDown: false)
     case .flagsChanged:
       return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
+    }
+  }
+
+  private static func decideOther(
+    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool,
+    swallowedKeys: Set<Int64>, guardEvents: [SwitcherEvent], input: Input
+  ) -> Decision {
+    func decision(swallow: Bool, keys: Set<Int64>) -> Decision {
+      Decision(
+        swallow: swallow, events: guardEvents, swallowedTabDown: swallowedTabDown,
+        swallowedEscDown: swallowedEscDown, swallowedKeys: keys)
+    }
+    let code = input.keyCode
+    switch input.kind {
+    case .keyUp:
+      return decision(
+        swallow: swallowedKeys.contains(code), keys: swallowedKeys.subtracting([code]))
+    case .keyDown:
+      let held = swallowedKeys.contains(code)
+      let panelOwnsKeys =
+        state.isActive && guardEvents.isEmpty && input.modifiers.contains(.option)
+      if (panelOwnsKeys && (held || !input.isRepeat)) || (held && input.isRepeat) {
+        return decision(swallow: true, keys: swallowedKeys.union([code]))
+      }
+      return decision(swallow: false, keys: swallowedKeys.subtracting([code]))
+    case .flagsChanged:
+      return decision(swallow: false, keys: swallowedKeys)
     }
   }
 
