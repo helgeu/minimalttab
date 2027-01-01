@@ -81,6 +81,12 @@ final class ReadRetryBudgetTests: XCTestCase {
     XCTAssertEqual(budget.attribute.rounds, 0)
   }
 
+  func testHeldBackWindowStillRetriesWhenTheAttributeBudgetIsUsed() {
+    var budget = ReadRetryBudget()
+    for _ in 0..<20 { read(&budget, resolution(attributeFailed: [2])) }
+    XCTAssertEqual(read(&budget, resolution(heldBack: [1], attributeFailed: [2])), 1)
+  }
+
   func testRoleBudgetStartsAgainWhenNoWindowIsHeldBack() {
     var budget = ReadRetryBudget()
     for _ in 0..<5 { read(&budget, resolution(heldBack: [1])) }
