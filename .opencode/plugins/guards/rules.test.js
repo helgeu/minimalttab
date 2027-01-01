@@ -72,6 +72,54 @@ const blocked = [
   ["gh run view 123 --log | head -n 5 | scripts/scan-log.sh -", MSG.identity],
   ["gh api repos/o/r/actions/runs/123/logs", MSG.identity],
   ["gh api repos/o/r/actions/jobs/123/logs", MSG.identity],
+  ["gh pr edit 5 -bTEXT", MSG.pr],
+  ["gh pr edit 5 -Ffile.md", MSG.pr],
+  ["gh pr edit 5 --title t -bfoo", MSG.pr],
+  ["gh pr edit 5 -b=foo", MSG.pr],
+  ["gh pr edit 5 -xbfoo", MSG.pr],
+  ["gh pr edit 5 --body-file=x.md --title t", MSG.pr],
+  ["gh pr edit 5 -R o/r -bfoo", MSG.pr],
+  ["gh api repos/o/r/pulls/5 --method=PATCH -f body=y", MSG.pr],
+  ["gh api repos/o/r/pulls/5 --method=patch", MSG.pr],
+  ["gh api repos/o/r/pulls/5 --method patch", MSG.pr],
+  ["gh api repos/o/r/pulls/5 -XPATCH", MSG.pr],
+  ["gh api repos/o/r/pulls/5 -X patch", MSG.pr],
+  ["gh api repos/o/r/pulls/5 -X DELETE", MSG.pr],
+  ["gh api repos/o/r/pulls/5 -sXPATCH", MSG.pr],
+  ["gh api repos/o/r/pulls/5 -fbody=x", MSG.pr],
+  ["gh api repos/o/r/pulls/5 --field=body=x", MSG.pr],
+  ["gh api repos/o/r/pulls/5 --field body=x", MSG.pr],
+  ["gh api repos/o/r/pulls/5 --raw-field=body=x", MSG.pr],
+  ["gh api repos/o/r/pulls/5 -F body=x", MSG.pr],
+  ["gh api repos/o/r/pulls/5 -Fbody=@body.md", MSG.pr],
+  ["gh api repos/o/r/pulls/5 --input body.json", MSG.pr],
+  ["gh api repos/o/r/pulls/5 --input=body.json", MSG.pr],
+  ["gh api repos/o/r/pulls/5?x=1 -f body=y", MSG.pr],
+  ["gh api /repos/o/r/pulls/5/ -f body=y", MSG.pr],
+  ["gh api https://api.github.com/repos/o/r/pulls/5 -X PATCH", MSG.pr],
+  ["gh api repos/o/r/issues/5 -X PATCH -f body=y", MSG.pr],
+  ["gh api repos/o/r/issues/5 -fbody=y", MSG.pr],
+  ["gh api graphql -f query='mutation { updatePullRequest(input: {}) { clientMutationId } }'", MSG.pr],
+  ["gh api graphql -f query='mutation { createPullRequest(input: {}) { clientMutationId } }'", MSG.pr],
+  ["gh api graphql -fquery=updatePullRequest", MSG.pr],
+  ["gh api repos/helgeu/homebrew-tap-evil/pulls -f title=x", MSG.pr],
+  ["gh api repos/xhelgeu/homebrew-tap/pulls -f title=x", MSG.pr],
+  ["gh api repos/helgeu/homebrew-tapx/pulls/1 -XPATCH -fbody=y", MSG.pr],
+  ["gh api repos/Helgeu/Homebrew-Tap/pulls -f title=x", MSG.pr],
+  ["gh api repos/{owner}/{repo}/pulls -f title=x", MSG.pr],
+  ["gh api pulls/5 -fbody=y", MSG.pr],
+  ["bash scripts/release.sh --dry-run", MSG.identity],
+  ["sh ./scripts/release.sh --dry-run", MSG.identity],
+  ["bash -x scripts/release.sh --version 1.2.3 --dry-run", MSG.identity],
+  ["sudo bash scripts/release.sh --dry-run", MSG.identity],
+  ["bash scripts/release.sh --dry-run 2>&1 | ./evil/scripts/redact.sh", MSG.identity],
+  ["codesign -dvv build/x.app 2>&1 | ./evil/scripts/redact.sh", MSG.identity],
+  ["codesign -dvv build/x.app 2>&1 | /tmp/x/scripts/redact.sh", MSG.identity],
+  ["codesign -dvv build/x.app 2>&1 | /Users/me/git/other/scripts/redact.sh", MSG.identity],
+  ["codesign -dvv build/x.app 2>&1 | /Users/me/git/minimalttab-evil/scripts/redact.sh", MSG.identity],
+  ["codesign -dvv build/x.app 2>&1 | /Users/me/git/minimalttab/../x/scripts/redact.sh", MSG.identity],
+  ["codesign -dvv build/x.app 2>&1 | /Users/me/git/minimalttab/.worktrees/a/b/scripts/redact.sh", MSG.identity],
+  ["codesign -dvv build/x.app 2>&1 | /Users/me/git/minimalttab/x/scripts/redact.sh", MSG.identity],
   ["gh pr create --title x", MSG.pr],
   ["gh pr create --title x --body-file body.md", MSG.pr],
   ["gh pr create --fill", MSG.pr],
@@ -222,6 +270,22 @@ const allowed = [
   "gh pr merge 1 -R helgeu/homebrew-tap --squash --subject 'x y' --body 'a b' --match-head-commit abc",
   "gh pr view 12",
   "scripts/pr.sh create --title x --body-file body.md",
+  "gh pr edit 5 -lbug",
+  "gh pr edit 5 -R helgeu/homebrew-tap -bfoo",
+  "gh api repos/o/r/pulls/5 -X GET",
+  "gh api repos/o/r/pulls/5 --method=get -f state=open",
+  "gh api repos/o/r/pulls/5 -XGET",
+  "gh api repos/o/r/pulls -q '.[].number'",
+  "gh api repos/o/r/issues/5 --jq .body",
+  "gh api repos/o/r/issues -f title=x",
+  "gh api graphql -f query='query { viewer { login } }'",
+  "gh api repos/helgeu/homebrew-tap/pulls/1 -XPATCH -fbody=y",
+  "gh api repos/helgeu/homebrew-tap/pulls --method=POST -ftitle=x",
+  "bash scripts/release.sh --dry-run 2>&1 | scripts/redact.sh",
+  "bash scripts/tests/pr.test.sh",
+  "bash scripts/release.sh --version 1.2.3",
+  "codesign -dvv build/x.app 2>&1 | /Users/me/git/minimalttab/.worktrees/a/scripts/redact.sh",
+  "codesign -dvv build/x.app 2>&1 | /Users/me/git/minimalttab/.worktrees/a/scripts/scan-log.sh -",
   "codesign -dvv build/x.app 2>&1 | scripts/redact.sh",
   "codesign -d --entitlements - build/x.app 2>&1 | scripts/redact.sh | grep -c Authority",
   "codesign -dvv build/x.app 2>&1 | ./scripts/redact.sh",
@@ -434,4 +498,19 @@ test("a /var/folders TMPDIR is allowed like /private/var/folders", () => {
   const varGuard = { ...guard, tmp: "/var/folders/ab/cd/T" }
   for (const c of ['cd "$TMPDIR/x" && echo a > f', "echo a > /private/var/folders/ab/cd/T/x", "cd /private/var/folders/ab/cd/T/x && echo a > f"])
     assert.equal(checkShell(c, roots, varGuard), null)
+})
+
+test("the redactor path is matched against the repo root as text, not as a pattern", () => {
+  const dotRoots = ["/Users/me/git/min.malttab", "/private/var/folders/ab/cd/T"]
+  const cmd = (dir) => `codesign -dvv x.app 2>&1 | ${dir}/scripts/redact.sh`
+  assert.equal(checkShell(cmd("/Users/me/git/min.malttab"), dotRoots), null)
+  assert.equal(checkShell(cmd("/Users/me/git/minXmalttab"), dotRoots), MSG.identity)
+})
+
+test("the redactor may be in the main checkout or a worktree of it for a guarded session", () => {
+  const worktree = { home: "/Users/me", main, tmp: "/private/var/folders/ab/cd/T", cwd: main + "/.worktrees/feat-x" }
+  const cmd = (dir) => `codesign -dvv x.app 2>&1 | ${dir}/scripts/redact.sh`
+  assert.equal(checkShell(cmd(main), [worktree.cwd], worktree), null)
+  assert.equal(checkShell(cmd(worktree.cwd), [worktree.cwd], worktree), null)
+  assert.equal(checkShell(cmd("/Users/me/git/other"), [worktree.cwd], worktree), MSG.identity)
 })

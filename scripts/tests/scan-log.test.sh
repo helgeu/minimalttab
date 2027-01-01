@@ -48,7 +48,15 @@ hit "last name part" "hello Doe" "name 1 part 2"
 hit "team ID" "team ABCDE12345 here" "team ID 1"
 hit "hash as listed" "cert $HASH used" "certificate hash 1, as listed"
 hit "hash lower case" "cert $(printf '%s' "$HASH" | tr 'A-F' 'a-f') used" "certificate hash 1, lower case"
+hit "team ID in lower case" "team abcde12345 here" "team ID 1"
+hit "hash in mixed case" "cert 0123456789AbCdEf0123456789aBcDeF01234567 used" "certificate hash 1, as listed"
+hit "name in lower case" "signed by jane doe today" "name 1 after the certificate type, plain"
+hit "EXPANDED_CODE_SIGN_IDENTITY_NAME in lower case" "expanded_code_sign_identity_name = x" "EXPANDED_CODE_SIGN_IDENTITY_NAME"
 hit "EXPANDED_CODE_SIGN_IDENTITY_NAME" "EXPANDED_CODE_SIGN_IDENTITY_NAME = x" "EXPANDED_CODE_SIGN_IDENTITY_NAME"
+
+# A name part matches in the exact case only.
+scan "hello jane, bye"
+[ "$RC" = 0 ] || fail "a name part in another case must not count (got $RC)"
 
 # A count is a number of lines.
 scan "$(printf '%s\n%s\n%s' "team ABCDE12345" "x" "again ABCDE12345")"

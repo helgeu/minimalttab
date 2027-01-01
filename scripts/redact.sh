@@ -34,15 +34,22 @@ identity_forms | awk -F '\t' '
     else if ($1 == "part") p = "<name part>"
     else if ($1 == "team") p = "<team ID>"
     else if ($1 == "hash") p = "<certificate hash>"
-    print p "\t" $3 }' >"$work/needles"
+    mode = ($1 == "part") ? "s" : "i"
+    print p "\t" mode "\t" $3 }' >"$work/needles"
 
+# Mode i matches in any letter case (ASCII); a name part (mode s) matches in the exact case only,
+# because a short part in any case would also change unrelated words.
 awk -F '\t' -v f="$work/needles" '
   BEGIN {
     while ((getline l < f) > 0) {
       t = index(l, "\t")
       n++
       repl[n] = substr(l, 1, t - 1)
+      l = substr(l, t + 1)
+      t = index(l, "\t")
+      ci[n] = (substr(l, 1, t - 1) == "i")
       needle[n] = substr(l, t + 1)
+      key[n] = ci[n] ? tolower(needle[n]) : needle[n]
     }
   }
   {
@@ -50,7 +57,7 @@ awk -F '\t' -v f="$work/needles" '
     for (i = 1; i <= n; i++) {
       if (needle[i] == "") continue
       out = ""
-      while ((p = index(line, needle[i])) > 0) {
+      while ((p = index(ci[i] ? tolower(line) : line, key[i])) > 0) {
         out = out substr(line, 1, p - 1) repl[i]
         line = substr(line, p + length(needle[i]))
       }

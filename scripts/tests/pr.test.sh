@@ -48,6 +48,20 @@ check_case item-in-fence 1 $'## Acceptance\n```\n- [x] a\n```'
 check_case tilde-fence-with-backticks 1 $'~~~\n```\n## Acceptance\n- [x] a\n~~~'
 check_case heading-level-3 1 $'### Acceptance\n- [x] a'
 check_case empty-body 1 ''
+check_case crlf-good 0 $'## Acceptance\r\n- [x] a\r'
+check_case crlf-no-items 1 $'## Acceptance\r\ntext\r'
+check_case comment-before-real-section 0 $'<!-- note -->\n## Acceptance\n- [x] a'
+check_case single-line-comment-with-item 1 $'## Acceptance\n<!-- - [x] a -->'
+check_case multi-line-comment-with-section 1 $'<!--\n## Acceptance\n- [x] a\n-->'
+check_case multi-line-comment-with-items-only 1 $'## Acceptance\n<!--\n- [x] a\n-->\ntext'
+check_case comment-closes-then-real-item 0 $'## Acceptance\n<!--\nold\n-->\n- [x] a'
+check_case comment-opens-on-item-line 0 $'## Acceptance\n- [x] a <!--\nstill a comment\n-->'
+check_case item-after-comment-end-on-same-line 0 $'## Acceptance\n<!--\nold\n--> text\n- [x] a'
+check_case item-hidden-behind-two-characters-in-a-comment 1 $'## Acceptance\n<!--\nxx- [x] a\n-->'
+check_case item-before-a-single-line-comment 0 $'## Acceptance\n- [x] a <!-- c --> tail'
+check_case indented-code-item 1 $'## Acceptance\n    - [x] a'
+check_case three-space-item 0 $'## Acceptance\n   - [x] a'
+check_case tab-indented-item 1 $'## Acceptance\n\t- [x] a'
 
 gh_calls() { grep -c '^gh ' "$tmp/gh.log" || true; }
 
@@ -86,6 +100,14 @@ refuse "create with a flag and no value" create --title x --body-file
 refuse "bad stdin body" create --title x --body-file -
 refuse "edit with a bad body file" edit 5 --body-file "$tmp/bad.md"
 refuse "edit with a bad --body" edit 5 --body "text"
+refuse "edit with a bad attached -b value" edit 5 -bfoo
+refuse "edit with a bad attached -F file" edit 5 "-F$tmp/bad.md"
+refuse "edit with a missing attached -F file" edit 5 "-F$tmp/nope.md"
+refuse "edit with a bad -b=value" edit 5 "-b=foo"
+refuse "create with a bad attached -b value" create --title x -bfoo
+refuse "edit with a flag cluster that hides -b" edit 5 -dbfoo
+refuse "edit with a flag cluster that hides -F" edit 5 "-xF$tmp/good.md"
+refuse "edit with the body given twice, attached and long" edit 5 "-F$tmp/good.md" --body-file "$tmp/good.md"
 refuse "edit without a PR number" edit
 refuse "unknown command" merge 5
 
@@ -96,6 +118,14 @@ allow "create with a good --body" "^gh pr create --title build: x --body ## Acce
 allow "create keeps other flags" "^gh pr create --draft --title t --body-file" create --draft --title t --body-file "$tmp/good.md"
 STDIN_FILE="$tmp/good.md" allow "create with a good body on stdin" "file .*: ## Acceptance" create --title t --body-file -
 allow "edit with a good body file" "^gh pr edit 5 --body-file $tmp/good.md" edit 5 --body-file "$tmp/good.md"
+allow "edit with a good attached -b value" "^gh pr edit 5 -b## Acceptance" edit 5 "-b## Acceptance
+- [x] a"
+allow "edit with a good -b=value" "^gh pr edit 5 -b=## Acceptance" edit 5 "-b=## Acceptance
+- [x] a"
+allow "edit with a good attached -F file" "^gh pr edit 5 -F$tmp/good.md" edit 5 "-F$tmp/good.md"
+allow "edit with an attached title passes" "^gh pr edit 5 -tbuild: y" edit 5 "-tbuild: y"
+allow "edit with an attached label passes" "^gh pr edit 5 -lbug" edit 5 -lbug
+allow "create with a boolean flag before the body" "^gh pr create -d --title t --body-file" create -d --title t --body-file "$tmp/good.md"
 allow "edit of the title only passes" "^gh pr edit 5 --title build: y" edit 5 --title "build: y"
 allow "edit of labels only passes" "^gh pr edit 5 --add-label x" edit 5 --add-label x
 

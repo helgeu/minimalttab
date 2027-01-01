@@ -3,7 +3,7 @@
 # Usage: scan-log.sh [--keychain PATH] <log|->     (`-` reads stdin)
 # Forms per identity: plain, quoted and shell-escaped name, the name without the team
 # ID, each name part (3 characters or more), the team ID, the certificate SHA-1 hash
-# (as listed, lower and upper case). Also the text EXPANDED_CODE_SIGN_IDENTITY_NAME,
+# (any letter case; a name part only in its exact case). Also the text EXPANDED_CODE_SIGN_IDENTITY_NAME,
 # which only an Xcode environment dump prints. Identities come from
 # `security find-identity -v -p codesigning [PATH]`; APPLE_TEAM_ID adds a team ID.
 # Exit 0: no hit. 1: at least one hit. 2: bad usage, unreadable log, or no identity
@@ -40,27 +40,31 @@ if [ "$(identity_count)" -eq 0 ]; then
   exit 2
 fi
 
-# count_lines <needle>: number of lines of the log that hold the needle.
+# count_lines <needle> <i|s>: number of lines of the log that hold the needle (i: any letter case).
 count_lines() {
-  local n
-  n="$(grep -cF -e "$1" "$log" || [ $? -eq 1 ])"
+  local n opts=-cF
+  if [ "$2" = i ]; then opts=-ciF; fi
+  n="$(grep "$opts" -e "$1" "$log" || [ $? -eq 1 ])"
   echo "$n"
 }
 
 hits=0 forms=0
-scan() { # <label> <needle>
+scan() { # <label> <needle> <i|s>
   local n
   [ -n "$2" ] || return 0
-  n="$(count_lines "$2")"
+  n="$(count_lines "$2" "$3")"
   forms=$((forms + 1))
   hits=$((hits + n))
   printf '%s: %s\n' "$1" "$n"
 }
 
-while IFS=$'\t' read -r _ label needle; do
-  scan "$label" "$needle"
+# Every form matches in any letter case, except a name part (exact case: a short part would match too much text).
+while IFS=$'\t' read -r class label needle; do
+  mode=i
+  if [ "$class" = part ]; then mode=s; fi
+  scan "$label" "$needle" "$mode"
 done < <(identity_forms)
-scan "EXPANDED_CODE_SIGN_IDENTITY_NAME" "EXPANDED_CODE_SIGN_IDENTITY_NAME"
+scan "EXPANDED_CODE_SIGN_IDENTITY_NAME" "EXPANDED_CODE_SIGN_IDENTITY_NAME" i
 
 echo "scan-log: $hits matching lines in $forms forms checked"
 [ "$hits" -eq 0 ]

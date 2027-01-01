@@ -14,9 +14,23 @@ die() { echo "pr: $*" >&2; exit 1; }
 TMP_BODY=""
 trap '[ -z "$TMP_BODY" ] || rm -f "$TMP_BODY"' EXIT
 
-# Exit 0 when the body in file $1 has the section and an item in it.
+# Exit 0 when the body in file $1 has the section and an item in it. This is an accident
+# stopper for agents, not a parser of Markdown: it strips CR, skips HTML comments and code
+# fences, and ignores items indented 4 spaces or more (indented code).
 acceptance_ok() {
   awk '
+    { sub(/\r$/, "") }
+    incomment {
+      if (index($0, "-->") == 0) next
+      $0 = substr($0, index($0, "-->") + 3)
+      incomment = 0
+    }
+    { while ((a = index($0, "<!--")) > 0) {
+        rest = substr($0, a + 4)
+        b = index(rest, "-->")
+        if (b == 0) { $0 = substr($0, 1, a - 1); incomment = 1; break }
+        $0 = substr($0, 1, a - 1) substr(rest, b + 3)
+      } }
     /^[ \t]*```/ || /^[ \t]*~~~/ {
       m = ($0 ~ /^[ \t]*```/) ? "b" : "t"
       if (fence == "") fence = m; else if (fence == m) fence = ""
@@ -25,7 +39,7 @@ acceptance_ok() {
     fence != "" { next }
     /^## +Acceptance[ \t]*$/ { insec = 1; found = 1; next }
     /^##?[ \t]/ { insec = 0 }
-    insec && /^[ \t]*[-*+][ \t]+\[[ xX]\]/ { items++ }
+    insec && /^ ? ? ?[-*+][ \t]+\[[ xX]\]/ { items++ }
     END { exit !(found && items > 0) }
   ' "$1"
 }
@@ -75,6 +89,26 @@ gh_with_body() {
           printf '%s\n' "${a#*=}" >"$TMP_BODY"
           check_file "$TMP_BODY"
         fi
+        ;;
+      -b?* | -F?*)
+        # attached value: -bTEXT, -Ffile (pflag also takes -b=TEXT, handled above)
+        [ "$body_seen" = 0 ] || die "give the body once"
+        body_seen=1
+        if [ "${a:1:1}" = F ]; then
+          [ -f "${a:2}" ] || die "body file not found: ${a:2}"
+          check_file "${a:2}"
+        else
+          TMP_BODY="$(mktemp)"
+          printf '%s\n' "${a:2}" >"$TMP_BODY"
+          check_file "$TMP_BODY"
+        fi
+        ;;
+      -[A-Za-z][A-Za-z]*)
+        # a cluster of short flags: the script cannot tell a value from a flag letter after a non-value flag
+        case "${a:1:1}" in
+          R | t | B | a | l | m | p | r) ;;
+          *) case "${a:2}" in *[bF]*) die "cannot check the body flag in the flag cluster $a; write it as --body-file <file>" ;; esac ;;
+        esac
         ;;
     esac
   done

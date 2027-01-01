@@ -16,6 +16,7 @@ MAIN="$(cd "$(git -C "$MAIN" rev-parse --git-common-dir)/.." && pwd)"
 die() { echo "merge: $*" >&2; exit 1; }
 
 TRAILER="Agent-Role: merger"
+MERGE_BODY_TMP=""
 
 # Pure decision. Usage: decide <fast|strict>. Input: PR state JSON on stdin.
 # fast: required checks lint + pr-title; BEHIND is fine and the review stays valid.
@@ -181,7 +182,8 @@ squash_message() {
 # refuses too (fail closed). Usage: vale_gate <subject> <body-file>
 vale_gate() {
   command -v vale-commit >/dev/null 2>&1 || { echo "merge: vale-commit is not installed; cannot check the squash message" >&2; return 1; }
-  squash_message "$1" "$2" | "$SCRIPT_DIR/vale-check.sh" - || { echo "merge: vale-commit reported alerts in the squash message (--subject and --body-file). Fix them, then run merge.sh again" >&2; return 1; }
+  # vale-commit reads VALE_COMMIT_CONFIG from the environment; the gate always uses its own configuration.
+  (unset VALE_COMMIT_CONFIG VALE_CONFIG_PATH; squash_message "$1" "$2" | "$SCRIPT_DIR/vale-check.sh" -) || { echo "merge: vale-commit reported alerts in the squash message (--subject and --body-file). Fix them, then run merge.sh again" >&2; return 1; }
 }
 
 main_checkout_ff() {
@@ -229,6 +231,11 @@ run() {
   [ -n "$subject" ] || die "--subject is required"
   [ -f "$body_file" ] || die "--body-file must be an existing file"
 
+  # The vale result comes first, so a dry run shows it even when decide() refuses.
+  local vale_rc=0
+  vale_gate "$subject" "$body_file" || vale_rc=$?
+  if [ "$vale_rc" -eq 0 ]; then echo "vale-commit: squash message is clean"; fi
+
   local mode
   mode="$(read_mode)"
   echo "merge mode: $mode"
@@ -244,8 +251,7 @@ run() {
   title="$(jq -r '.title' <<<"$STATE_JSON")"
   [ "$subject" = "$title" ] || die "--subject must equal the PR title (GitVersion reads the squash subject; pr-title checks the title). Run: gh pr edit $pr --title \"$subject\" ; wait for pr-title to pass ; run merge.sh again. Current PR title: $title"
 
-  vale_gate "$subject" "$body_file" || exit 1
-  echo "vale-commit: squash message is clean"
+  [ "$vale_rc" -eq 0 ] || exit 1
 
   if [ "$dry" = 1 ]; then
     echo "dry run: would merge PR #$pr (branch $branch) with subject: $subject"
@@ -256,12 +262,12 @@ run() {
     gh pr update-branch "$pr"
     die "branch was behind main and is updated; strict mode: the head commit changed, so the review no longer binds. Get a fresh review of the new head, then run merge.sh again"
   fi
-  local oid body_tmp
+  local oid
   oid="$(jq -r '.headRefOid' <<<"$STATE_JSON")"
-  body_tmp="$(mktemp)"
-  body_with_trailer "$body_file" >"$body_tmp"
-  gh pr merge "$pr" --auto --squash --delete-branch --match-head-commit "$oid" --subject "$subject" --body-file "$body_tmp"
-  rm -f "$body_tmp"
+  MERGE_BODY_TMP="$(mktemp "${TMPDIR:-/tmp}/merge-body.XXXXXX")"
+  trap 'rm -f "$MERGE_BODY_TMP"' EXIT
+  body_with_trailer "$body_file" >"$MERGE_BODY_TMP"
+  gh pr merge "$pr" --auto --squash --delete-branch --match-head-commit "$oid" --subject "$subject" --body-file "$MERGE_BODY_TMP"
 
   local waited=0 limit="${MTT_MERGE_TIMEOUT:-1800}" state
   while :; do
