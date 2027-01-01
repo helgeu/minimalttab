@@ -24,7 +24,8 @@ enum DiagnosticsReport {
     "version", "build", "macos", "apps", "total", "per_app", "untracked", "gaps", "pid", "app",
     "windows", "ms", "code", "attempt", "window", "attr", "count", "notification", "raw",
     "listed",
-    "step", "visible", "on_screen", "numbers", "reason", "kind", "outcome", "steps", "allowed",
+    "step", "visible", "pids", "on_screen", "numbers", "reason", "kind", "outcome", "steps",
+    "allowed",
   ]
 
   /// `lines` are log messages, oldest first. The text has the header, the metrics, and the

@@ -113,6 +113,11 @@ enum WindowNumberSupport: String, CaseIterable, Sendable {
   case missing
 }
 
+enum HiddenFocusResult: String, CaseIterable, Sendable {
+  case focused
+  case gaveUp = "gave_up"
+}
+
 /// Dotted version numbers, for example `1.2.3`.
 struct AppVersion: Equatable, Sendable {
   let parts: [Int]

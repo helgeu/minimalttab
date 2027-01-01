@@ -48,7 +48,7 @@
 #      A trailing comment after code is scanned like code.
 #   4. A name that starts with _AX must be a listed symbol. A lookup tool must be listed as a
 #      tool (today only dlsym; mtt-bom.15 must list RTLD_DEFAULT before it uses that name, or
-#      use UnsafeMutableRawPointer(bitPattern: -2) as WindowNumber.swift does). The escapes in
+#      use UnsafeMutableRawPointer(bitPattern: -2) as PrivateAX.swift does). The escapes in
 #      rule 1 fail here too.
 #   5. Every dlsym must be a call of the form dlsym(<first argument>, "NAME") where the first
 #      argument has no quote and no comma, and NAME is ONE string literal that is a listed

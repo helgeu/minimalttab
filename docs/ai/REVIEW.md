@@ -50,7 +50,7 @@ that take the run lock.
 - Clean-room: all code, structure, and assets are original work; sources: Apple
   documentation and this repo. Exception: the Sparkle 2 binary; no Sparkle sample
   code copied.
-- Private API use is only in `Shell/Private/`.
+- Private API use is only in `minimalttab/Shell/Private/PrivateAX.swift`, which keeps its banner (first 20 lines, marker `// PRIVATE API:`). Every `dlsym` call there takes one string literal. No private Space call (CGS, SLS) anywhere.
 
 ### Docs and commits
 - `docs/ARCHITECTURE.md` and `docs/GOTCHAS.md` are updated when needed.

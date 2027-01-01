@@ -48,9 +48,9 @@ scratch files"), not what to avoid.
   community), confirmed by measurement here. Copy no code and no comments from
   other projects.
   The existing private call `_AXUIElementGetWindow`
-  (`minimalttab/Shell/Private/WindowNumber.swift`, documented in `docs/PLAN.md`
-  "Private API") stays as it is; `mtt-bom.15` decides whether it moves into the
-  same file.
+  (documented in `docs/PLAN.md` "Private API") moved into the same file
+  (`minimalttab/Shell/Private/PrivateAX.swift`) with unchanged behaviour
+  (`mtt-bom.15`).
 - **Separate review.** A new reviewer session reviews the code. The agent that
   wrote it hands over.
 - **One issue, one branch, one PR.** Branch from up-to-date `main`. Squash-merge.

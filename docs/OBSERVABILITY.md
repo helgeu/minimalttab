@@ -194,6 +194,8 @@ Copy diagnostics.
 | `settings.open.failed` | error | none | System Settings did not open |
 | `login.item.failed` | error | `code` (`ErrorCode`) | SMAppService change failed |
 | `space.changed` | notice | `apps` | Active Space changed. Every app worker reads its window list again (`apps`: worker count). No titles. The app activation also reads the activated app again (mtt-bom.4) |
+| `hidden.scan` | notice | `pids`, `windows`, `ms` | One pass that looked for windows that no public window list gave (mtt-bom.15). `pids`: apps that scanned, `windows`: windows found, `ms`: time of the whole pass. Logged only when an app scanned. Triggers: app start or launch, active Space change, app activation; one pass per 400 ms. No titles |
+| `hidden.focus` | notice | `pid`, `outcome` (`focused`, `gave_up`), `attempt` | End of the focus of a window that only the private call gave (second stage, up to 3 attempts, mtt-bom.15) |
 | `cache.seeded` | notice | `on_screen`, `numbers` (`available`, `missing`) | Start-up order seeded once |
 
 `debug` lines (per-change cache updates) have the names `cache.change` (`total`)

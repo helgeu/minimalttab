@@ -8,6 +8,7 @@ struct WindowCacheObserver {
   var changed: (_ total: Int) -> Void = { _ in }
   var focused: (_ pid: Int32) -> Void = { _ in }
   var spaceChanged: (_ apps: Int) -> Void = { _ in }
+  var hiddenScan: (_ pids: Int, _ windows: Int, _ milliseconds: Int) -> Void = { _, _, _ in }
   var seeded: (_ onScreen: Int, _ numbers: WindowNumberSupport) -> Void = { _, _ in }
 
   static let silent = WindowCacheObserver(
@@ -46,6 +47,10 @@ struct WindowCacheObserver {
       spaceChanged: {
         sink.event(.spaceChanged(apps: Count($0)))
         spaceChanged($0)
+      },
+      hiddenScan: {
+        sink.event(.hiddenScan(pids: Count($0), windows: Count($1), ms: Milliseconds($2)))
+        hiddenScan($0, $1, $2)
       },
       seeded: {
         sink.event(.cacheSeeded(onScreen: Count($0), numbers: $1))
