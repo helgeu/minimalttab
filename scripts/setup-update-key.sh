@@ -19,6 +19,7 @@ set +x
 
 readonly REPO="helgeu/minimalttab"
 readonly SECRET_NAME="SPARKLE_ED_PRIVATE_KEY"
+readonly RELEASE_ENV="release"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 GENERATE_KEYS="${MTT_GENERATE_KEYS:-$ROOT/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys}"
@@ -32,9 +33,9 @@ usage() {
 Usage: scripts/setup-update-key.sh [--dry-run] [--backup <file>] [--help]
 
 Uses Sparkle's generate_keys to make the EdDSA update key in your login keychain (or to
-reuse the one that exists), sets the GitHub secret SPARKLE_ED_PRIVATE_KEY for the release
-workflow, and prints the public key (the SUPublicEDKey value). It never prints the private key.
-The keychain may ask you to allow generate_keys access. Allow it.
+reuse the one that exists), sets the secret SPARKLE_ED_PRIVATE_KEY in the GitHub Environment
+"release" (see docs/RELEASING.md), and prints the public key (the SUPublicEDKey value).
+It never prints the private key. The keychain may ask you to allow generate_keys access. Allow it.
 
   --backup <file>  do not set the secret; export the private key to <file> (mode 600, must not
                    exist) for your password manager. Delete the file after you saved it.
@@ -92,6 +93,7 @@ preflight() {
   fi
   if [ "$dry" -eq 0 ] && [ -z "$backup" ]; then
     gh auth status >/dev/null 2>&1 || die "gh is not authenticated; run: gh auth login"
+    gh api "repos/$REPO/environments/$RELEASE_ENV" >/dev/null 2>&1 || die "the GitHub Environment \"$RELEASE_ENV\" does not exist or gh cannot read it. Create it first (docs/RELEASING.md); nothing was changed"
   fi
 }
 
@@ -134,7 +136,7 @@ main() {
       plan "make a private temp dir (mode 700); remove it on every exit (also on INT, TERM, HUP)"
       plan "$GENERATE_KEYS -p: reuse the key, else $GENERATE_KEYS to make it"
       plan "$GENERATE_KEYS -x <temp file>: export the private key; chmod 600"
-      plan "gh secret set $SECRET_NAME -R $REPO < <temp file>"
+      plan "gh secret set $SECRET_NAME --env $RELEASE_ENV -R $REPO < <temp file>"
       plan "print the public key and the next step"
     fi
     echo "Dry run done. Nothing changed."
@@ -154,7 +156,7 @@ main() {
     work="$(mktemp -d "${TMPDIR:-/tmp}/setup-update-key.XXXXXX")"
     info "Set the GitHub secret $SECRET_NAME"
     export_key "$work/key"
-    gh secret set "$SECRET_NAME" -R "$REPO" <"$work/key" || die "gh secret set $SECRET_NAME failed"
+    gh secret set "$SECRET_NAME" --env "$RELEASE_ENV" -R "$REPO" <"$work/key" || die "gh secret set $SECRET_NAME failed"
     cleanup
     work=""
   fi
