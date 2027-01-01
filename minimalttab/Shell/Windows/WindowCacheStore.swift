@@ -181,7 +181,7 @@ final class WindowCacheStore {
       .appLaunched(
         AppRecord(pid: pid, bundleID: app.bundleIdentifier, appName: name, isHidden: app.isHidden)))
     let run = runGeneration.generation
-    requestHiddenScan(forgetGhosts: true)
+    requestHiddenScan(forgetGhosts: false)
     let worker = AppWorker(
       pid: pid,
       deliver: { [weak self] pid, windows in
