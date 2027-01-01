@@ -37,6 +37,10 @@ enum TelemetryEvent: Equatable, Sendable {
   case settingsOpenFailed
   case loginItemFailed(code: ErrorCode)
   case updateDisabled(reason: UpdateDisabledReason)
+  case updateCheck
+  case updateFound(version: AppVersion)
+  case updateNone
+  case updateFailed(code: ErrorCode)
   case statusIconFallback
 
   /// Every event name. `TelemetryTests` checks that it equals the names of all cases.
@@ -49,7 +53,7 @@ enum TelemetryEvent: Equatable, Sendable {
     "tap.stopped",
     "hotkey.effect", "switch.end", "focus", "focus.observed", "focus.target.gone",
     "permission.changed", "settings.open.failed", "login.item.failed", "update.disabled",
-    "status.icon.fallback",
+    "update.check", "update.found", "update.none", "update.failed", "status.icon.fallback",
   ]
 
   var name: String {
@@ -86,6 +90,10 @@ enum TelemetryEvent: Equatable, Sendable {
     case .settingsOpenFailed: "settings.open.failed"
     case .loginItemFailed: "login.item.failed"
     case .updateDisabled: "update.disabled"
+    case .updateCheck: "update.check"
+    case .updateFound: "update.found"
+    case .updateNone: "update.none"
+    case .updateFailed: "update.failed"
     case .statusIconFallback: "status.icon.fallback"
     }
   }
@@ -96,7 +104,8 @@ enum TelemetryEvent: Equatable, Sendable {
     switch self {
     case .cacheGap: .debug
     case .cacheChange, .focusObserved: .debug
-    case .tapFailed, .tapDisabled, .settingsOpenFailed, .loginItemFailed, .statusIconFallback:
+    case .tapFailed, .tapDisabled, .settingsOpenFailed, .loginItemFailed, .statusIconFallback,
+      .updateFailed:
       .error
     default: .notice
     }
@@ -164,7 +173,8 @@ enum TelemetryEvent: Equatable, Sendable {
       [("pids", "\(pids.value)"), ("windows", "\(windows.value)"), ("ms", "\(ms.value)")]
     case .hiddenFocus(let pid, let outcome, let attempt):
       [("pid", "\(pid.value)"), ("outcome", outcome.rawValue), ("attempt", "\(attempt.value)")]
-    case .tapCreated, .tapFailed, .tapStopped, .settingsOpenFailed, .statusIconFallback:
+    case .tapCreated, .tapFailed, .tapStopped, .settingsOpenFailed, .statusIconFallback,
+      .updateCheck, .updateNone:
       []
     case .tapDisabled(let reason):
       [("reason", reason.rawValue)]
@@ -187,6 +197,10 @@ enum TelemetryEvent: Equatable, Sendable {
       [("code", code.token)]
     case .updateDisabled(let reason):
       [("reason", reason.rawValue)]
+    case .updateFound(let version):
+      [("version", version.token)]
+    case .updateFailed(let code):
+      [("code", code.token)]
     }
   }
 

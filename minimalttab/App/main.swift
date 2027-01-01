@@ -18,6 +18,13 @@ import Foundation
     }
     exit(code)
   }
+  if CommandLine.arguments.contains("--probe-update") {
+    let arguments = CommandLine.arguments
+    UpdateProbe.write("\(getpid())\n", forFlag: "--app-pid-file", in: arguments)
+    let code = MainActor.assumeIsolated { UpdateProbe.run() }
+    UpdateProbe.write("\(code)\n", forFlag: "--result-file", in: arguments)
+    exit(code)
+  }
 #endif
 
 MainActor.assumeIsolated {
