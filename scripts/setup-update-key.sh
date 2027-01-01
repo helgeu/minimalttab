@@ -4,7 +4,9 @@
 # Agents run it only with --dry-run (and in tests, with stubs).
 # The private key goes only into a mode-600 file in a private temp dir and from there into
 # `gh secret set` on stdin. The script never prints it. Every exit path deletes the file.
-# Usage: scripts/setup-update-key.sh [--dry-run] [--backup <file>] [--help]
+# --rotate <account> makes a NEW key in the keychain account <account> and leaves the existing
+# key (account "ed25519") alone. Every generate_keys call then gets `--account <account>`.
+# Usage: scripts/setup-update-key.sh [--dry-run] [--rotate <account>] [--backup <file>] [--help]
 # generate_keys flags (Sparkle docs, "Publishing an update", step 3 "EdDSA (ed25519) signatures",
 # https://sparkle-project.org/documentation/; the tool's own --help and discussion text):
 #   (no flag)  "find an existing public key and print its usage, or generate new keys"; an existing
@@ -13,6 +15,7 @@
 #              Fails with "No existing signing key found!" when there is none.
 #   -x <file>  "Exports your private key from your login keychain and writes it to private-key-file."
 #              It fails when the file already exists, so the file must be new.
+#   --account <name>  selects another keychain account; the default account is "ed25519".
 set -euo pipefail
 umask 077
 set +x
@@ -20,23 +23,31 @@ set +x
 readonly REPO="helgeu/minimalttab"
 readonly SECRET_NAME="SPARKLE_ED_PRIVATE_KEY"
 readonly RELEASE_ENV="release"
+readonly DEFAULT_ACCOUNT="ed25519"
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$HERE/.." && pwd)"
 GENERATE_KEYS="${MTT_GENERATE_KEYS:-$ROOT/build/SourcePackages/artifacts/sparkle/Sparkle/bin/generate_keys}"
 
 dry=0
 backup=""
+account=""
+rotate=0
+acct_args=()
 work=""
 
 usage() {
   cat <<'EOF2'
-Usage: scripts/setup-update-key.sh [--dry-run] [--backup <file>] [--help]
+Usage: scripts/setup-update-key.sh [--dry-run] [--rotate <account>] [--backup <file>] [--help]
 
 Uses Sparkle's generate_keys to make the EdDSA update key in your login keychain (or to
 reuse the one that exists), sets the secret SPARKLE_ED_PRIVATE_KEY in the GitHub Environment
 "release" (see docs/RELEASING.md), and prints the public key (the SUPublicEDKey value).
 It never prints the private key. The keychain may ask you to allow generate_keys access. Allow it.
 
+  --rotate <account>  make (or reuse) a NEW key in the keychain account <account>; the existing
+                      key (account "ed25519") stays untouched. Use a new name (letters, digits, . _ -;
+                      at most 64 characters), for example "minimalttab-release-2027". Works with --backup. See "Rotate the update key" in
+                      docs/RELEASING.md.
   --backup <file>  do not set the secret; export the private key to <file> (mode 600, must not
                    exist) for your password manager. Delete the file after you saved it.
   --dry-run        print each step; change nothing, run no tool
@@ -69,6 +80,12 @@ parse_args() {
         backup="$2"
         shift
         ;;
+      --rotate)
+        [ $# -ge 2 ] || die "--rotate needs an account name"
+        account="$2"
+        rotate=1
+        shift
+        ;;
       --help | -h)
         usage
         exit 0
@@ -80,6 +97,12 @@ parse_args() {
     esac
     shift
   done
+  if [ "$rotate" -eq 1 ]; then
+    [ "${#account}" -le 64 ] || die "bad account name: at most 64 characters"
+    [[ "$account" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "bad account name '$account': use letters, digits, '.', '_' or '-', and start with a letter or digit"
+    [ "$(printf '%s' "$account" | tr '[:upper:]' '[:lower:]')" != "$DEFAULT_ACCOUNT" ] || die "use a new account name; $DEFAULT_ACCOUNT is the existing key"
+    acct_args=(--account "$account")
+  fi
 }
 
 preflight() {
@@ -100,13 +123,13 @@ preflight() {
 # Print the public key; make the key first when none exists. Never prints the private key.
 ensure_key() {
   local pub="" gen=""
-  if pub="$("$GENERATE_KEYS" -p 2>/dev/null)" && [ -n "$pub" ]; then
-    echo "An update key already exists in your keychain; it is reused." >&2
+  if pub="$("$GENERATE_KEYS" ${acct_args[@]+"${acct_args[@]}"} -p 2>/dev/null)" && [ -n "$pub" ]; then
+    echo "An update key already exists in your keychain${account:+ (account $account)}; it is reused." >&2
   else
-    info "No key yet: generating one in the login keychain" >&2
+    info "No key yet: generating one in the login keychain${account:+ (account $account)}" >&2
     # Sparkle prints its errors on stdout ("User canceled ..."). Default mode prints only the public key.
-    gen="$("$GENERATE_KEYS" 2>&1)" || die "generate_keys failed (allow keychain access when asked): $gen"
-    pub="$("$GENERATE_KEYS" -p)" || die "generate_keys -p found no key after generation"
+    gen="$("$GENERATE_KEYS" ${acct_args[@]+"${acct_args[@]}"} 2>&1)" || die "generate_keys failed (allow keychain access when asked): $gen"
+    pub="$("$GENERATE_KEYS" ${acct_args[@]+"${acct_args[@]}"} -p)" || die "generate_keys -p found no key after generation"
   fi
   printf '%s\n' "$pub"
 }
@@ -114,7 +137,7 @@ ensure_key() {
 # Export the private key to $1 (a new file). Output of generate_keys is shown only on failure.
 export_key() {
   local file="$1" log rc=0
-  log="$("$GENERATE_KEYS" -x "$file" 2>&1)" || rc=$?
+  log="$("$GENERATE_KEYS" ${acct_args[@]+"${acct_args[@]}"} -x "$file" 2>&1)" || rc=$?
   if [ "$rc" -ne 0 ]; then
     [ ! -e "$file" ] || rm -f "$file"
     die "generate_keys -x failed (exit $rc): $log"
@@ -128,14 +151,18 @@ main() {
   preflight
 
   if [ "$dry" -eq 1 ]; then
+    local gk="$GENERATE_KEYS${account:+ --account $account}"
+    if [ "$rotate" -eq 1 ]; then
+      plan "rotate: use the new keychain account \"$account\"; the existing key (account $DEFAULT_ACCOUNT) is not touched"
+    fi
     if [ -n "$backup" ]; then
-      plan "$GENERATE_KEYS -p: reuse the key, else $GENERATE_KEYS to make it"
-      plan "$GENERATE_KEYS -x $backup: export the private key; chmod 600"
+      plan "$gk -p: reuse the key, else $gk to make it"
+      plan "$gk -x $backup: export the private key; chmod 600"
       plan "print the public key and tell you to save $backup in your password manager, then delete it"
     else
       plan "make a private temp dir (mode 700); remove it on every exit (also on INT, TERM, HUP)"
-      plan "$GENERATE_KEYS -p: reuse the key, else $GENERATE_KEYS to make it"
-      plan "$GENERATE_KEYS -x <temp file>: export the private key; chmod 600"
+      plan "$gk -p: reuse the key, else $gk to make it"
+      plan "$gk -x <temp file>: export the private key; chmod 600"
       plan "gh secret set $SECRET_NAME --env $RELEASE_ENV -R $REPO < <temp file>"
       plan "print the public key and the next step"
     fi
@@ -164,7 +191,12 @@ main() {
   info "Public key (SUPublicEDKey)"
   echo "$pub"
   if [ -z "$backup" ]; then
-    echo "Next: scripts/setup-update-key.sh --backup <new file> to save the private key, then put the public key in the Release config."
+    echo "Next: scripts/setup-update-key.sh${account:+ --rotate $account} --backup <new file> to save the private key."
+  fi
+  if [ "$rotate" -eq 1 ]; then
+    echo "Then put this public key in project.yml (MTT_SU_PUBLIC_ED_KEY, line ~101) and merge that PR BEFORE the release run."
+  else
+    echo "Check that it equals MTT_SU_PUBLIC_ED_KEY in project.yml (line ~101)."
   fi
 }
 
