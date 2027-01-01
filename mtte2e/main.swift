@@ -783,6 +783,16 @@ func fullscreenExitProbe(_ args: [String]) throws {
     {
       print(text)
       fflush(stdout)
+      let logPath = "\(gate)/probe.log"
+      try? FileManager.default.createDirectory(atPath: gate, withIntermediateDirectories: true)
+      if !FileManager.default.fileExists(atPath: logPath) {
+        FileManager.default.createFile(atPath: logPath, contents: nil)
+      }
+      if let handle = FileHandle(forWritingAtPath: logPath) {
+        handle.seekToEndOfFile()
+        handle.write(Data((text + "\n").utf8))
+        try? handle.close()
+      }
     }
   }
   func gateStep(_ name: String, wait: String?) throws {

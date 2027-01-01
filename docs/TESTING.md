@@ -119,7 +119,7 @@ Never give it to the terminal. Without the grant the scenario exits 3 (`e2e BLOC
   `--require-pid <pid>` (repeatable) makes only those pids count: a failed read in
   another app (a hung Slack, Teams or Brave) prints `note: ignored ax read failure: ...`
   and does not change the exit code. A required pid that does not run fails. `e2e.sh`
-  passes the fixture pid(s) and the MinimAltTab pid (`run_dump_required`).
+  passes the fixture pid(s) (`run_dump_required`), never the MinimAltTab pid.
 
 ## A window seems to be missing from the panel
 

@@ -118,14 +118,13 @@ fx() {
   "$ROOT/scripts/fixture.sh" "$@"
 }
 
-# The dump fails only when the pids that the scenario needs cannot be read: the fixture,
-# the running MinimAltTab (if any) and each `--also-pid`. A hung foreign app is a note.
+# The dump fails only when the pids that the scenario needs cannot be read: the fixture and
+# each `--also-pid`. A hung foreign app is a note. The running MinimAltTab is never required:
+# it is a menu bar app (not `.regular`), so the dump never lists it (see GOTCHAS).
 # Usage: run_dump_required [--also-pid N]... [dump args]
 run_dump_required() {
-  local pids=() instance
+  local pids=()
   pids+=("$(fixture_pid)")
-  instance="$(recorded_instance)"
-  [ -z "$instance" ] || pids+=("$instance")
   while [ "${1:-}" = "--also-pid" ]; do
     pids+=("$2")
     shift 2
@@ -938,6 +937,8 @@ scenario_fullscreen-start() {
   stamp="$(date '+%Y-%m-%d %H:%M:%S')"
   touch "$gate/go1"
   wait_gate phase2
+  echo "probe reads (AXFullScreen before the exit, then write and read-back per window):"
+  cat "$gate/probe.log" 2>/dev/null || true
   sleep 3
   count="$(panel_count)"
   soft_eq "${count:-none}" "4" "after full screen ended: cached fixture windows (new snapshot)"
@@ -956,8 +957,6 @@ scenario_fullscreen-start() {
   done
   touch "$gate/go2"
   wait "$probe_pid" || die "fullscreen-start: probe failed"
-  echo "probe reads (AXFullScreen before the exit, then write and read-back per window):"
-  cat "$probe_out"
   [ "$FAILURES" = 0 ] || die "fullscreen-start: $FAILURES assertion(s) failed"
   echo "e2e fullscreen-start: PASS"
 }
