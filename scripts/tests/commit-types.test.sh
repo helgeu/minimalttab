@@ -16,14 +16,10 @@ cp "$ROOT/scripts/worktree.sh" "$TMP/scripts/"
 printf '%s\n' zzz yyy >"$TMP/scripts/commit-types.txt"
 git -C "$TMP" init -q
 
-printf 'zzz: ok\n' >"$TMP/msg"
+# "feat" is not in the fixture types file, so the hook must print the fixture list.
+printf 'feat: x\n' >"$TMP/msg"
 out="$("$TMP/.githooks/commit-msg" "$TMP/msg" 2>&1 || true)"
-if grep -q "Types: zzz yyy" <<<"$out"; then :; else
-  # zzz is valid; use an invalid type to see the list
-  printf 'feat: x\n' >"$TMP/msg"
-  out="$("$TMP/.githooks/commit-msg" "$TMP/msg" 2>&1 || true)"
-  grep -q "Types: zzz yyy" <<<"$out" || { echo "FAIL: commit-msg ignores the shared types file: $out" >&2; fails=$((fails + 1)); }
-fi
+grep -q "Types: zzz yyy" <<<"$out" || { echo "FAIL: commit-msg ignores the shared types file: $out" >&2; fails=$((fails + 1)); }
 
 out="$("$TMP/scripts/worktree.sh" create feat/x 2>&1 || true)"
 grep -q "zzz yyy" <<<"$out" || { echo "FAIL: worktree.sh ignores the shared types file: $out" >&2; fails=$((fails + 1)); }

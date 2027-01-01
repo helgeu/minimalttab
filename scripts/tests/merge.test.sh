@@ -72,9 +72,8 @@ expect "BEHIND asks for an update" 0 "ACTION: update-branch" "$(state "$APPROVE"
 # fast mode: required checks lint + pr-title, BEHIND is fine
 MODE=fast
 NO_CHECK='[{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]'
-RED_CHECK_ONLY='[{"name":"check","status":"COMPLETED","conclusion":"FAILURE"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]'
 expect "fast: no check job, lint + pr-title green" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" CLEAN "$NO_CHECK")"
-expect "fast: check red is ignored" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" CLEAN "$RED_CHECK_ONLY")"
+expect "fast: check red is ignored" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" CLEAN "$RED_CHECK")"
 expect "fast: lint missing" 1 "required check lint is missing" "$(state "$APPROVE" "$OK_BODY" CLEAN "$(jq -c 'map(select(.name != "lint"))' <<<"$NO_CHECK")")"
 expect "fast: pr-title red" 1 "required check pr-title is not green" "$(state "$APPROVE" "$OK_BODY" CLEAN "$(jq -c 'map(if .name == "pr-title" then .conclusion = "FAILURE" else . end)' <<<"$NO_CHECK")")"
 expect "fast: BEHIND keeps the approval, no update" 0 "^OK" "$(state "$APPROVE" "$OK_BODY" BEHIND "$NO_CHECK")"
