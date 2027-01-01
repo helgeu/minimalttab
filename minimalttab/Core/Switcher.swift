@@ -115,6 +115,8 @@ enum Hotkey {
   ///    swallowed. Its repeats and its key-up are swallowed too. Escape passes through otherwise.
   /// 6. An Escape key-down that passed through (for example Escape held before Option+Tab) marks
   ///    the press as passed. Its repeats never cancel and pass through, up to its key-up.
+  ///    A new (non-repeat) Escape key-down drops the mark, so a lost key-up cannot make the
+  ///    next Escape pass through.
   /// 7. Any other key-down with the panel open, Option held, and no Command or Control is
   ///    swallowed, so no key reaches the app behind the panel (Option+F would type "ƒ").
   ///    The key code goes in `swallowedKeys`. Its repeats are swallowed, also when Option is
@@ -209,7 +211,7 @@ enum Hotkey {
     case .keyDown:
       let cancels =
         state.isActive && guardEvents.isEmpty && input.modifiers.contains(.option)
-        && !passedEscDown
+        && !(passedEscDown && input.isRepeat)
       if cancels || swallowedEscDown {
         return Decision(
           swallow: true, events: cancels ? [.reset] : guardEvents,
