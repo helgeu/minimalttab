@@ -39,8 +39,11 @@ enum DiagnosticsValueShape: Equatable, Sendable {
     ),
     "kind": .word(["show", "select", "commit", "hide"]),
     "outcome": .word(
-      Set(SwitchOutcome.allCases.map(\.rawValue) + HiddenFocusResult.allCases.map(\.rawValue))),
+      Set(
+        SwitchOutcome.allCases.map(\.rawValue) + HiddenFocusResult.allCases.map(\.rawValue)
+          + UnminimizeOutcome.allCases.map(\.rawValue))),
     "allowed": .word(["true", "false"]),
+    "subscribed": .word(["true", "false"]),
     "app": .name,
   ]
 

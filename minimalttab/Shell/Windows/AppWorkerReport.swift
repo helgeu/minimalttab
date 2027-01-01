@@ -14,6 +14,8 @@ enum AppWorkerSignal: Equatable, Sendable {
   case responsive
   case focusTargetGone
   case hiddenFocus(HiddenFocusPlan.Outcome)
+  case notified(notification: String)
+  case unminimizeWaited(subscribed: Bool, outcome: UnminimizeOutcome, milliseconds: Int)
 }
 
 typealias AppWorkerReport = @Sendable (AppWorkerSignal) -> Void
@@ -78,6 +80,12 @@ enum AppWorkerObserver {
         sink.event(.hiddenFocus(pid: pid, outcome: .focused, attempt: Count(attempts)))
       case .hiddenFocus(.gaveUp(let attempts)):
         sink.event(.hiddenFocus(pid: pid, outcome: .gaveUp, attempt: Count(attempts)))
+      case .notified(let notification):
+        sink.event(.axNotified(pid: pid, notification: AXNotificationName(axName: notification)))
+      case .unminimizeWaited(let subscribed, let outcome, let milliseconds):
+        sink.event(
+          .unminimizeWait(
+            pid: pid, subscribed: subscribed, outcome: outcome, ms: Milliseconds(milliseconds)))
       }
     }
   }

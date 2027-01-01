@@ -6,12 +6,12 @@ import XCTest
 final class WindowCacheStoreTests: XCTestCase {
   private var seededCount = 0
 
-  private func makeStore() -> WindowCacheStore {
+  private func makeStore(frontmostPid: Int32? = nil) -> WindowCacheStore {
     var observer = WindowCacheObserver.silent
     observer.seeded = { [weak self] _, _ in
       MainActor.assumeIsolated { self?.seededCount += 1 }
     }
-    return WindowCacheStore(observer: observer)
+    return WindowCacheStore(observer: observer, frontmostPid: { frontmostPid })
   }
 
   func testResultAfterStopDoesNotSeed() {
@@ -70,11 +70,9 @@ final class WindowCacheStoreTests: XCTestCase {
     XCTAssertNotEqual(store.cache, before)
   }
 
-  func testFocusOfOlderRunIsDroppedAndOfNewRunIsAccepted() throws {
-    guard let front = NSWorkspace.shared.frontmostApplication?.processIdentifier else {
-      throw XCTSkip("no frontmost app (headless runner)")
-    }
-    let store = makeStore()
+  func testFocusOfOlderRunIsDroppedAndOfNewRunIsAccepted() {
+    let front: Int32 = 424_243
+    let store = makeStore(frontmostPid: front)
     store.start()
     let oldRun = store.currentRun
     store.stop()
@@ -85,5 +83,21 @@ final class WindowCacheStoreTests: XCTestCase {
     XCTAssertNil(store.focusedWindowCenter)
     store.deliverFocus(run: store.currentRun, pid: front, id: 1, center: center)
     XCTAssertEqual(store.focusedWindowCenter, center)
+  }
+
+  func testFocusOfAnAppThatIsNotFrontmostIsDropped() {
+    let store = makeStore(frontmostPid: 424_243)
+    store.start()
+    defer { store.stop() }
+    store.deliverFocus(run: store.currentRun, pid: 424_244, id: 1, center: CGPoint(x: 5, y: 5))
+    XCTAssertNil(store.focusedWindowCenter)
+  }
+
+  func testFocusIsDroppedWhenNoAppIsFrontmost() {
+    let store = makeStore(frontmostPid: nil)
+    store.start()
+    defer { store.stop() }
+    store.deliverFocus(run: store.currentRun, pid: 424_243, id: 1, center: CGPoint(x: 5, y: 5))
+    XCTAssertNil(store.focusedWindowCenter)
   }
 }

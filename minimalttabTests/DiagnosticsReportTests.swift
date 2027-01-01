@@ -182,6 +182,8 @@ final class DiagnosticsReportTests: XCTestCase {
       .switchEnd(outcome: .cancelled, ms: Milliseconds(3)),
       .permissionChanged(allowed: false),
       .cacheSeeded(onScreen: Count(1), numbers: .available),
+      .unminimizeWait(pid: Pid(1), subscribed: true, outcome: .timedOut, ms: Milliseconds(500)),
+      .axNotified(pid: Pid(1), notification: .elementDestroyed),
     ]
     for event in events {
       XCTAssertTrue(render([event.message]).hasSuffix("\n" + event.message + "\n"), event.message)
