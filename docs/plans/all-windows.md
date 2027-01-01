@@ -100,43 +100,47 @@ Reasons: it uses public API, it keeps the existing proven keep rule, it shows no
 ghosts, and each listed row has a real element that focuses the exact window and
 switches Space. The rest gap (a window never visible to AX since start while a
 full-screen Space stays active) closes as soon as the user leaves the full-screen
-Space once; step 1 measures whether a gap remains. Option c stays as a possible
-later step for that gap; it needs its own owner decision (rows without titles).
+Space once; step 1 measures whether a gap remains. The owner closed the remaining
+gap on 2027-01-01 with option f (see below); option c is rejected.
 
-## Option f: private AX element from window number (owner allowed 2027-01-01)
+## Option f: private AX element for a window the public list omits (owner allowed 2027-01-01)
 
 Owner, verbatim: "there is no other solution than allow private. do investigate.
 take a note that this code then has to be superclean and not throw this kind of
 undocumented code around. so it has to be ONE place only and clearly marked."
 
-Idea: the window list from `CGWindowListCopyWindowInfo` gives window numbers of
-windows that AX omits. One private function (`_AXUIElementCreateWithRemoteToken`;
-the spike mtt-bom.14 confirms the name, signature, and token layout) builds an AX
-element from such a number. Public AX calls then read role, subrole, and title.
-Public `AXRaise` plus app activate raise the window. This closes the gap of option a
-(a window never seen) and avoids the ghosts and missing titles of option c.
+Idea: the window list from `CGWindowListCopyWindowInfo` lists windows that AX omits.
+One private function (candidate `_AXUIElementCreateWithRemoteToken`) returns an AX
+element for such a window. The spike mtt-bom.14 measures the name, signature, and
+input, and how a window of the list maps to an element. Public AX calls then read
+role, subrole, and title. Public `AXRaise` plus app activate raise the window. This
+closes the gap of option a (a window never seen) and avoids the ghosts and missing
+titles of option c.
 
 Constraints (the implement bead mtt-bom.15 builds all of them):
 
 1. One file names the private symbol. Proposed path:
    `minimalttab/Shell/Private/PrivateAX.swift`. A banner at the top says: undocumented
    API, why it is needed, the macOS versions tested, what happens when the symbol is
-   missing, and where the knowledge of the signature comes from (Apple
-   documentation, this repo, measurements on the owner's Mac; no code from other
-   projects).
-2. Look the symbol up at run time with `dlsym`. Do not link it at build time.
-3. When the symbol is missing or a call fails, fall back to today's behaviour (option a).
-4. Keep only elements with role `AXWindow` and subrole standard (or a minimized or
+   missing, what was measured, and what came from public knowledge.
+2. Sources: Apple documentation, this repo, measurements on the owner's Mac, and the
+   publicly known behaviour of the function, confirmed by measurement. Copy no code
+   and no comments from other projects.
+3. Look the symbol up at run time with `dlsym`. Do not link it at build time.
+4. When the symbol is missing or a call fails, fall back to today's behaviour (option a).
+5. Keep only elements with role `AXWindow` and subrole standard (or a minimized or
    hidden dialog, existing rule), so CG ghosts never appear.
-5. Guard: `scripts/check-guards.sh` fails when a private symbol name appears outside
-   the one allowed file. The check is deterministic (a text search with a fixed
-   list of names).
-6. Unit test for the fallback: with the symbol missing, the window list equals the
+6. Guard: `scripts/check-guards.sh` fails when a private symbol name, `dlsym`,
+   `@_silgen_name`, or `RTLD_` appears outside the allowed file. It scans
+   `minimalttab/`, `mtte2e/`, and `mttFixture/`, ignores `//` comments, and has a
+   self-test with a fixture file.
+7. Unit test for the fallback: with the symbol missing, the window list equals the
    list of option a.
-7. Proposal: move `_AXUIElementGetWindow` (today
+8. Proposal: move `_AXUIElementGetWindow` (today
    `minimalttab/Shell/Private/WindowNumber.swift`) into the same file, so the
-   guard has one allowed path. Decide in mtt-bom.15.
-8. No private Space API. The ban on CGS Space calls stays.
+   guard has one allowed path. Decide in mtt-bom.15; then update
+   `docs/ARCHITECTURE.md` and `docs/ai/REVIEW.md`.
+9. No private Space API. The ban on CGS and SLS Space calls stays.
 
 ## Steps (beads under mtt-bom, P1, in order)
 
