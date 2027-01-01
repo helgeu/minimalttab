@@ -12,7 +12,10 @@ usage: release-notes.sh --version X.Y.Z [--out DIR] [--since REF] [--help]
   --out DIR         Output folder (default: build/release).
   --since REF       Start of the range (default: the newest v* tag; none = all history).
 
-Lists the feat and fix commit subjects (no merge commits) from REF to HEAD.
+Uses docs/release-notes/X.Y.Z.md when that file exists and is not empty (folder: RELEASE_NOTES_DIR).
+Otherwise lists the feat and fix commit subjects (no merge commits) from REF to HEAD.
+The appcast (appcast.sh) embeds this file, and publish.sh uses the same committed
+file for the GitHub release, so the update dialog and the release page show one text.
 EOF2
 }
 
@@ -36,8 +39,15 @@ notes_from_subjects() {
   if [ -n "$fixes" ]; then printf '### Fixed\n\n%s' "$fixes"; fi
 }
 
+# $1 = folder, $2 = version. Prints the path of the hand-written notes file when it has text.
+custom_notes_file() {
+  local f="$1/$2.md"
+  if [ -f "$f" ] && grep -q '[^[:space:]]' "$f"; then echo "$f"; else return 1; fi
+}
+
 release_notes_main() {
   local version="" out="$ROOT/build/release" since="" have_since=0 repo="${RELEASE_NOTES_REPO:-$ROOT}"
+  local notes_dir="${RELEASE_NOTES_DIR:-$ROOT/docs/release-notes}" custom
   while [ $# -gt 0 ]; do
     case "$1" in
       --version) [ $# -ge 2 ] || { usage; return 2; }; version="$2"; shift 2 ;;
@@ -48,12 +58,21 @@ release_notes_main() {
     esac
   done
   if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then usage; return 2; fi
+  mkdir -p "$out"
+  if custom="$(custom_notes_file "$notes_dir" "$version")"; then
+    if grep -qF ']]>' "$custom"; then
+      echo "error: $custom holds ']]>'; it would end the CDATA block of the appcast. Reword it." >&2
+      return 1
+    fi
+    cp -f "$custom" "$out/MinimAltTab-$version.md"
+    echo "release-notes: wrote $out/MinimAltTab-$version.md (from $custom)"
+    return 0
+  fi
   if [ "$have_since" -eq 0 ]; then
     since="$(git -C "$repo" describe --tags --abbrev=0 --match 'v*' HEAD 2>/dev/null || true)"
   fi
   local range="HEAD"
   if [ -n "$since" ]; then range="$since..HEAD"; fi
-  mkdir -p "$out"
   git -C "$repo" log --no-merges --format=%s "$range" | notes_from_subjects >"$out/MinimAltTab-$version.md"
   echo "release-notes: wrote $out/MinimAltTab-$version.md (range $range)"
 }
