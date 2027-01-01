@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|panel|coverage|offspace|fullscreen-start|orderout|about|updates|update|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|diagnostics|panel|coverage|offspace|fullscreen-start|orderout|about|updates|update|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -831,6 +831,24 @@ scenario_telemetry() {
   echo "e2e telemetry: PASS"
 }
 
+# `--dump-diagnostics` runs inside a fresh MinimAltTab Dev process: it opens the panel once
+# through the real effect path, reads its own log store and prints the Copy Diagnostics text.
+scenario_diagnostics() {
+  require_no_foreign_instance || exit 4
+  start_fixture_front "Alpha,Beta"
+  local out code=0
+  out="$(run_as_app "$APP" --dump-diagnostics)" || code=$?
+  echo "$out" | head -n 40
+  soft_eq "$code" "0" "--dump-diagnostics exit code"
+  echo "$out" | grep -qx 'minimalttab_panel_shown_total 1' || soft_eq "missing" "found" "minimalttab_panel_shown_total 1"
+  local count
+  count="$(echo "$out" | sed -n 's/^minimalttab_switch_panel_seconds_count //p')"
+  [ "${count:-0}" -ge 1 ] 2>/dev/null || soft_eq "${count:-none}" ">= 1" "minimalttab_switch_panel_seconds_count"
+  echo "$out" | grep -qx '# EOF' || soft_eq "missing" "found" "# EOF"
+  [ "$FAILURES" = 0 ] || die "diagnostics: $FAILURES assertion(s) failed"
+  echo "e2e diagnostics: PASS"
+}
+
 # Windows that open while the app is busy (role reads fail with -25204) and are never
 # focused must still be in the cache and the panel.
 scenario_panel() {
@@ -1328,8 +1346,8 @@ scenario_screenshot() {
 
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | panel | coverage | offspace | fullscreen-start | orderout | about | updates | update | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, panel, coverage, offspace, fullscreen-start, orderout, about, updates, update, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | diagnostics | panel | coverage | offspace | fullscreen-start | orderout | about | updates | update | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, diagnostics, panel, coverage, offspace, fullscreen-start, orderout, about, updates, update, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT

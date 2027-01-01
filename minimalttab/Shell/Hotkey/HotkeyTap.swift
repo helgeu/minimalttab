@@ -15,6 +15,8 @@ final class HotkeyTap {
   var onEffect: @MainActor (SwitcherEffect) -> Void = { _ in }
   private let report: @MainActor (HotkeySignal) -> Void
 
+  var isActive: Bool { tap != nil }
+
   init(report: @escaping @MainActor (HotkeySignal) -> Void = { _ in }) {
     self.report = report
   }

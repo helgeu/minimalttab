@@ -27,6 +27,16 @@ import Foundation
   }
 #endif
 
+#if DEBUG
+  if DiagnosticsDumpRunner.isRequested(CommandLine.arguments),
+    let index = CommandLine.arguments.firstIndex(of: "--app-pid-file"),
+    index + 1 < CommandLine.arguments.count
+  {
+    try? "\(getpid())\n".write(
+      toFile: CommandLine.arguments[index + 1], atomically: true, encoding: .utf8)
+  }
+#endif
+
 MainActor.assumeIsolated {
   let app = NSApplication.shared
   let delegate = AppDelegate()

@@ -118,6 +118,11 @@ the panel itself, or the app writes the report to `--result-file` on a
 Debug-only trigger. The implementer picks one, proves it in e2e, and records it
 in the PR.
 
+Decision for step 4 (mtt-zp3.110.3.4): the first option. `--dump-diagnostics` starts the
+app as usual. After a 2 s start-up wait (`--settle <s>`) it sends `show` and `hide` through
+`hotkey.onEffect` (the same decorated path as a key press), reads its own store with
+`LogStoreReader`, prints the report and exits. The e2e case `diagnostics` proves it.
+
 ## Collision risk
 
 Checked 2026-12-31 (`gh pr list`, `bd list --status in_progress`). Open PRs are
