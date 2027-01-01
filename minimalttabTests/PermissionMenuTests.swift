@@ -18,7 +18,7 @@ final class PermissionMenuTests: XCTestCase {
     XCTAssertFalse(items.openSettingsVisible)
   }
 
-  func testRevokeAndRegrantFlipTheItems() {
+  func testAllowedAndNotAllowedItemsDiffer() {
     let allowed = PermissionMenuItems(state: .allowed, pane: pane)
     let revoked = PermissionMenuItems(state: .notAllowed, pane: pane)
     XCTAssertNotEqual(allowed, revoked)

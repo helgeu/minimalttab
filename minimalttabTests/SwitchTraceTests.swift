@@ -218,7 +218,7 @@ final class SwitchTraceTests: XCTestCase {
       ])
   }
 
-  func testLaunchAndTerminateAreKeptOnDisk() {
+  func testEventLevelsPerEvent() {
     let app = AppName(RunningAppRecord(pid: 1, displayName: "A"))
     XCTAssertEqual(TelemetryEvent.appLaunched(pid: Pid(1), app: app).level, .notice)
     XCTAssertEqual(TelemetryEvent.appTerminated(pid: Pid(1), total: Count(0)).level, .notice)

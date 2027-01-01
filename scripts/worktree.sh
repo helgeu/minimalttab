@@ -4,6 +4,7 @@
 #        A branch needs a type prefix: <type>/<rest>, as in fix/x. The folder name
 #        replaces "/" with "-" (fix/x -> .worktrees/fix-x); the branch keeps the "/".
 #        worktree.sh create <name> --detach <sha>   (reviewers; no local branch)
+#        worktree.sh create <name> <branch>   (a fixed folder with a named branch, for example retros)
 #        worktree.sh remove <name>
 # Never uses -f. Branches from origin/main. Copies Local.xcconfig.
 set -euo pipefail

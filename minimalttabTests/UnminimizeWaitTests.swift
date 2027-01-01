@@ -23,8 +23,8 @@ final class UnminimizeWaitTests: XCTestCase {
     XCTAssertEqual(UnminimizeWait.decide(minimized: true, elapsedMilliseconds: 900), .timedOut)
   }
 
-  func testBoundMatchesTheOldPoll() {
-    XCTAssertEqual(UnminimizeWait.timeoutMilliseconds, 25 * 20)
+  func testTimeoutIs500Milliseconds() {
+    XCTAssertEqual(UnminimizeWait.timeoutMilliseconds, 500)
   }
 
   func testWithoutSubscriptionWaitsInSlices() {

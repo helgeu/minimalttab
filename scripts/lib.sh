@@ -71,7 +71,7 @@ window_end_epoch() {
   cat "$RUN_LOCK_DIR/window-end" 2>/dev/null || true
 }
 
-# Usage: acquire_run_lock [wait-seconds]. Releases on EXIT through release_run_lock.
+# Usage: acquire_run_lock [wait-seconds]. The caller must set `trap release_run_lock EXIT`.
 acquire_run_lock() {
   local wait_s="${1:-${MTT_LOCK_WAIT:-60}}" waited=0 announced=0 owner owner_pid age
   if [ "${MTT_RUN_LOCK_HELD:-}" = "1" ]; then
@@ -373,7 +373,7 @@ run_dump() {
 }
 
 # ---- Review header ----------------------------------------------------------
-# The exact first line of a review comment. scripts/merge.sh parses it.
+# The exact first line of a review comment. scripts/review.jq parses it; scripts/merge.sh includes that file.
 # Usage: review_header <name> <sha7> <APPROVE|CHANGES_REQUESTED>
 review_header() {
   local name="${1:?name required}" sha7="${2:?sha7 required}" verdict="${3:?verdict required}"

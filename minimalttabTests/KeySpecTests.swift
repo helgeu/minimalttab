@@ -29,7 +29,7 @@ final class KeySpecTests: XCTestCase {
     XCTAssertEqual(KeySpec.heldAtEnd(try events(["opt-down", "opt-up"])), [])
   }
 
-  func testArguments() {
+  func testArgumentsParseDelayAndRequiredPid() {
     XCTAssertEqual(
       KeySpec.parseArguments(["tab", "--delay-ms", "10", "--expect-front-pid", "7"]),
       .success(KeysRequest(tokens: ["tab"], delayMs: 10, expectFrontPid: 7)))
