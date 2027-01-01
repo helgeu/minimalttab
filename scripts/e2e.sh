@@ -951,10 +951,11 @@ scenario_multiapp() {
   switch_keys "$pid2"
   wait_front_title Alpha || true
   soft_eq "$(e2e front --field title)" "Alpha" "one Option+Tab skips the never-focused Delta"
-  # Order is now Alpha, Gamma, Delta: two Tab presses reach Delta, the last window.
-  e2e keys opt-down tab tab opt-up --expect-front-pid "$pid1" >/dev/null
+  # Order is now Alpha, Gamma, other windows of the desktop, Delta. Shift+Tab from the start
+  # wraps to the last window: that is Delta, behind every other window.
+  e2e keys opt-down shift-tab opt-up --expect-front-pid "$pid1" >/dev/null
   wait_front_title Delta || true
-  soft_eq "$(e2e front --field title)" "Delta" "two Option+Tab presses reach the never-focused Delta"
+  soft_eq "$(e2e front --field title)" "Delta" "Option+Shift+Tab reaches the never-focused Delta, the last window"
   e2e modifiers
   soft_eq "$(e2e modifiers --field option)" "false" "option key stuck"
   [ "$FAILURES" = 0 ] || die "multiapp: $FAILURES assertion(s) failed"
