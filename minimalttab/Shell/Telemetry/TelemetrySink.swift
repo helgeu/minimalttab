@@ -98,7 +98,6 @@ extension TelemetryLevel {
   fileprivate var osLevel: OSLogType {
     switch self {
     case .debug: .debug
-    case .info: .info
     case .notice: .default
     case .error: .error
     }

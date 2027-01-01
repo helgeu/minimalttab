@@ -87,7 +87,7 @@ enum AXNotificationName: String, CaseIterable, Sendable {
 }
 
 enum TelemetryLevel: Sendable {
-  case debug, info, notice, error
+  case debug, notice, error
 }
 
 enum IntervalName: String, CaseIterable, Sendable {
