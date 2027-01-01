@@ -26,6 +26,18 @@ scratch files"), not what to avoid.
   third-party MIT binary (owner: "allow sparkle", 2026-12-30). Write our own
   code from Sparkle's API reference and copy no Sparkle sample code. Sparkle's
   LICENSE ships in the app (`minimalttab/Resources/Acknowledgements.txt`).
+  Second declared exception: one private accessibility function that builds a
+  window element from a window number (owner: "allow private", 2027-01-01,
+  reason: macOS hides windows of other desktops from the public accessibility
+  list while a full-screen desktop is active). All code that names a private
+  symbol lives in ONE file, marked at the top with a banner that says it is
+  undocumented API, why it is needed, the macOS versions tested, and what
+  happens when the symbol is missing. No other file names a private symbol.
+  Derive the code from Apple documentation, this repo, and measurements on the
+  owner's Mac; copy no code from other projects, and record in the file banner
+  where the knowledge of the signature comes from. The existing use of
+  `_AXUIElementGetWindow` (`minimalttab/Shell/Private/WindowNumber.swift`) stays
+  until bead mtt-bom.15 moves it into that one file.
 - **Separate review.** A new reviewer session reviews the code. The agent that
   wrote it hands over.
 - **One issue, one branch, one PR.** Branch from up-to-date `main`. Squash-merge.
