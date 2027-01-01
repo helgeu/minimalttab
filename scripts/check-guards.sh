@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Fail when a script stops a process outside terminate_pid in scripts/lib.sh,
-# or when Swift code outside minimalttab/Shell/Telemetry/ calls Logger( or OSSignposter(.
+# when Swift code outside minimalttab/Shell/Telemetry/ calls Logger( or OSSignposter(,
+# or when a private symbol, dlsym or RTLD_ appears outside the allowed files (check-private-symbols.sh).
 # Usage: check-guards.sh [file...]   (default: all tracked scripts and hooks)
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -39,6 +40,7 @@ if [ "$#" -eq 0 ]; then
       fail=1
     done < <(grep -n '' "$f")
   done < <(git ls-files 'minimalttab/*.swift')
+  scripts/check-private-symbols.sh || fail=1
 fi
 [ "$fail" = 0 ] || exit 1
 echo "guards: ok"

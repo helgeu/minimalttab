@@ -1,3 +1,4 @@
+// PRIVATE API: undocumented function, looked up with dlsym. mtt-bom.15 writes the full banner.
 import ApplicationServices
 import Darwin
 

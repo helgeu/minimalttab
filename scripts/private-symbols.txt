@@ -1,0 +1,36 @@
+# Data for scripts/check-private-symbols.sh. This is the only place to change the list.
+# Owner rule (AGENTS.md "Clean-room", second exception): private accessibility symbols live in
+# ONE marked place. Any other private symbol needs a new owner decision recorded in AGENTS.md.
+#
+# file <path>     A file that may name the private symbols below. The file may be missing
+#                 (mtt-bom.15 creates PrivateAX.swift). Every file that exists needs the banner
+#                 marker line "// PRIVATE API:" in its first 20 lines.
+# symbol <name>   A private symbol that the owner allowed. Only the allowed files may name it.
+#                 A dlsym call in an allowed file must pass exactly one of these names as a
+#                 string literal.
+# tool <name>     A lookup tool that the allowed files may use (same rules as a symbol: only
+#                 the allowed files). All other lookup tools are banned everywhere. RTLD_DEFAULT
+#                 is a lookup tool name: list it here before a file uses it, or pass
+#                 UnsafeMutableRawPointer(bitPattern: -2) as WindowNumber.swift does.
+# exclude <glob>  A data file that the guard does not read (shell glob on the path relative to
+#                 the repo root; * also matches /). Every other file under the scan roots is
+#                 read. Keep this list short. Use exact folder paths, never a glob such as
+#                 *.icon/*, because xcodegen compiles Swift files in such folders.
+#
+# C-family files (.c .h .m .mm .cc .cpp .cxx .hh .hpp .pch .s) outside the allowed files fail.
+# The repo has none today. To allow one, make it an allowed file after an owner decision.
+
+file minimalttab/Shell/Private/WindowNumber.swift
+file minimalttab/Shell/Private/PrivateAX.swift
+
+symbol _AXUIElementGetWindow
+symbol _AXUIElementCreateWithRemoteToken
+
+tool dlsym
+
+exclude *.png
+exclude *.icns
+exclude *.json
+exclude *.plist
+exclude minimalttab/Assets.xcassets/*
+exclude minimalttab/AppIcon.icon/*
