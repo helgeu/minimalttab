@@ -13,6 +13,9 @@ epic retros go to a fresh agent.
 
 The owner can start a retro at any time by saying "retro".
 
+Step checks per closed issue stop (owner, 2027-01-01). Incident and epic
+retros continue.
+
 ## Triggers and depth
 
 | Trigger | Depth | File |

@@ -111,8 +111,9 @@ Every commit carries a footer `Agent-Role: <role>`. Roles: `implementer`,
 
 ## Continuous improvement
 
-- Run an incident retro after every incident, a step check when an issue
-  closes, and an epic retro when an epic closes. See `docs/ai/RETRO.md`.
+- Run an incident retro after every incident and an epic retro when an epic
+  closes. Step checks per closed issue stop (owner, 2027-01-01). See
+  `docs/ai/RETRO.md`.
 - A fresh retro agent that did not do the work writes incident and epic retros.
 - Each action item becomes a beads issue with label `process`. The owner
   chooses which to adopt; adopted items follow the normal implement and review
