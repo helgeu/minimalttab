@@ -1,0 +1,21 @@
+included:
+  - minimalttab
+  - mtte2e
+  - mttFixture
+  - minimalttabTests
+excluded:
+  - build
+  - .worktrees
+
+# SwiftLint defaults stay on, except two rules that fight swift-format
+# (scripts/format.sh). Measured on 2027-01-01 with SwiftLint 0.65.1 and swift-format 6.4.4:
+# after `swift-format format` the default run still reports 85 trailing_comma and 16
+# opening_brace findings, because swift-format
+# - adds a trailing comma to every multi-line collection literal, and
+# - puts `{` on its own line when a condition or a signature wraps.
+# Options do not fix this: trailing_comma with mandatory_comma still flags a literal whose
+# `]` ends the last element line (swift-format output), opening_brace with its three
+# ignore_multiline options still flags a wrapped `switch` condition (swift-format output).
+disabled_rules:
+  - trailing_comma
+  - opening_brace

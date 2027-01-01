@@ -28,8 +28,13 @@ lint_swift() {
   xcrun swift-format lint --strict "${files[@]}"
 }
 
+lint_swiftlint() {
+  "$(dirname "$0")/../scripts/swiftlint-staged.sh"
+}
+
 scan_secrets
 "$(dirname "$0")/../scripts/check-markers.sh" --staged
 lint_shell
 lint_swift
+lint_swiftlint
 run_bd_hook pre-commit "$@"
