@@ -329,6 +329,22 @@ final class TelemetryTests: XCTestCase {
       ])
   }
 
+  func testPanelObserverLogsGapFromWindowServerCountsOffTheMainThread() {
+    let recorder = TelemetrySink.Recorder()
+    let didShow = PanelObserver.observed(
+      by: .recording(into: recorder), cache: { self.cache() }, runningRegular: { [7, 9, 12] },
+      windowServerCounts: {
+        XCTAssertFalse(Thread.isMainThread)
+        return [7: 3]
+      })
+    didShow(2, 1, 2)
+    let deadline = Date().addingTimeInterval(5)
+    while !recorder.messages.contains("evt=cache.gap gaps=7:3/2") && Date() < deadline {
+      usleep(1000)
+    }
+    XCTAssertTrue(recorder.messages.contains("evt=cache.gap gaps=7:3/2"))
+  }
+
   func testWindowTitleCanaryNeverReachesAMessage() {
     let recorder = TelemetrySink.Recorder()
     let sink = TelemetrySink.recording(into: recorder)
