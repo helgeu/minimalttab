@@ -98,7 +98,7 @@ targets:
           PRODUCT_BUNDLE_IDENTIFIER: io.github.helgeu.minimalttab
           MTT_DISPLAY_NAME: MinimAltTab
           MTT_SU_FEED_URL: "https://github.com/helgeu/minimalttab/releases/latest/download/appcast.xml"
-          MTT_SU_PUBLIC_ED_KEY: "CzaJbXj2oPkzTP50OTfaLKupzo08WIzAPpMs2e73d7Q="
+          MTT_SU_PUBLIC_ED_KEY: "La/fTnyjvNCouBsGhC9/Diqw19MKzv/jgQrNR4mYFRc="
   minimalttabTests:
     type: bundle.unit-test
     platform: macOS
