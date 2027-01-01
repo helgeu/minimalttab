@@ -97,3 +97,21 @@ identity_forms() {
     printf 'team\tteam ID %s\t%s\n' "$k" "$t"
   done
 }
+
+# Print one line per value that release.yml registers with ::add-mask:: (it calls
+# scripts/mask-identity.sh, which calls this). GitHub masks an exact, case-sensitive
+# string. scan-log.sh --skip-masked removes the same values from a copy of the log.
+# The lines hold values: keep them in a private file or pass them to ::add-mask::.
+identity_mask_values() {
+  local i n rest esc_rest
+  for ((i = 0; i < ${#IDENT_NAMES[@]}; i++)); do
+    n="${IDENT_NAMES[$i]}"
+    rest="${n#*: }"
+    esc_rest="$(escape_spaces "$rest")"
+    printf '%s\n' "$n" "\"$n\"" "$rest" "${rest% (*}" \
+      "$(escape_spaces "$n")" "$(escape_all "$n")" "$esc_rest" "${esc_rest%\\ (*}" \
+      "${IDENT_HASHES[$i]}"
+  done
+  if [ -n "${APPLE_TEAM_ID:-}" ]; then printf '%s\n' "$APPLE_TEAM_ID"; fi
+  return 0
+}
