@@ -66,7 +66,8 @@ that does not exist makes GitHub create it with no branch limit.
    gh secret list --env release        # six names
    gh secret list                      # no names
    ```
-4. Run a non-publishing release run (bead `mtt-7tb`). It must be green.
+4. Done (2027-01-01, `mtt-7tb`): the non-publishing release run is green (run
+   53143731481 on `main`).
 5. Done (2027-01-01, `mtt-fmm`): the old repository copies of all six secrets
    are deleted. Until step 5, a job from any branch could read the old copies.
 
@@ -130,3 +131,19 @@ case: that is the existing key.
       Account is exactly `ed25519`. Export it first with
       `scripts/setup-update-key.sh --backup <new file>` if you still want a copy of
       the old key.
+
+## Tap merge checklist
+
+The Homebrew cask PR lives in `helgeu/homebrew-tap`. `scripts/merge.sh` does not
+serve that repo. The guard allows `gh pr merge` only for that repo and only with
+`--match-head-commit`. Check each item, then merge:
+
+1. The diff changes only `Casks/minimalttab.rb`.
+2. `version` and `sha256` equal the release asset (the `.sha256` file of the release).
+3. `auto_updates true` stays in the cask.
+4. The audit check is green.
+5. Merge, pinned to the head you checked:
+   ```bash
+   gh pr merge <n> -R helgeu/homebrew-tap --squash --match-head-commit <sha>
+   ```
+6. Verify the cask on the default branch (`master`): `version` and `sha256` are the new values.

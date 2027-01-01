@@ -8,6 +8,7 @@ export const MSG = {
   tmp: "Use $TMPDIR for scratch files.",
   worktree: "Use scripts/worktree.sh <name>.",
   merge: "Use scripts/merge.sh <PR>.",
+  tapMerge: "Tap merge needs -R helgeu/homebrew-tap and --match-head-commit <sha>.",
   push: "Push your own branch. Main changes only through a merged PR.",
   load: "Run load only through scripts/load.sh <workers> <seconds>, after the owner says OK.",
   background:
@@ -26,6 +27,7 @@ const WRAPPER_VALUE_FLAGS = new Set(["-n", "-s", "-k", "--adjustment", "--interv
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
 const WRITE_TOOLS = new Set(["edit", "write", "patch"])
 const MERGE_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls\/\d+\/merge\/?$/
+const TAP_REPO = "helgeu/homebrew-tap"
 const TMP_RE = /^(\/private)?\/tmp(\/|$)/
 
 function matchParen(command, from) {
@@ -271,9 +273,49 @@ function checkGit(args) {
   return null
 }
 
+// Repo names given by -R/--repo words in `gh pr ...` arguments. "?" marks a short-flag cluster with R that the guard cannot read.
+function repoFlags(words) {
+  const repos = []
+  for (let i = 0; i < words.length; i++) {
+    const a = words[i]
+    if (a === "--") break
+    if (a === "-R" || a === "--repo") repos.push(words[++i] ?? "")
+    else if (a.startsWith("--repo=")) repos.push(a.slice(7))
+    else if (a.startsWith("-R")) repos.push(a.slice(2).replace(/^=/, ""))
+    else if (/^-[A-Za-z]+$/.test(a) && a.includes("R")) repos.push("?")
+  }
+  return repos
+}
+
+function hasMatchHead(words) {
+  for (let i = 0; i < words.length; i++) {
+    const a = words[i]
+    if (a === "--match-head-commit") return Boolean(words[i + 1]) && !words[i + 1].startsWith("-")
+    if (a.startsWith("--match-head-commit=")) return a.length > "--match-head-commit=".length
+  }
+  return false
+}
+
+// The word after `gh pr`, skipping -R/--repo (a persistent flag of `pr`, so `gh pr -R x merge` works).
+function prSubcommand(words) {
+  for (let i = 0; i < words.length; i++) {
+    const a = words[i]
+    if (a === "-R" || a === "--repo") i++
+    else if (!a.startsWith("-")) return { sub: a, at: i }
+  }
+  return { sub: undefined, at: -1 }
+}
+
 function checkGh(args) {
   const rest = args.slice(1).filter((a) => typeof a === "string")
-  if (rest[0] === "pr" && rest[1] === "merge") return MSG.merge
+  if (rest[0] === "pr") {
+    const { sub } = prSubcommand(rest.slice(1))
+    if (sub === "merge") {
+      const repos = repoFlags(rest.slice(1))
+      if (repos.length === 0 || repos.some((r) => r !== TAP_REPO)) return MSG.merge
+      return hasMatchHead(rest.slice(1)) ? null : MSG.tapMerge
+    }
+  }
   if (rest[0] === "api" && rest.slice(1).some((a) => MERGE_ENDPOINT.test(a))) return MSG.merge
   return null
 }
