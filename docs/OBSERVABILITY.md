@@ -93,7 +93,7 @@ text:
 | `AXCode` | `Int32` | `AXError.rawValue` |
 | `AppName` | app display name | `AppName(_ app: RunningAppRecord)` only |
 | `TapDisabledReason`, `SwitchOutcome`, `AXNotificationName` | `enum` | fixed cases |
-| `AppVersion`, `OSVersion` | version numbers (`Int` parts) | `Bundle.main`, `ProcessInfo.operatingSystemVersion` |
+| `AppVersion` | version numbers (`Int` parts) | `Bundle.main`, `ProcessInfo.operatingSystemVersion` |
 | `[PidCount]`, `[Pid]` | lists of the above | |
 
 Rules:
@@ -129,8 +129,8 @@ composition root see `TelemetrySink`.
 ```swift
 // App/AppDelegate.swift (composition root)
 let sink = TelemetrySink.os
-let reader = WindowReader.live.observed(by: sink)
-let tap = HotkeyTap(onEvent: handle).observed(by: sink)
+let windowCache = WindowCacheStore(observer: WindowCacheObserver.silent.observed(by: sink))
+let hotkey = HotkeyTap(report: HotkeyObserver.report(by: sink))
 ```
 
 | Adapter | Decorator records |
