@@ -89,6 +89,18 @@ trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'FAKE'
 #!/usr/bin/env bash
+echo "$*" >>"${FAKE_GH_LOG:-/dev/null}"
+if [ "$1 $2" = "pr merge" ]; then
+  # Save what the merge would send, then stop: nothing after `gh pr merge` runs in this test.
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --body-file) cp "$2" "$FAKE_MERGE_BODY" ;;
+      --subject) printf '%s' "$2" >"$FAKE_MERGE_SUBJECT" ;;
+    esac
+    shift
+  done
+  exit 1
+fi
 if [ "$1 $2" = "pr view" ]; then
   cat "$FAKE_PR_JSON"
 else
@@ -96,7 +108,16 @@ else
   exit 99
 fi
 FAKE
-chmod +x "$tmp/bin/gh"
+# Stub vale-commit: saves the message it gets and reports FAKE_VALE_ALERTS alerts.
+cat >"$tmp/bin/vale-commit" <<'FAKE'
+#!/usr/bin/env bash
+cat >"${FAKE_VALE_IN:-/dev/null}"
+echo "${VALE_COMMIT_CONFIG-unset}" >"${FAKE_VALE_ENV:-/dev/null}"
+alerts="${FAKE_VALE_ALERTS:-0}"
+echo "1 checked, $alerts with alerts, 0 skipped."
+[ "$alerts" = 0 ]
+FAKE
+chmod +x "$tmp/bin/gh" "$tmp/bin/vale-commit"
 cat >"$tmp/pr.json" <<'JSON'
 {"title":"build: x","state":"OPEN","mergeStateStatus":"CLEAN","body":"- [x] a","headRefName":"build/x",
  "headRefOid":"abc1234def5678abc1234def5678abc1234def56",
@@ -105,8 +126,41 @@ cat >"$tmp/pr.json" <<'JSON'
 JSON
 echo "body" >"$tmp/body.md"
 echo strict >"$tmp/mode"
-out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" FAKE_VALE_IN="$tmp/vale-in" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)"
 if grep -q "dry run: would merge PR #1" <<<"$out"; then echo "ok   dry run"; pass=$((pass + 1)); else echo "FAIL dry run: $out"; failed=$((failed + 1)); fi
+if grep -q "vale-commit: squash message is clean" <<<"$out"; then echo "ok   dry run reports the vale check"; pass=$((pass + 1)); else echo "FAIL dry run vale line: $out"; failed=$((failed + 1)); fi
+want=$'build: x\n\nbody\n\nAgent-Role: merger'
+if [ "$(cat "$tmp/vale-in")" = "$want" ]; then echo "ok   vale-commit gets subject, body and merger trailer"; pass=$((pass + 1)); else echo "FAIL vale input: $(cat "$tmp/vale-in")"; failed=$((failed + 1)); fi
+
+# vale alerts refuse, in a dry run and before anything merges
+rc=0
+: >"$tmp/gh.log"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" FAKE_VALE_ALERTS=2 scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "reported alerts" <<<"$out" && ! grep -q "dry run: would merge" <<<"$out"; then echo "ok   dry run refuses a message with vale alerts"; pass=$((pass + 1)); else echo "FAIL dry run vale alerts (rc=$rc): $out"; failed=$((failed + 1)); fi
+rc=0
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" FAKE_GH_LOG="$tmp/gh.log" FAKE_VALE_ALERTS=2 scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "reported alerts" <<<"$out" && ! grep -q "pr merge" "$tmp/gh.log"; then echo "ok   a real merge stops on vale alerts before gh pr merge"; pass=$((pass + 1)); else echo "FAIL merge vale alerts (rc=$rc): $out"; failed=$((failed + 1)); fi
+
+# The body that gh pr merge gets is the text that vale-commit checked (MINOR 5)
+rc=0
+mkdir -p "$tmp/scratch"
+rm -f "$tmp/sent-body" "$tmp/sent-subject"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" TMPDIR="$tmp/scratch" FAKE_VALE_IN="$tmp/vale-in2" FAKE_MERGE_BODY="$tmp/sent-body" FAKE_MERGE_SUBJECT="$tmp/sent-subject" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" 2>&1)" || rc=$?
+{ printf '%s\n\n' "$(cat "$tmp/sent-subject")"; cat "$tmp/sent-body"; } >"$tmp/sent-message"
+if [ "$rc" = 1 ] && [ -s "$tmp/sent-body" ] && cmp -s "$tmp/sent-message" "$tmp/vale-in2"; then echo "ok   the merge sends the message that vale-commit checked"; pass=$((pass + 1)); else echo "FAIL sent message differs from the vale-checked one (rc=$rc): $(cat "$tmp/sent-message" 2>&1) /// $(cat "$tmp/vale-in2" 2>&1)"; failed=$((failed + 1)); fi
+if [ -z "$(ls -A "$tmp/scratch")" ] && [ -z "$(ls tmp.* 2>/dev/null)" ]; then echo "ok   the body temp file is removed when the merge stops"; pass=$((pass + 1)); else echo "FAIL body temp file left behind: $(ls -A "$tmp/scratch") $(ls tmp.* 2>/dev/null)"; failed=$((failed + 1)); fi
+if grep -qx "Agent-Role: merger" "$tmp/sent-body"; then echo "ok   the sent body has the merger trailer"; pass=$((pass + 1)); else echo "FAIL sent body lacks the trailer"; failed=$((failed + 1)); fi
+
+# VALE_COMMIT_CONFIG from the environment does not reach vale-commit
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" FAKE_VALE_ENV="$tmp/vale-env" VALE_COMMIT_CONFIG=/evil/config.ini scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)"
+if [ "$(cat "$tmp/vale-env")" = "unset" ]; then echo "ok   VALE_COMMIT_CONFIG is removed before vale-commit runs"; pass=$((pass + 1)); else echo "FAIL VALE_COMMIT_CONFIG reached vale-commit: $(cat "$tmp/vale-env")"; failed=$((failed + 1)); fi
+
+# vale-commit missing: refuse (fail closed)
+mkdir "$tmp/empty"
+rc=0
+out="$(PATH="$tmp/empty" vale_gate "build: x" "$tmp/body.md" 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "vale-commit is not installed" <<<"$out"; then echo "ok   vale_gate refuses when vale-commit is missing"; pass=$((pass + 1)); else echo "FAIL vale_gate missing (rc=$rc): $out"; failed=$((failed + 1)); fi
+
 stale="$(<"$tmp/pr.json")"
 printf '%s\n' "${stale/@ abc1234/@ 1111111}" >"$tmp/pr.new"
 mv -f "$tmp/pr.new" "$tmp/pr.json"
@@ -121,7 +175,7 @@ nocheck="${nocheck/@ 1111111/@ abc1234}"
 nocheck="${nocheck/\"CLEAN\"/\"BEHIND\"}"
 nocheck="${nocheck/\{\"name\":\"check\",\"status\":\"COMPLETED\",\"conclusion\":\"SUCCESS\"\},/}"
 printf '%s\n' "$nocheck" >"$tmp/pr-fast.json"
-out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-fast.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run)"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-fast.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)"
 if grep -q "merge mode: fast" <<<"$out" && grep -q "dry run: would merge" <<<"$out" && ! grep -q ACTION <<<"$out"; then echo "ok   dry run fast, BEHIND, no check job"; pass=$((pass + 1)); else echo "FAIL dry run fast: $out"; failed=$((failed + 1)); fi
 
 # subject differs from the PR title: refuse
@@ -137,6 +191,14 @@ printf '%s\n' "${draft/\"state\":\"OPEN\"/\"state\":\"OPEN\",\"isDraft\":true}" 
 rc=0
 out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-draft.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
 if [ "$rc" = 1 ] && grep -q "PR is a draft" <<<"$out"; then echo "ok   dry run refuses a draft PR"; pass=$((pass + 1)); else echo "FAIL dry run draft (rc=$rc): $out"; failed=$((failed + 1)); fi
+
+# a decide() refusal does not hide the vale result: a draft PR with a clean and with an alerting message
+rc=0
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-draft.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "PR is a draft" <<<"$out" && grep -q "vale-commit: squash message is clean" <<<"$out"; then echo "ok   a refused dry run also reports a clean vale result"; pass=$((pass + 1)); else echo "FAIL refused dry run vale line (rc=$rc): $out"; failed=$((failed + 1)); fi
+rc=0
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-draft.json" FAKE_VALE_ALERTS=1 scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "PR is a draft" <<<"$out" && grep -q "reported alerts" <<<"$out"; then echo "ok   a refused dry run reports both the refusal and the vale alerts"; pass=$((pass + 1)); else echo "FAIL refused dry run with alerts (rc=$rc): $out"; failed=$((failed + 1)); fi
 
 # report_merge: oid from gh, optional bd note
 cat >"$tmp/bin/gh" <<'FAKE'

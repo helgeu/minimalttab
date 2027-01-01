@@ -355,7 +355,8 @@ main() {
       plan "--cer: import $cer_arg, check it against the key in the keychain, export the identity"
       plan "export: warn that all identities of the login keychain are exported; ask to continue"
     else
-      plan "ask for your email; make an RSA 2048 key and a CSR in the temp dir"
+      plan "if you accept to reuse the existing identity: export it (export: warn that all identities of the login keychain are exported; ask to continue), then skip the key, CSR and certificate steps below"
+      plan "otherwise: ask for your email; make an RSA 2048 key and a CSR in the temp dir"
       plan "import the private key into $KEYCHAIN (-T /usr/bin/codesign) BEFORE the CSR upload"
       plan "open $CERT_URL"
       plan "tell you: + > Developer ID > Developer ID Application > upload the CSR > Download"

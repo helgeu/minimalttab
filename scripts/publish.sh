@@ -17,7 +17,8 @@ usage: publish.sh --run <run-id> [--notes-file <path>] [--dry-run] [--help]
 Downloads the dmg, .sha256 and appcast.xml from the run artifact, checks the
 checksum and the appcast, and creates the release vX.Y.Z with tag vX.Y.Z on the commit that the run built.
 Refuses when the run is not a successful Release run on main, when the commit is
-not on origin/main, or when the release or tag already exists.
+not on origin/main, when the release or tag already exists, or when the lookup of
+the release or tag fails (a failed lookup is not "absent").
 EOF2
 }
 
@@ -83,6 +84,29 @@ check_run() {
   echo "$sha"
 }
 
+# $1 = tag. Exit 0: the release exists. 1: it does not ("release not found" from gh).
+# 2: the lookup failed for another reason (message on stderr); that is an error, not "absent".
+release_exists() {
+  local err rc=0
+  err="$(gh release view "$1" 2>&1 >/dev/null)" || rc=$?
+  if [ "$rc" -eq 0 ]; then return 0; fi
+  if grep -qi 'release not found' <<<"$err"; then return 1; fi
+  echo "error: cannot look up release $1: ${err:-gh exit $rc}" >&2
+  return 2
+}
+
+# $1 = tag. Exit 0: the tag exists on origin. 1: it does not (git ls-remote exit 2, no matching ref).
+# 2: the lookup failed (for example no network); that is an error, not "absent".
+tag_exists() {
+  local rc=0
+  git -C "$ROOT" ls-remote --exit-code --tags origin "refs/tags/$1" >/dev/null 2>&1 || rc=$?
+  case "$rc" in
+    0) return 0 ;;
+    2) return 1 ;;
+    *) echo "error: cannot look up tag $1 on origin (git ls-remote exit $rc)" >&2; return 2 ;;
+  esac
+}
+
 WORK=""
 publish_main() {
   local run="" dry=0 notes=""
@@ -127,11 +151,20 @@ publish_main() {
   build="$(dmg_build_number "$dmg" "$work")" || { echo "error: cannot read the app build number in the dmg" >&2; return 1; }
   check_appcast "$appcast" "$version" "$build" "$dmg" || return 1
 
-  local tag="v$version"
-  if gh release view "$tag" >/dev/null 2>&1; then echo "error: release $tag already exists" >&2; return 1; fi
-  if git -C "$ROOT" ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
-    echo "error: tag $tag already exists on origin" >&2; return 1
-  fi
+  local tag="v$version" rc=0
+  release_exists "$tag" || rc=$?
+  case "$rc" in
+    0) echo "error: release $tag already exists" >&2; return 1 ;;
+    1) ;;
+    *) return 1 ;;
+  esac
+  rc=0
+  tag_exists "$tag" || rc=$?
+  case "$rc" in
+    0) echo "error: tag $tag already exists on origin" >&2; return 1 ;;
+    1) ;;
+    *) return 1 ;;
+  esac
 
   local committed="$work/committed-notes.md" has_committed=0
   if git -C "$ROOT" show "$sha:docs/release-notes/$version.md" >"$committed" 2>/dev/null && grep -q '[^[:space:]]' "$committed"; then

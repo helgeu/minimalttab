@@ -147,3 +147,20 @@ serve that repo. The guard allows `gh pr merge` only for that repo and only with
    gh pr merge <n> -R helgeu/homebrew-tap --squash --match-head-commit <sha>
    ```
 6. Verify the cask on the default branch (`master`): `version` and `sha256` are the new values.
+
+## Check the release log for the signing identity
+
+The Xcode environment dump once put the signing identity into the public log in a
+shell-escaped form that the workflow masks did not match. Three checks now cover this:
+
+1. `project.yml` script phases have `showEnvVars: false`
+   (`scripts/tests/script-phases.test.sh`).
+2. The `Scan the build log for the signing identity` step of `release.yml` runs
+   `scripts/scan-log.sh` on the teed build output before the artifact upload. A hit
+   fails the run, so no artifact is uploaded.
+3. After each release run, scan the downloaded run log too. It is the log that
+   everyone can read. Only counts are printed:
+   ```bash
+   gh run view <run-id> --log | scripts/scan-log.sh -
+   ```
+   Any count above 0 is an incident: follow `docs/ai/RETRO.md`.

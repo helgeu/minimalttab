@@ -9,6 +9,9 @@ export const MSG = {
   worktree: "Use scripts/worktree.sh <name>.",
   merge: "Use scripts/merge.sh <PR>.",
   tapMerge: "Tap merge needs -R helgeu/homebrew-tap and --match-head-commit <sha>.",
+  pr: "Open a PR with scripts/pr.sh create --title <t> --body-file <f>, and change its body with scripts/pr.sh edit <pr> --body-file <f>. The body needs a \"## Acceptance\" section with \"- [x]\" items.",
+  identity:
+    "This command can print signing identity data (name, team ID, certificate hash). Pipe it into scripts/redact.sh, or into scripts/scan-log.sh - for a log, right after the command. Add 2>&1 first for codesign -d and release.sh, which print to stderr. Example: codesign -dvv <app> 2>&1 | scripts/redact.sh",
   tapOperand: "Tap merge takes one PR number or branch name, not a URL.",
   push: "Push your own branch. Main changes only through a merged PR.",
   load: "Run load only through scripts/load.sh <workers> <seconds>, after the owner says OK.",
@@ -27,6 +30,11 @@ const WRAPPERS = new Set(["do", "then", "else", "elif", "sudo", "env", "xargs", 
 const WRAPPER_VALUE_FLAGS = new Set(["-n", "-s", "-k", "--adjustment", "--interval", "--signal", "--kill-after"])
 const SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh"])
 const WRITE_TOOLS = new Set(["edit", "write", "patch"])
+// The REST endpoints that change a PR body or create a PR: pulls, pulls/N, issues/N (a PR is an issue).
+const PULLS_ENDPOINT = /^(?:repos\/([^/]+)\/([^/]+)\/)?(?:pulls(?:\/\d+)?|issues\/\d+)$/
+const GRAPHQL_PR_WRITE = /\b(create|update)PullRequest\b/
+// Short flags of `gh api` and `gh pr ...` that take a value: the rest of the cluster is that value.
+const SHORT_VALUE_FLAGS = new Set(["R", "t", "b", "F", "B", "a", "l", "m", "p", "r", "X", "f", "H", "q"])
 const MERGE_ENDPOINT = /^\/?(repos\/[^/]+\/[^/]+\/)?pulls\/\d+\/merge\/?$/
 const TAP_REPO = "helgeu/homebrew-tap"
 const TMP_RE = /^(\/private)?\/tmp(\/|$)/
@@ -162,7 +170,12 @@ export function tokenize(command) {
       if (c === "&" && command[i - 1] === ">") continue
       if (c === "|" && command[i - 1] === ">") continue
       const single = c === "&" && command[i + 1] !== "&" && command[i - 1] !== "&" && command[i + 1] !== ">"
+      const pipe = c === "|" && command[i + 1] !== "|"
       while (command[i + 1] === c && c !== ";" && c !== "\n") i++
+      if (pipe) {
+        push()
+        if (segments.at(-1).length) segments.at(-1).pipe = true
+      }
       if (single) {
         push()
         if (segments.at(-1).length) segments.at(-1).background = true
@@ -320,9 +333,70 @@ const MERGE_OPERAND = /^[A-Za-z0-9._/-]+$/
 const badOperand = (operands) =>
   operands.length > 1 || operands.some((o) => !MERGE_OPERAND.test(o) || o.includes("github.com"))
 
+// The short flags in a cluster such as -bTEXT or -dFfile, up to the first value flag, whose value is the rest.
+function shortFlags(word) {
+  if (!/^-[A-Za-z]/.test(word)) return []
+  const out = []
+  for (const ch of word.slice(1)) {
+    out.push(ch)
+    if (SHORT_VALUE_FLAGS.has(ch)) break
+  }
+  return out
+}
+
+// `gh pr edit` flags that set the body: --body, --body-file (also with =), -b and -F (also with an attached value).
+function hasBodyFlag(words) {
+  for (const a of words) {
+    if (a === "--") break
+    if (/^--body(-file)?(=|$)/.test(a)) return true
+    if (!a.startsWith("--") && shortFlags(a).some((f) => f === "b" || f === "F")) return true
+  }
+  return false
+}
+
+// A `gh api` endpoint word as { repo } when it is a PR write target, else null. repo is "owner/name" or "" when the endpoint has none.
+function pullsTarget(word) {
+  const path = word.replace(/^https:\/\/api\.github\.com/, "").replace(/\?.*$/, "").replace(/^\/+/, "").replace(/\/+$/, "")
+  const m = PULLS_ENDPOINT.exec(path)
+  return m ? { repo: m[1] ? `${m[1]}/${m[2]}` : "" } : null
+}
+
+// Whether `gh api` words make a call that is not a plain GET: a method other than GET (-X PATCH, -XPATCH,
+// --method PATCH, --method=patch) or, with no method, any field or input flag (-f, -F, --field, --raw-field, --input; attached or with =).
+function apiWrites(words) {
+  let method = ""
+  let hasBody = false
+  for (let i = 0; i < words.length; i++) {
+    const a = words[i]
+    if (a === "--") break
+    if (a === "--method") method = words[++i] ?? ""
+    else if (a.startsWith("--method=")) method = a.slice(9)
+    else if (/^--(field|raw-field|input)(=|$)/.test(a)) hasBody = true
+    else if (!a.startsWith("--")) {
+      const flags = shortFlags(a)
+      const last = flags.at(-1)
+      if (flags.includes("f") || flags.includes("F")) hasBody = true
+      if (last === "X") method = a.length > 1 + flags.length ? a.slice(1 + flags.length) : (words[++i] ?? "")
+    }
+  }
+  if (method) return method.toUpperCase() !== "GET"
+  return hasBody
+}
+
 function checkGh(args) {
   const rest = args.slice(1).filter((a) => typeof a === "string")
   const pos = positionals(rest)
+  const tapOnly = () => {
+    const repos = repoFlags(rest)
+    return repos.length > 0 && repos.every((r) => r === TAP_REPO)
+  }
+  if (pos[0] === "pr" && pos[1] === "create" && !tapOnly()) return MSG.pr
+  if (pos[0] === "pr" && pos[1] === "edit" && hasBodyFlag(rest) && !tapOnly()) return MSG.pr
+  if (pos[0] === "api") {
+    const targets = pos.slice(1).map(pullsTarget).filter(Boolean)
+    if (targets.some((t) => t.repo !== TAP_REPO) && apiWrites(rest)) return MSG.pr
+    if (rest.some((a) => GRAPHQL_PR_WRITE.test(a))) return MSG.pr
+  }
   if (pos[0] === "pr" && pos[1] === "merge") {
     const repos = repoFlags(rest)
     if (repos.length === 0 || repos.some((r) => r !== TAP_REPO)) return MSG.merge
@@ -331,6 +405,54 @@ function checkGh(args) {
   }
   if (pos[0] === "api" && rest.some((a) => MERGE_ENDPOINT.test(a))) return MSG.merge
   return null
+}
+
+const REDACTOR_RELATIVE = /^(\.\/)?scripts\/(redact|scan-log)\.sh$/
+const escapeRegExp = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+
+// The repo's own scripts/redact.sh or scripts/scan-log.sh: relative (the cwd is the repo), or an absolute
+// path in a repo root (the session directory or the main checkout) or in a worktree of the main checkout.
+function isRedactor(path, repoRoots) {
+  if (REDACTOR_RELATIVE.test(path)) return true
+  return repoRoots.some(
+    (root) => root && new RegExp(`^${escapeRegExp(root.replace(/\/$/, ""))}(/\\.worktrees/[^/]+)?/scripts/(redact|scan-log)\\.sh$`).test(path),
+  )
+}
+const LOGS_ENDPOINT = /\/actions\/(runs|jobs)\/\d+\/logs\/?$/
+
+// Whether a command can print signing identity data. Returns { stderr } (true when the data goes to stderr) or null.
+function identityPrinter(name, args) {
+  // `bash scripts/release.sh ...` runs the script: look at the script, not at the shell.
+  if (SHELLS.has(name)) {
+    const i = args.findIndex((a, k) => k > 0 && typeof a === "string" && !a.startsWith("-"))
+    if (i > 0) return identityPrinter(base(args[i]), args.slice(i))
+    return null
+  }
+  const words = args.filter((a) => typeof a === "string").slice(1)
+  if (name === "codesign" && words.some((w) => w === "--display" || w.startsWith("--display=") || /^-[A-Za-z]*d[A-Za-z]*$/.test(w)))
+    return { stderr: true }
+  if (name === "security" && positionals(words)[0] === "find-identity") return { stderr: false }
+  if (name === "release.sh" && words.includes("--dry-run")) return { stderr: true }
+  if (name === "gh") {
+    const pos = positionals(words)
+    if (pos[0] === "run" && pos[1] === "view" && words.some((w) => w === "--log" || w === "--log-failed")) return { stderr: false }
+    if (pos[0] === "api" && words.some((w) => LOGS_ENDPOINT.test(w))) return { stderr: false }
+  }
+  return null
+}
+
+function mergesStderr(args) {
+  return args.some((a, i) => typeof a === "object" && a.redirect === ">&" && args[i + 1] === "1")
+}
+
+// The output must go straight into scripts/redact.sh or scripts/scan-log.sh.
+function redactedPipe(segments, index, printer, args, repoRoots) {
+  if (printer.stderr && !mergesStderr(args)) return false
+  const segment = segments[index]
+  const next = segments[index + 1]
+  if (!segment.pipe || !next) return false
+  const first = argv(next)[0]
+  return typeof first === "string" && isRedactor(first, repoRoots)
 }
 
 function checkTmpWrite(args) {
@@ -420,7 +542,8 @@ function shellScript(args) {
 
 export function checkShell(command, roots = [], guard = null) {
   let dir = guard?.cwd
-  for (const segment of tokenize(command)) {
+  const segments = tokenize(command)
+  for (const [index, segment] of segments.entries()) {
     const args = argv(segment)
     if (!args.length) continue
     const name = typeof args[0] === "string" ? base(args[0]) : ""
@@ -443,6 +566,8 @@ export function checkShell(command, roots = [], guard = null) {
       const r = checkGh(args)
       if (r) return r
     }
+    const printer = identityPrinter(name, args)
+    if (printer && !redactedPipe(segments, index, printer, args, [roots[0], guard?.main])) return MSG.identity
     if (SEARCH_TOOLS.has(name)) {
       const r = checkSearch(name, args.slice(1), roots)
       if (r) return r
