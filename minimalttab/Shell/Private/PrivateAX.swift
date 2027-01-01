@@ -29,7 +29,7 @@
 // app then behaves as without this file: it lists the windows that the public AX list
 // gives, and nothing else changes. Nothing crashes.
 //
-// MEASURED (mtt-bom.14, Phase 1 and 2): both symbols exist with RTLD_DEFAULT (no dlopen).
+// MEASURED (mtt-bom.14, Phase 1 and 2): both symbols exist through the default lookup handle (no library is opened).
 // The token layout works. For 17 of 17 windows that the public list also had, the built
 // element was CFEqual to the listed one. Of 33 windows that the public list omitted, 20
 // gave a standard window with title, position and size, 6 gave AXDialog, and 7 gave no
