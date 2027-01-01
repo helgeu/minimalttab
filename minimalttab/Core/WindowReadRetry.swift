@@ -19,6 +19,19 @@ struct KeptAttributes: Equatable, Sendable {
   var subrole: String?
 }
 
+/// The attributes whose failed read the worker logs.
+enum WindowAttribute: String, CaseIterable, Sendable {
+  case title
+  case minimized
+  case subrole
+}
+
+struct AttributeFailure: Equatable, Sendable {
+  let windowID: UInt64
+  let attribute: WindowAttribute
+  let code: Int32
+}
+
 struct RoleFailure: Equatable, Sendable {
   let windowID: UInt64
   let code: Int32
@@ -36,8 +49,15 @@ struct RoleResolution: Equatable, Sendable {
   /// Every transient role failure of this read, for the logs.
   var failures: [RoleFailure]
 
-  /// True when the worker must read the list again to get a role for a held-back window.
-  var needsRetry: Bool { !heldBack.isEmpty }
+  /// Windows whose title, minimized or subrole read failed with a transient error.
+  var attributeFailed: [UInt64] = []
+
+  /// Every transient title, minimized or subrole failure of this read, for the logs.
+  var attributeFailures: [AttributeFailure] = []
+
+  /// True when the worker must read the list again: a held-back window needs a role,
+  /// or a window shows a kept title, minimized or subrole value that may be stale.
+  var needsRetry: Bool { !heldBack.isEmpty || !attributeFailed.isEmpty }
 }
 
 enum WindowReadRetry {
@@ -56,6 +76,9 @@ enum WindowReadRetry {
     for read in reads {
       var info = read.info
       let id = info.id
+      let attributeFailures = transientAttributeFailures(read, id: id)
+      if !attributeFailures.isEmpty { result.attributeFailed.append(id) }
+      result.attributeFailures += attributeFailures
       keepAttributes(&info, read, last: lastAttributes[id])
       result.attributes[id] = KeptAttributes(
         title: info.title, isMinimized: info.isMinimized, subrole: info.subrole)
@@ -74,6 +97,17 @@ enum WindowReadRetry {
       result.windows.append(info)
     }
     return result
+  }
+
+  private static func transientAttributeFailures(
+    _ read: WindowRoleRead, id: UInt64
+  ) -> [AttributeFailure] {
+    let codes: [(WindowAttribute, Int32)] = [
+      (.title, read.titleCode), (.minimized, read.minimizedCode), (.subrole, read.subroleCode),
+    ]
+    return codes.filter { isTransient(code: $0.1) }.map {
+      AttributeFailure(windowID: id, attribute: $0.0, code: $0.1)
+    }
   }
 
   /// A transient failure of the title, minimized or subrole read keeps the last good
@@ -140,39 +174,74 @@ struct RefreshSlot: Equatable, Sendable {
   }
 }
 
-/// Limits `ax.role.failed` lines: the first failure of a window logs at once. Later
-/// failures of the same window log at most once per `interval` seconds, with the count
-/// since the last line. A window that reads well again, or that left the list, starts over.
-struct RoleLogLimiter: Equatable, Sendable {
-  static let interval = 60
+/// Limits a repeating failure log by key: the first failure of a key logs at once. Later
+/// failures of the same key log at most once per `interval` seconds, with the count
+/// since the last line. A key that reads well again, or that left the list, starts over.
+struct FailureLogLimiter<Key: Hashable & Sendable>: Equatable, Sendable {
+  static var interval: Int { 60 }
 
   private struct State: Equatable, Sendable {
     var lastLogged: Int
     var suppressed: Int
   }
-  private var states: [UInt64: State] = [:]
+  private var states: [Key: State] = [:]
+
+  /// Returns the keys to log now, each with its count since the last line.
+  mutating func due(for keys: [Key], nowSeconds now: Int) -> [(key: Key, count: Int)] {
+    let failing = Set(keys)
+    states = states.filter { failing.contains($0.key) }
+    var lines: [(key: Key, count: Int)] = []
+    for key in keys {
+      guard var state = states[key] else {
+        states[key] = State(lastLogged: now, suppressed: 0)
+        lines.append((key, 1))
+        continue
+      }
+      if now - state.lastLogged >= Self.interval {
+        lines.append((key, state.suppressed + 1))
+        state = State(lastLogged: now, suppressed: 0)
+      } else {
+        state.suppressed += 1
+      }
+      states[key] = state
+    }
+    return lines
+  }
+}
+
+/// Limits `ax.role.failed` lines per window.
+struct RoleLogLimiter: Equatable, Sendable {
+  static let interval = FailureLogLimiter<UInt64>.interval
+
+  private var limiter = FailureLogLimiter<UInt64>()
 
   /// Returns the failures to log now, each with its count since the last line.
   mutating func lines(
     for failures: [RoleFailure], nowSeconds now: Int
   ) -> [(failure: RoleFailure, count: Int)] {
-    let failing = Set(failures.map(\.windowID))
-    states = states.filter { failing.contains($0.key) }
-    var lines: [(failure: RoleFailure, count: Int)] = []
-    for failure in failures {
-      guard var state = states[failure.windowID] else {
-        states[failure.windowID] = State(lastLogged: now, suppressed: 0)
-        lines.append((failure, 1))
-        continue
-      }
-      if now - state.lastLogged >= Self.interval {
-        lines.append((failure, state.suppressed + 1))
-        state = State(lastLogged: now, suppressed: 0)
-      } else {
-        state.suppressed += 1
-      }
-      states[failure.windowID] = state
+    let byWindow = Dictionary(failures.map { ($0.windowID, $0) }, uniquingKeysWith: { $1 })
+    return limiter.due(for: failures.map(\.windowID), nowSeconds: now).compactMap { line in
+      byWindow[line.key].map { ($0, line.count) }
     }
-    return lines
+  }
+}
+
+/// Limits `ax.attr.failed` lines per window and attribute.
+struct AttributeLogLimiter: Equatable, Sendable {
+  private var limiter = FailureLogLimiter<AttributeKey>()
+
+  private struct AttributeKey: Hashable, Sendable {
+    let windowID: UInt64
+    let attribute: WindowAttribute
+  }
+
+  mutating func lines(
+    for failures: [AttributeFailure], nowSeconds now: Int
+  ) -> [(failure: AttributeFailure, count: Int)] {
+    let keys = failures.map { AttributeKey(windowID: $0.windowID, attribute: $0.attribute) }
+    let byKey = Dictionary(zip(keys, failures), uniquingKeysWith: { $1 })
+    return limiter.due(for: keys, nowSeconds: now).compactMap { line in
+      byKey[line.key].map { ($0, line.count) }
+    }
   }
 }

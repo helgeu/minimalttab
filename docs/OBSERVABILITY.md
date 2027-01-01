@@ -134,7 +134,7 @@ let tap = HotkeyTap(onEvent: handle).observed(by: sink)
 
 | Adapter | Decorator records |
 |---|---|
-| AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.role.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, interval `ax.read` |
+| AX window read (`AppWorker`) | `ax.read`, `ax.read.failed`, `ax.role.failed`, `ax.attr.failed`, `ax.subscribe.failed`, `ax.unresponsive`, `ax.responsive`, interval `ax.read` |
 | Window cache (`WindowCacheStore`) | `cache.started`, `app.launched`, `app.terminated` |
 | Hotkey tap (`HotkeyTap`) | `hotkey.effect`, `tap.created`, `tap.failed`, `tap.disabled`, `tap.stopped`, interval `switch` begin |
 | Switcher panel (`SwitcherController`) | `cache.snapshot`, `panel.shown` (issue 1); intervals `list`, `render`, `switch` end (issue 2) |
@@ -174,6 +174,7 @@ Copy diagnostics.
 | `ax.read` | notice | `pid`, `app`, `windows`, `ms` | One AX window read finished |
 | `ax.read.failed` | notice | `pid`, `app`, `code`, `attempt` | AX read returned an error |
 | `ax.role.failed` | notice | `pid`, `app`, `window`, `code`, `count` | The role read of one window failed while the window list read worked. The first failure of a window logs at once. Later ones log at most once per minute; `count` is the number of failures since the last line. The worker keeps the last good role, or holds a new window back and reads again (mtt-zp3.77) |
+| `ax.attr.failed` | notice | `pid`, `app`, `window`, `attr`, `code`, `count` | The title, minimized or subrole read of one window failed with a transient error while the window list read worked. `attr` is `title`, `minimized` or `subrole`. The log never carries the value. The first failure of a window and attribute logs at once. Later ones log at most once per minute; `count` is the number of failures since the last line. The worker keeps the last good value and reads again (mtt-jar.3) |
 | `ax.subscribe.failed` | notice | `pid`, `notification`, `code` | AXObserver subscribe failed |
 | `ax.unresponsive` | notice | `pid`, `code` | AX timeout for an app |
 | `ax.responsive` | notice | `pid` | App answers AX again |
@@ -184,6 +185,7 @@ Copy diagnostics.
 | `update.disabled` | notice | `reason` (`debug_build`, `no_feed`, `no_key`) | The updater did not start at launch (`UpdatePolicy`) |
 | `status.icon.fallback` | error | none | The dog face image failed to load; the item shows the system symbol |
 | `hotkey.effect` | notice | `kind` (`show`, `select`, `commit`, `hide`), `step` (not for `hide`) | The tap sent one effect to the switcher |
+| `switch.end` | notice | `outcome` (`shown`, `cancelled`, `superseded`), `ms` | The `switch` interval ended. `ms` runs from the Option+Tab key-down to the end. Q2 uses only `outcome=shown`. `OSLogStore` returns no signposts, so the fold reads this line |
 | `panel.shown` | notice | `raw`, `listed`, `step`, `visible` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1). `visible`: rows drawn; the rest show as "↑/↓ N more" |
 | `focus` | notice | `pid`, `steps` | Focus plan run |
 | `focus.target.gone` | notice | `pid` | Window closed before focus |
@@ -430,7 +432,8 @@ Not verified:
   issue says metrics are shared only for App Store apps
   (<https://github.com/getsentry/sentry-cocoa/issues/1661>). Not needed for
   this design.
-- Whether `OSLogStore` with the current-process scope returns signpost
-  entries (`OSLogEntrySignpost`) as well as log lines. Issue 3 checks this
-  first. Fallback: the decorator also writes `evt=switch.end ms=<n>`.
+- Checked 2026-12-31 on macOS 27.3.1: `OSLogStore` with the current-process
+  scope returns log lines but no signpost entries. So the fallback applies:
+  `SwitchTrace` also writes `evt=switch.end outcome=<o> ms=<n>`. See
+  `docs/plans/diagnostics.md`.
 - WWDC20 session 10168 and WWDC23 session 10226: transcripts not read.

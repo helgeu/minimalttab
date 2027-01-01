@@ -35,9 +35,32 @@ final class SwitchTraceTests: XCTestCase {
       ])
   }
 
+  func testEveryOutcomeWritesOneSwitchEndWithElapsedMilliseconds() {
+    var instant = ContinuousClock.now
+    let trace = SwitchTrace(sink: sink, now: { instant })
+    trace.begin()
+    instant += .milliseconds(41)
+    trace.finish(.shown)
+    trace.begin()
+    instant += .milliseconds(7)
+    trace.finish(.cancelled)
+    trace.begin()
+    instant += .milliseconds(3)
+    trace.begin()
+    instant += .milliseconds(5)
+    trace.finish(.shown)
+    XCTAssertEqual(
+      recorder.messages,
+      [
+        "evt=switch.end outcome=shown ms=41", "evt=switch.end outcome=cancelled ms=7",
+        "evt=switch.end outcome=superseded ms=3", "evt=switch.end outcome=shown ms=5",
+      ])
+  }
+
   func testFinishWithNoOpenIntervalRecordsNothing() {
     SwitchTrace(sink: sink).finish(.cancelled)
     XCTAssertEqual(recorder.intervals, [])
+    XCTAssertEqual(recorder.messages, [])
   }
 
   // MARK: hotkey effects

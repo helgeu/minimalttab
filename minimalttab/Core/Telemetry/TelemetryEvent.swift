@@ -12,6 +12,9 @@ enum TelemetryEvent: Equatable, Sendable {
   case axRead(pid: Pid, app: AppName, windows: Count, ms: Milliseconds)
   case axReadFailed(pid: Pid, app: AppName, code: AXCode, attempt: Attempt)
   case axRoleReadFailed(pid: Pid, app: AppName, window: WindowRef, code: AXCode, count: Count)
+  case axAttributeReadFailed(
+    pid: Pid, app: AppName, window: WindowRef, attribute: WindowAttribute, code: AXCode,
+    count: Count)
   case axSubscribeFailed(pid: Pid, notification: AXNotificationName, code: AXCode)
   case axUnresponsive(pid: Pid, code: AXCode)
   case axResponsive(pid: Pid)
@@ -24,6 +27,7 @@ enum TelemetryEvent: Equatable, Sendable {
   case tapDisabled(reason: TapDisabledReason)
   case tapStopped
   case hotkeyEffect(SwitcherEffect)
+  case switchEnd(outcome: SwitchOutcome, ms: Milliseconds)
   case focus(pid: Pid, steps: Count)
   case focusObserved(pid: Pid)
   case focusTargetGone(pid: Pid)
@@ -32,6 +36,18 @@ enum TelemetryEvent: Equatable, Sendable {
   case loginItemFailed(code: ErrorCode)
   case updateDisabled(reason: UpdateDisabledReason)
   case statusIconFallback
+
+  /// Every event name. `TelemetryTests` checks that it equals the names of all cases.
+  static let names: Set<String> = [
+    "app.started", "cache.started", "cache.snapshot", "cache.gap", "app.launched",
+    "app.terminated", "ax.read", "ax.read.failed", "ax.role.failed", "ax.attr.failed",
+    "ax.subscribe.failed", "ax.unresponsive", "ax.responsive", "panel.shown", "cache.change",
+    "cache.seeded",
+    "space.changed", "tap.created", "tap.failed", "tap.disabled", "tap.stopped",
+    "hotkey.effect", "switch.end", "focus", "focus.observed", "focus.target.gone",
+    "permission.changed", "settings.open.failed", "login.item.failed", "update.disabled",
+    "status.icon.fallback",
+  ]
 
   var name: String {
     switch self {
@@ -44,6 +60,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .axRead: "ax.read"
     case .axReadFailed: "ax.read.failed"
     case .axRoleReadFailed: "ax.role.failed"
+    case .axAttributeReadFailed: "ax.attr.failed"
     case .axSubscribeFailed: "ax.subscribe.failed"
     case .axUnresponsive: "ax.unresponsive"
     case .axResponsive: "ax.responsive"
@@ -56,6 +73,7 @@ enum TelemetryEvent: Equatable, Sendable {
     case .tapDisabled: "tap.disabled"
     case .tapStopped: "tap.stopped"
     case .hotkeyEffect: "hotkey.effect"
+    case .switchEnd: "switch.end"
     case .focus: "focus"
     case .focusObserved: "focus.observed"
     case .focusTargetGone: "focus.target.gone"
@@ -110,6 +128,11 @@ enum TelemetryEvent: Equatable, Sendable {
         ("pid", "\(pid.value)"), ("app", app.token), ("window", "\(window.value)"),
         ("code", "\(code.value)"), ("count", "\(count.value)"),
       ]
+    case .axAttributeReadFailed(let pid, let app, let window, let attribute, let code, let count):
+      [
+        ("pid", "\(pid.value)"), ("app", app.token), ("window", "\(window.value)"),
+        ("attr", attribute.rawValue), ("code", "\(code.value)"), ("count", "\(count.value)"),
+      ]
     case .axSubscribeFailed(let pid, let notification, let code):
       [
         ("pid", "\(pid.value)"), ("notification", notification.rawValue),
@@ -141,6 +164,8 @@ enum TelemetryEvent: Equatable, Sendable {
       case .commit(let step): [("kind", "commit"), ("step", "\(step)")]
       case .hide: [("kind", "hide")]
       }
+    case .switchEnd(let outcome, let ms):
+      [("outcome", outcome.rawValue), ("ms", "\(ms.value)")]
     case .focus(let pid, let steps):
       [("pid", "\(pid.value)"), ("steps", "\(steps.value)")]
     case .focusObserved(let pid), .focusTargetGone(let pid):

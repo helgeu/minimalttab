@@ -17,6 +17,7 @@
 | `fixture.sh` | Takes the run lock (the GUI lock). Control the fixture: `start [titles]`, `minimize`/`unminimize`/`close`/`open <title>`, `busy on|off`, `hide`, `unhide`, `dialog`, `float`, `unfloat`, `text`, `clear-text`, `pid`, `quit`. |
 | `format.sh` | Format Swift files in place. `--check` only lints (strict). |
 | `gen.sh` | Generate `minimalttab.xcodeproj` from `project.yml`. |
+| `gitleaks-tree.sh` | Scan the working tree (tracked and new files, not ignored ones) with `gitleaks dir` and `.gitleaks.toml`. A squash commit adds a file as one run of lines, so it can match a rule that no branch commit matched. Tests: `scripts/tests/gitleaks-tree.test.sh`. |
 | `install-hooks.sh` | Set `core.hooksPath=.githooks` and check that gitleaks is installed. Run once after you clone. |
 | `lib.sh` | Shared helpers. Other scripts source it. |
 | `load.sh` | `<workers 1-8> <seconds 1-60>` runs CPU workers with a hard time limit. It records the PIDs and stops them with a trap on EXIT, INT and TERM. Up to 2 workers and 2 seconds need no OK; anything larger needs the owner's OK. Tests: `scripts/tests/load.test.sh` (`check.sh` runs it locally and skips it when `CI=true`). |

@@ -15,6 +15,7 @@ final class TelemetryTests: XCTestCase {
       .spaceChanged(apps: Count(9)),
       .cacheSeeded(onScreen: Count(6), numbers: .available),
       .hotkeyEffect(.select(step: -2)),
+      .switchEnd(outcome: .shown, ms: Milliseconds(41)),
       .tapCreated, .tapFailed, .tapDisabled(reason: .userInput), .tapStopped,
       .focus(pid: Pid(7), steps: Count(3)), .focusObserved(pid: Pid(7)),
       .focusTargetGone(pid: Pid(7)),
@@ -34,6 +35,9 @@ final class TelemetryTests: XCTestCase {
       .axRoleReadFailed(
         pid: Pid(7), app: name, window: WindowRef(30_064_771_073), code: AXCode(-25204),
         count: Count(1)),
+      .axAttributeReadFailed(
+        pid: Pid(7), app: name, window: WindowRef(30_064_771_073), attribute: .title,
+        code: AXCode(-25204), count: Count(1)),
       .axSubscribeFailed(pid: Pid(7), notification: .windowCreated, code: AXCode(-25205)),
       .axUnresponsive(pid: Pid(7), code: AXCode(-25204)),
       .axResponsive(pid: Pid(7)),
@@ -47,14 +51,29 @@ final class TelemetryTests: XCTestCase {
     switch event {
     case .cacheStarted, .cacheSnapshot, .cacheGap, .appLaunched, .appTerminated, .axRead,
       .axReadFailed,
-      .axRoleReadFailed, .axSubscribeFailed, .axUnresponsive, .axResponsive, .panelShown,
+      .axRoleReadFailed, .axAttributeReadFailed, .axSubscribeFailed, .axUnresponsive,
+      .axResponsive, .panelShown,
       .appStarted, .cacheChange, .spaceChanged,
-      .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect, .focus,
+      .cacheSeeded, .tapCreated, .tapFailed, .tapDisabled, .tapStopped, .hotkeyEffect,
+      .switchEnd, .focus,
       .focusObserved,
       .focusTargetGone, .permissionChanged, .settingsOpenFailed, .loginItemFailed,
       .updateDisabled, .statusIconFallback:
       break
     }
+  }
+
+  func testReportAllowsEveryFieldKeyOfEveryEvent() {
+    let keys = samples.flatMap { event in
+      event.message.split(separator: " ").dropFirst().compactMap {
+        $0.split(separator: "=", maxSplits: 1).first.map(String.init)
+      }
+    }
+    XCTAssertEqual(Set(keys).subtracting(DiagnosticsReport.allowedKeys), [])
+  }
+
+  func testNamesSetEqualsTheNamesOfAllCases() {
+    XCTAssertEqual(TelemetryEvent.names, Set(samples.map(\.name)))
   }
 
   func testSamplesCoverEveryCase() {
@@ -70,6 +89,22 @@ final class TelemetryTests: XCTestCase {
         pid: Pid(7), app: AppName(safari), windows: Count(3), ms: Milliseconds(41)
       ).message,
       "evt=ax.read pid=7 app=Safari windows=3 ms=41")
+  }
+
+  func testSwitchEndLine() {
+    XCTAssertEqual(
+      TelemetryEvent.switchEnd(outcome: .shown, ms: Milliseconds(41)).message,
+      "evt=switch.end outcome=shown ms=41")
+    XCTAssertEqual(
+      TelemetryEvent.switchEnd(outcome: .superseded, ms: Milliseconds(0)).level, .notice)
+  }
+
+  func testMillisecondsRoundToNearestAndClampAtZero() {
+    XCTAssertEqual(Milliseconds(elapsed: .microseconds(41_400)).value, 41)
+    XCTAssertEqual(Milliseconds(elapsed: .microseconds(41_500)).value, 42)
+    XCTAssertEqual(Milliseconds(elapsed: .seconds(2)).value, 2000)
+    XCTAssertEqual(Milliseconds(elapsed: .zero).value, 0)
+    XCTAssertEqual(Milliseconds(elapsed: .milliseconds(-5)).value, 0)
   }
 
   func testSpaceChangedLine() {
@@ -187,6 +222,7 @@ final class TelemetryTests: XCTestCase {
     report(.readBegan)
     report(.readFailed(code: -25204, attempt: 1))
     report(.roleReadFailed(window: 5, code: -25204, count: 3))
+    report(.attributeReadFailed(window: 5, attribute: .minimized, code: -25204, count: 2))
     report(.subscribeFailed(notification: "AXWindowCreated", code: -25205))
     report(.unresponsive(code: -25204))
     report(.responsive)
@@ -195,6 +231,7 @@ final class TelemetryTests: XCTestCase {
       [
         "evt=ax.read.failed pid=7 app=Safari code=-25204 attempt=1",
         "evt=ax.role.failed pid=7 app=Safari window=5 code=-25204 count=3",
+        "evt=ax.attr.failed pid=7 app=Safari window=5 attr=minimized code=-25204 count=2",
         "evt=ax.subscribe.failed pid=7 notification=window_created code=-25205",
         "evt=ax.unresponsive pid=7 code=-25204",
         "evt=ax.responsive pid=7",

@@ -76,6 +76,7 @@ enum Hotkey {
     let events: [SwitcherEvent]
     let swallowedTabDown: Bool
     var swallowedEscDown = false
+    var passedEscDown = false
   }
 
   /// Decides what to do with one key event. Rules, in order:
@@ -85,8 +86,22 @@ enum Hotkey {
   /// 4. Tab key-down is swallowed by `shouldSwallow` and opens or advances the session.
   /// 5. Escape key-down with the panel open and Option held cancels (reset, no commit) and is
   ///    swallowed. Its repeats and its key-up are swallowed too. Escape passes through otherwise.
+  /// 6. An Escape key-down that passed through (for example Escape held before Option+Tab) marks
+  ///    the press as passed. Its repeats never cancel and pass through, up to its key-up.
   static func decide(
-    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool = false, input: Input
+    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool = false,
+    passedEscDown: Bool = false, input: Input
+  ) -> Decision {
+    var decision = decideKey(
+      state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
+      passedEscDown: passedEscDown, input: input)
+    if input.keyCode != escapeKeyCode { decision.passedEscDown = passedEscDown }
+    return decision
+  }
+
+  private static func decideKey(
+    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool, passedEscDown: Bool,
+    input: Input
   ) -> Decision {
     let guardEvents: [SwitcherEvent]
     if state.isActive && !input.modifiers.isDisjoint(with: [.command, .control]) {
@@ -99,7 +114,7 @@ enum Hotkey {
     if input.keyCode == escapeKeyCode {
       return decideEscape(
         state: state, swallowedTabDown: swallowedTabDown, swallowedEscDown: swallowedEscDown,
-        guardEvents: guardEvents, input: input)
+        passedEscDown: passedEscDown, guardEvents: guardEvents, input: input)
     }
     guard input.keyCode == tabKeyCode else {
       return Decision(
@@ -120,7 +135,7 @@ enum Hotkey {
   }
 
   private static func decideEscape(
-    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool,
+    state: SwitcherState, swallowedTabDown: Bool, swallowedEscDown: Bool, passedEscDown: Bool,
     guardEvents: [SwitcherEvent], input: Input
   ) -> Decision {
     switch input.kind {
@@ -130,16 +145,19 @@ enum Hotkey {
     case .keyDown:
       let cancels =
         state.isActive && guardEvents.isEmpty && input.modifiers.contains(.option)
+        && !passedEscDown
       if cancels || swallowedEscDown {
         return Decision(
           swallow: true, events: cancels ? [.reset] : guardEvents,
           swallowedTabDown: swallowedTabDown, swallowedEscDown: true)
       }
-      return Decision(swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown)
+      return Decision(
+        swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown,
+        passedEscDown: true)
     case .flagsChanged:
       return Decision(
         swallow: false, events: guardEvents, swallowedTabDown: swallowedTabDown,
-        swallowedEscDown: swallowedEscDown)
+        swallowedEscDown: swallowedEscDown, passedEscDown: passedEscDown)
     }
   }
 
