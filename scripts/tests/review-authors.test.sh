@@ -33,8 +33,34 @@ git -C "$R" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null add -A
 git -C "$R" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -q -m init
 git -C "$R" update-ref refs/remotes/origin/main HEAD
 echo head-stranger >"$R/.github/review-authors"
-out="$("$R/scripts/review-authors.sh")"
+out="$("$R/scripts/review-authors.sh" 2>/dev/null)"
 if [ "$out" = '["main-owner"]' ]; then ok "reads origin/main, not the working tree"; else bad "origin/main: $out"; fi
+
+# A line with an inner space or other characters is ignored with a warning, never joined.
+printf 'hel geu\nowner\n-bad\nbad-\na--b\nx_y\ngood-one\n' >"$T/strict"
+out="$(MTT_REVIEW_AUTHORS_FILE="$T/strict" "$HERE/../review-authors.sh" 2>"$T/strict.err")"
+if [ "$out" = '["owner","good-one"]' ]; then ok "strict parser keeps only valid logins"; else bad "strict: $out"; fi
+if grep -qF "ignored line that is not one login: hel geu" "$T/strict.err" && [ "$(grep -c ignored "$T/strict.err")" = 5 ]; then ok "strict parser warns for each ignored line"; else bad "strict warnings: $(cat "$T/strict.err")"; fi
+printf 'hel geu\n' >"$T/only-bad"
+rc=0
+MTT_REVIEW_AUTHORS_FILE="$T/only-bad" "$HERE/../review-authors.sh" >/dev/null 2>&1 || rc=$?
+if [ "$rc" = 1 ]; then ok "a list with only invalid lines fails"; else bad "only invalid (rc=$rc)"; fi
+
+# The script fetches origin/main first (a local bare repo as origin, no network).
+B="$T/origin.git"
+git init -q --bare -b main "$B"
+git -C "$R" remote add origin "$B"
+git -C "$R" push -q origin main
+echo "owner-two" >"$R/.github/review-authors"
+git -C "$R" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -q -am "change list"
+git -C "$R" push -q origin main
+out="$("$R/scripts/review-authors.sh" 2>"$T/fetch.err")"
+if [ "$out" = '["owner-two"]' ] && [ ! -s "$T/fetch.err" ]; then ok "fetches origin/main before it reads the list"; else bad "fetch: $out $(cat "$T/fetch.err")"; fi
+
+# A failed fetch warns and uses the local ref.
+git -C "$R" remote set-url origin "$T/does-not-exist.git"
+out="$("$R/scripts/review-authors.sh" 2>"$T/nofetch.err")"
+if [ "$out" = '["owner-two"]' ] && [ "$(cat "$T/nofetch.err")" = "review-authors: origin/main not refreshed (fetch failed); using the local ref" ]; then ok "a failed fetch warns and uses the local ref"; else bad "fetch failure: $out $(cat "$T/nofetch.err")"; fi
 
 [ "$fails" -eq 0 ] || exit 1
 echo "ok   review-authors.sh tests"
