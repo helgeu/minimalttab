@@ -18,15 +18,16 @@ else
   raw="$(git -C "$MAIN" show origin/main:.github/review-authors 2>/dev/null || true)"
 fi
 
-# One login per line: letters, digits and single hyphens, no hyphen at either end.
+# One login per line: letters, digits and single hyphens, no hyphen at either end, at most 39 characters.
+# A "#" starts a comment at the line start or after whitespace; "a#b" is an invalid line.
 # Any other line is ignored with a warning and never joined with another.
 logins=()
 while IFS= read -r line; do
-  line="${line%%#*}"
+  case "$line" in "#"*) line="" ;; *) line="${line%%[[:space:]]#*}" ;; esac
   line="${line#"${line%%[![:space:]]*}"}"
   line="${line%"${line##*[![:space:]]}"}"
   [ -n "$line" ] || continue
-  if [[ "$line" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$ ]]; then
+  if [ "${#line}" -le 39 ] && [[ "$line" =~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*$ ]]; then
     logins+=("$line")
   else
     echo "review-authors: ignored line that is not one login: $line" >&2

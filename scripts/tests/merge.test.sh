@@ -78,6 +78,7 @@ expect "comment with no author is ignored" 1 "no review comment found from an al
 expect "empty allowed list refuses" 1 "no review comment found" "$(jq -c '.reviewAuthors = []' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
 expect "missing allowed list refuses" 1 "no review comment found" "$(jq -c 'del(.reviewAuthors)' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
 expect "stranger APPROVE after the owner CHANGES REQUESTED does not win" 1 "not an exact APPROVE" "$(jq -c --arg a "$APPROVE" '.comments = [{body: "## Review: mtt-1 @ abc1234 — CHANGES REQUESTED", createdAt: "2026-12-29T10:00:00Z", author: "owner"}, {body: $a, createdAt: "2026-12-29T12:00:00Z", author: "stranger"}]' <<<"$(state "" "$OK_BODY" CLEAN)")"
+expect "empty author login never matches, even if the list holds an empty entry" 1 "no review comment found" "$(jq -c '.reviewAuthors = [""] | .comments |= map(.author = "")' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
 expect "PR body by a stranger does not count" 1 "PR author stranger is not in .github/review-authors" "$(jq -c '.author = "stranger"' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
 expect "PR with no author refuses" 1 "PR author unknown is not in" "$(jq -c 'del(.author)' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
 

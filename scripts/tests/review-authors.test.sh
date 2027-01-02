@@ -46,6 +46,14 @@ rc=0
 MTT_REVIEW_AUTHORS_FILE="$T/only-bad" "$HERE/../review-authors.sh" >/dev/null 2>&1 || rc=$?
 if [ "$rc" = 1 ]; then ok "a list with only invalid lines fails"; else bad "only invalid (rc=$rc)"; fi
 
+# A login over 39 characters is invalid; a "#" inside a word makes the line invalid; a "#" after a space is a comment.
+long40="$(printf 'a%.0s' $(seq 1 40))"
+long39="$(printf 'b%.0s' $(seq 1 39))"
+printf '%s\n%s\nhel#geu\nowner # note\n#full\n' "$long40" "$long39" >"$T/lim"
+out="$(MTT_REVIEW_AUTHORS_FILE="$T/lim" "$HERE/../review-authors.sh" 2>"$T/lim.err")"
+if [ "$out" = "[\"$long39\",\"owner\"]" ]; then ok "39 characters pass, 40 and inner # are ignored"; else bad "limits: $out"; fi
+if grep -qF "hel#geu" "$T/lim.err" && [ "$(grep -c ignored "$T/lim.err")" = 2 ]; then ok "over-long and inner-# lines warn"; else bad "limit warnings: $(cat "$T/lim.err")"; fi
+
 # The script fetches origin/main first (a local bare repo as origin, no network).
 B="$T/origin.git"
 git init -q --bare -b main "$B"

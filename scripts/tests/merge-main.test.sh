@@ -80,6 +80,22 @@ S="$(jq -n '{state:"OPEN",isDraft:false,mergeStateStatus:"CLEAN",body:"- [x] a",
 if decide fast <<<"$S" >/dev/null 2>&1; then bad "decide accepted a stale review"; else ok "decide refuses a stale review"; fi
 if decide fast <<<"$(jq '.cleanMerge = true' <<<"$S")" >/dev/null 2>&1; then ok "decide accepts a stale review with cleanMerge"; else bad "decide cleanMerge"; fi
 
+# apply_clean_merge counts only a review from a listed author (public repo: a stranger can post a header)
+G push -q origin "$H:refs/pull/1/head"
+SAVED_MAIN="$MAIN"
+MAIN="$tmp/work"
+cm_state() {
+  jq -n --arg a "$1" --arg h "$H" --arg s "${A:0:7}" '{reviewAuthors:["owner"],headRefOid:$h,
+    comments:[{body:("## Review: m @ " + $s + " — APPROVE\n- [x] ok"),createdAt:"2026-12-29T11:00:00Z",author:$a}]}'
+}
+STATE_JSON="$(cm_state owner)"; apply_clean_merge 1 >/dev/null 2>&1
+if [ "$(jq -r '.cleanMerge // false' <<<"$STATE_JSON")" = true ]; then ok "apply_clean_merge accepts a listed author's review of an earlier head"; else bad "apply_clean_merge owner"; fi
+STATE_JSON="$(cm_state stranger)"; apply_clean_merge 1 >/dev/null 2>&1
+if [ "$(jq -r '.cleanMerge // false' <<<"$STATE_JSON")" = false ]; then ok "apply_clean_merge ignores a stranger's review of an earlier head"; else bad "apply_clean_merge stranger turned on cleanMerge"; fi
+STATE_JSON="$(cm_state "")"; apply_clean_merge 1 >/dev/null 2>&1
+if [ "$(jq -r '.cleanMerge // false' <<<"$STATE_JSON")" = false ]; then ok "apply_clean_merge ignores a review with an empty author"; else bad "apply_clean_merge empty author turned on cleanMerge"; fi
+MAIN="$SAVED_MAIN"
+
 # merge-main.sh: clean case pushes, conflict case refuses
 mkdir "$tmp/bin"
 cat >"$tmp/bin/gh" <<'FAKE'
