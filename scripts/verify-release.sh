@@ -48,6 +48,7 @@ verify_sparkle() {
 DEMO_FLAG="--demo-windows"
 verify_no_demo_flag() {
   local bin found=0 hits
+  if ! command -v strings >/dev/null 2>&1; then echo "FAIL: strings not found; cannot check for $DEMO_FLAG"; return 1; fi
   for bin in "$1"/Contents/MacOS/*; do
     [ -f "$bin" ] || continue
     found=1

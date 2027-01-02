@@ -97,6 +97,13 @@ if [ "$rc" -ne 1 ] || ! has_out "FAIL: binary contains the string --demo-windows
   echo "FAIL: a binary with the demo flag must fail (exit $rc)" >&2; fails=$((fails + 1))
 fi
 printf 'MZ\001\000harmless text\000' >"$TMP/app/Contents/MacOS/fake"
+# Without strings on PATH the demo check must fail, not pass. PATH holds only the stubs.
+NOSTR="$TMP/nostrings"; mkdir -p "$NOSTR"
+for tool in codesign plutil; do cp "$BIN/$tool" "$NOSTR/$tool"; done
+rc=0; ( PATH="$NOSTR"; verify_no_demo_flag "$TMP/app" ) >"$TMP/out" 2>&1 || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: strings not found"; then
+  echo "FAIL: a missing strings tool must fail the demo check (exit $rc)" >&2; fails=$((fails + 1))
+fi
 
 rm -rf "$FW/Versions/B/XPCServices"; mkdir -p "$FW/Versions/B/XPCServices"
 rc=0; run_verify || rc=$?
