@@ -2,7 +2,7 @@
 # Run end-to-end scenarios against the real macOS UI. Not part of check.sh or CI.
 # Needs a GUI session and the System & App Protection Override permission for
 # mtte2e.app and "MinimAltTab Dev.app" (not for the terminal). Takes the run lock. Acts only on processes that it started.
-# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|diagnostics|panel|coverage|offspace|fullscreen-start|orderout|about|updates|update|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
+# Usage: e2e.sh [smoke|hotkey|windows|mru|switch|startup|record|telemetry|diagnostics|panel|coverage|offspace|fullscreen-start|orderout|nowindow|about|updates|update|toggle3|multiapp|hiddenapp|panelspeed|screenshot]   (default: smoke)
 set -euo pipefail
 # shellcheck source=scripts/lib.sh
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
@@ -1169,6 +1169,45 @@ scenario_orderout() {
   echo "e2e orderout: PASS"
 }
 
+# A running app with no window (Safari after its last window closed) has no row in the
+# panel (mtt-ale.42). The fixture stays running after its last window closes. The cache
+# keeps no entry for it, the panel opens and closes with Esc, and a new window returns.
+scenario_nowindow() {
+  start_instance_ready
+  local app_pid pid count
+  app_pid="$(recorded_instance)"
+  fx start "Alpha,Beta"
+  pid="$(fixture_pid)"
+  sleep 3
+  cached_count() {
+    local before after
+    before="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+    ensure_fixture_front_any "$pid"
+    send_keys opt-down tab esc opt-up
+    for _ in $(seq 1 40); do
+      after="$(telemetry_log "$app_pid" | grep -c 'evt=cache.snapshot' || true)"
+      [ "$after" -gt "$before" ] && break
+      sleep 0.25
+    done
+    telemetry_log "$app_pid" | grep 'evt=cache.snapshot' | tail -n 1 | tr ' ' '\n' \
+      | sed -n 's/^per_app=//p' | tr ',' '\n' | sed -n "s/^$pid://p"
+  }
+  count="$(cached_count)"
+  soft_eq "${count:-none}" "2" "before the close: cached fixture windows"
+  fx close Alpha
+  fx close Beta
+  sleep 2
+  count="$(cached_count)"
+  soft_eq "${count:-none}" "none" "after the last window closed: no cache entry for the app"
+  soft_eq "$(pid_alive "$pid" && echo running || echo gone)" "running" "the fixture app still runs with no window"
+  fx open Gamma
+  sleep 2
+  count="$(cached_count)"
+  soft_eq "${count:-none}" "1" "after a new window opened: cached fixture windows"
+  [ "$FAILURES" = 0 ] || die "nowindow: $FAILURES assertion(s) failed"
+  echo "e2e nowindow: PASS"
+}
+
 # Focus a window of one fixture app by pid, then wait for it to be the front window.
 focus_fixture_window() {
   local title="$1" pid="$2"
@@ -1353,8 +1392,8 @@ scenario_screenshot() {
 
 scenario="${1:-smoke}"
 case "$scenario" in
-  smoke | hotkey | windows | mru | switch | startup | record | telemetry | diagnostics | panel | coverage | offspace | fullscreen-start | orderout | about | updates | update | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
-  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, diagnostics, panel, coverage, offspace, fullscreen-start, orderout, about, updates, update, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
+  smoke | hotkey | windows | mru | switch | startup | record | telemetry | diagnostics | panel | coverage | offspace | fullscreen-start | orderout | nowindow | about | updates | update | toggle3 | multiapp | hiddenapp | panelspeed | screenshot) ;;
+  *) echo "unknown scenario: $scenario (available: smoke, hotkey, windows, mru, switch, startup, record, telemetry, diagnostics, panel, coverage, offspace, fullscreen-start, orderout, nowindow, about, updates, update, toggle3, multiapp, hiddenapp, panelspeed, screenshot)" >&2; exit 2 ;;
 esac
 
 trap cleanup EXIT
