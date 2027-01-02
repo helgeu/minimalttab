@@ -68,7 +68,7 @@ final class PanelIconCache: @unchecked Sendable {
     return made
   }
 
-  private static func make(_ source: PanelIconSource) -> NSImage? {
+  static func make(_ source: PanelIconSource) -> NSImage? {
     switch source {
     case .runningApp(let pid):
       return NSRunningApplication(processIdentifier: pid)?.icon
@@ -78,7 +78,7 @@ final class PanelIconCache: @unchecked Sendable {
       }
       return NSWorkspace.shared.icon(forFile: url.path)
     case .symbol:
-      return NSImage(systemSymbolName: "macwindow", accessibilityDescription: nil)
+      return NSImage(systemSymbolName: "macwindow", accessibilityDescription: "Window")
     }
   }
 }
