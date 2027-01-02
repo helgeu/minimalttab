@@ -93,7 +93,7 @@ scratch files"), not what to avoid.
   meaning. Say each point once.
 - **Claims about past actions.** Quote the source (your earlier message or
   command) first. If the claim was wrong, start with "I was wrong".
-- **Merge gate.** A Sonnet merge agent merges a PR on the orchestrator's
+- **Merge gate.** A Haiku merge agent merges a PR on the orchestrator's
   instruction, or GitHub auto-merge merges it. Merge only PRs with every
   acceptance item checked `[x]`, a reviewer APPROVE for the current head, and
   no unchecked items. Pin the merge to that head commit. Required checks
@@ -116,7 +116,7 @@ Every commit carries a footer `Agent-Role: <role>`. Roles: `implementer`,
 `reviewer`, `merger`, `retro`, `planner`, `orchestrator`, `owner`. The
 `commit-msg` hook and a CI check enforce it.
 
-- Sonnet: implementation and merges.
+- Haiku: implementation and merges.
 - Opus: planning, reviews, and retros. An Opus planning agent plans.
 - Beads items for the owner have titles that start with "Your decision:" or
   "Your action:".
