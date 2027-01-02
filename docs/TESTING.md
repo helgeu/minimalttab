@@ -33,8 +33,13 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
    `run_as_app` in `scripts/lib.sh`), so each app is its own responsible app.
    The app writes its exit code to the file of `--result-file`; the script
    returns it. The app also writes its PID. After `MTT_APP_TIMEOUT` seconds
-   (default 60) the script stops the app by that PID and returns 124; `e2e.sh`
-   also stops running apps when it exits (Ctrl-C or a failed check). `MTT_E2E_DIRECT=1` runs the binary in the calling process (CI).
+   (default 60) the script waits up to `MTT_PID_GRACE` seconds (default 10) for
+   that PID file, stops the app by that PID and returns 124; `e2e.sh`
+   also stops running apps that have a PID file when it exits (Ctrl-C or a failed check).
+   The grace is the protection for a slow launch. An app that is still silent after the
+   grace is not stopped when `e2e.sh` exits: the cleanup runs `stop_app_runs` once and
+   then deletes the run folders (residual gap). The helper app has no other backstop;
+   for the MinimAltTab instance the next `scripts/stop.sh` stops a late start by its exact binary path. `MTT_E2E_DIRECT=1` runs the binary in the calling process (CI).
 4. Check the permission:
    ```bash
    source scripts/lib.sh; run_e2e trusted    # {"trusted":true}, exit 0
@@ -75,7 +80,7 @@ scripts/stop.sh                        # stop the instance this worktree started
 
 Each run builds the app and the harness first. Output on success ends with
 `e2e <scenario>: PASS`. A failure prints `e2e FAIL: ...` and exits 1. A missing
-permission exits 3. When the owner or another app types, clicks or scrolls during a run, it prints `e2e INCONCLUSIVE (environment, not a product failure): <reason>` and exits 5 (see "Safety" rule 7). A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). The owner's installed release does not block e2e.
+permission exits 3. When the owner or another app types, clicks or scrolls during a run, it prints `e2e INCONCLUSIVE (environment, not a product failure): <reason>` and exits 5 (see "Safety" rule 7). A foreign Debug instance of MinimAltTab (another worktree) exits 4 (see "Safety"). A run from a copy of the tree exits 6 (see "Safety" rule 8). The owner's installed release does not block e2e.
 
 ## Screenshot of the panel
 
@@ -236,6 +241,22 @@ Scenarios filter by `processID`, so lines of other instances never count.
    Gamma) in PRs, notes, and reports. Keep real window titles local.
 6. **Short scenarios.** The owner may be at the Mac, so keep each scenario short.
 7. **INCONCLUSIVE needs proof of foreign input (exit 5).** On each failure, `e2e.sh` runs `mtte2e interference`. It compares the system-wide HID counters (`CGEventSource.counterForEventType`: key-down, mouse-down, scroll; no Input Monitoring needed) with the values at scenario start, minus the key-downs that the harness posted (a ledger file `build/e2e-posted-keys`, one line per posted key-down). Any foreign key press, click or scroll makes the run print `e2e INCONCLUSIVE (environment, not a product failure): <reason>` and exit 5. A foreign front app alone is a **FAIL**, with the hint `another app is in front (pid N)`: a switcher bug can bring the terminal to the front. `soft_eq` samples this at the first failed check. `panelspeed` also counts foreign input per press (own key-downs come from the poster counter). Not counted: mouse moves (a still mouse is not proven to give zero moves). Decision logic: `mtte2e/Interference.swift` (`judgeFailure`), test `minimalttabTests/InterferenceTests.swift`; shell path: `scripts/e2e-verdict.sh`, test `scripts/tests/e2e-verdict.test.sh` (stubbed helper).
+8. **Only the main checkout and `.worktrees` run e2e.** `e2e.sh`, `run.sh`, `stop.sh`
+   and `fixture.sh` call `require_checkout_root` (`scripts/lib.sh`). It refuses (exit 6)
+   a folder that is not the top of a git checkout, a worktree outside
+   `<main>/.worktrees`, and any folder inside `$TMPDIR` (a copy). A copy has no owner
+   folder, so no script could stop the processes that it starts. Test: `scripts/tests/checkout-root.test.sh`.
+   To run a changed tree, use `scripts/mutate.sh` (see "Mutation check" in `docs/ai/REVIEW.md`).
+9. **No orphan after a slow start.** `start_instance` waits `MTT_START_WAIT` seconds
+   (default 30) for the app and prints the facts when it times out (binary, code
+   signature valid or not, `Local.xcconfig`; never the identity). `stop_own_instance`
+   (`stop.sh` and the e2e cleanup) stops the recorded instance and every running instance of this
+   worktree's exact binary path, also one that started after the timeout. In the main
+   checkout this also stops a Dev app that the owner started by hand from that same build
+   path (same owner, same folder). An instance of another worktree is never touched.
+   `scripts/worktree.sh remove` refuses while a process runs from that folder: stop it first
+   with `scripts/stop.sh` and `scripts/fixture.sh quit` from that worktree. Tests:
+   `scripts/tests/start-instance.test.sh`, `scripts/tests/run-as-app.test.sh`, `scripts/tests/worktree.test.sh`.
 
 ## Troubleshooting
 
@@ -246,6 +267,8 @@ Scenarios filter by `processID`, so lines of other instances never count.
 | `refusing to post keys: frontmost pid is ...` | Another app took focus. Run again without touching the Mac. |
 | `run lock: held by ...` | Another script runs. Wait, or see the lock rules above. |
 | `MinimAltTab pid N runs and was not started by this worktree` | Foreign instance. Ask the owner to quit it. |
+| `refused: ...` exit 6 | The script runs from a copy of the tree. Run it from the main checkout or from a worktree that `scripts/worktree.sh` made. |
+| `MinimAltTab (our binary) did not start within 30s` | Read the facts on the next line (binary, code signature, `Local.xcconfig`). `scripts/stop.sh` stops a late start. |
 | `no 'evt=tap.created' log` | MinimAltTab has no permission, or the log is late. Check the app menu. |
 | Option+Tab test inserts a tab | The hotkey does not swallow the key. This is a hotkey bug. Report the output. |
 | Stuck Option key | Run `source scripts/lib.sh; run_e2e modifiers`. The helper releases keys itself; a crash is a helper bug. |

@@ -5,6 +5,49 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 export APP="$ROOT/build/Build/Products/Debug/MinimAltTab Dev.app"
 
+# Prints why <root> is not a supported checkout; prints nothing when it is.
+# Supported: a git checkout whose top folder is <root> and that is either the
+# main checkout (.git is a folder) or a worktree of scripts/worktree.sh (.git is
+# a file and <root> sits in <main>/.worktrees). A folder inside the scratch
+# folder ($TMPDIR by default) is a copy and is refused, even with a .git folder.
+# Usage: checkout_root_problem <root> [scratch]
+checkout_root_problem() {
+  local root top common main scratch
+  root="$(cd "$1" && pwd -P)"
+  scratch="${2:-${TMPDIR:-}}"
+  if [ -n "$scratch" ]; then scratch="$(cd "$scratch" 2>/dev/null && pwd -P || true)"; fi
+  if [ -n "$scratch" ] && [ "$scratch" != / ]; then
+    case "$root/" in
+      "$scratch"/*) echo "it is inside the scratch folder $scratch (a copy)"; return 0 ;;
+    esac
+  fi
+  top="$(git -C "$root" rev-parse --show-toplevel 2>/dev/null || true)"
+  [ -n "$top" ] && top="$(cd "$top" && pwd -P)"
+  if [ "$top" != "$root" ]; then
+    echo "it is not the top folder of a git checkout (a copy without .git?)"
+    return 0
+  fi
+  if [ -f "$root/.git" ]; then
+    common="$(git -C "$root" rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)"
+    main="$(cd "$common/.." 2>/dev/null && pwd -P || true)"
+    if [ -z "$main" ] || [ "$(dirname "$root")" != "$main/.worktrees" ]; then
+      echo "it is a worktree outside the .worktrees folder of the main checkout"
+    fi
+  fi
+  return 0
+}
+
+# Stops the script when ROOT is a copy. A copy has no owner folder, so no script
+# could find and stop the processes that it starts.
+require_checkout_root() {
+  local why
+  why="$(checkout_root_problem "$ROOT")"
+  [ -z "$why" ] && return 0
+  echo "refused: $ROOT: $why." >&2
+  echo "Run from the main checkout or from a worktree made by scripts/worktree.sh." >&2
+  return 1
+}
+
 export CURRENT_STEP="startup"
 step() { CURRENT_STEP="$*"; echo "==> $*"; }
 
@@ -181,14 +224,22 @@ terminate_pid() {
   return 1
 }
 
-# Stop only the instance that this worktree started and recorded.
+# Stop the instances of this worktree: the recorded one, and any running
+# instance of our exact binary path. An app that started after start_instance
+# gave up has no record, but its binary path is ours.
 stop_own_instance() {
-  local pid
+  local pid late
   pid="$(recorded_instance)"
   rm -f "$INSTANCE_FILE"
-  [ -n "$pid" ] || return 0
-  terminate_pid "$pid"
-  release_instance_lease "$pid"
+  if [ -n "$pid" ]; then
+    terminate_pid "$pid"
+    release_instance_lease "$pid"
+  fi
+  for late in $(own_binary_instances); do
+    echo "stopping a late-started instance of this worktree (pid $late)" >&2
+    terminate_pid "$late"
+    release_instance_lease "$late"
+  done
 }
 
 release_instance_lease() {
@@ -260,33 +311,51 @@ require_no_foreign_instance() {
   done
 }
 
-# PID of a running MinimAltTab whose executable is exactly our built binary.
-own_binary_instance() {
+# PIDs of running MinimAltTab processes whose executable is exactly our built binary.
+own_binary_instances() {
   local pid
   for pid in $(running_instances); do
-    if [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$APP_BINARY" ]; then
-      echo "$pid"
-      return 0
-    fi
+    [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$APP_BINARY" ] && echo "$pid"
   done
+  return 0
+}
+
+# PID of the first of them (or nothing).
+own_binary_instance() {
+  own_binary_instances | sed -n 1p
+}
+
+# Prints the facts that explain a start timeout. It prints no signing identity.
+explain_start_timeout() {
+  local binary=missing signed=unknown config=missing
+  [ -x "$APP_BINARY" ] && binary=present
+  [ -f "$ROOT/Local.xcconfig" ] && config=present
+  if [ "$binary" = present ] && command -v codesign >/dev/null 2>&1; then
+    if codesign --verify --deep "$APP" >/dev/null 2>&1; then signed=valid; else signed=invalid; fi
+  fi
+  echo "MinimAltTab (our binary) did not start within ${1}s (MTT_START_WAIT)" >&2
+  echo "  binary: $binary; code signature: $signed; Local.xcconfig: $config" >&2
+  echo "  The app may still start. scripts/stop.sh and the e2e cleanup stop it by the path of this binary." >&2
 }
 
 # Start the Debug app with `open` and record its PID. Needs the run lock.
 # `open` keeps LaunchServices permission behaviour, so we cannot get the PID
-# directly. We accept only a PID that runs our own binary path.
+# directly. We accept only a PID that runs our own binary path. It waits
+# MTT_START_WAIT seconds (default 30). After a timeout the app can still start
+# later; stop_own_instance finds it by the binary path.
 # A caller sets START_INSTANCE_ARGS (an array) to pass launch arguments to the app.
 START_INSTANCE_ARGS=()
 start_instance() {
-  local pid=""
-  require_no_foreign_instance
+  local pid="" wait_s="${MTT_START_WAIT:-30}"
   stop_own_instance
+  require_no_foreign_instance || return 1
   if [ "${#START_INSTANCE_ARGS[@]}" -gt 0 ]; then open "$APP" --args "${START_INSTANCE_ARGS[@]}"; else open "$APP"; fi
-  for _ in $(seq 1 50); do
+  for _ in $(seq 1 $((wait_s * 10))); do
     pid="$(own_binary_instance)"
     [ -n "$pid" ] && break
     sleep 0.1
   done
-  [ -n "$pid" ] || { echo "MinimAltTab (our binary) did not start" >&2; return 1; }
+  [ -n "$pid" ] || { explain_start_timeout "$wait_s"; return 1; }
   echo "$pid" >"$INSTANCE_FILE"
   echo "$pid $ROOT" >"$INSTANCE_LEASE"
   echo "started MinimAltTab pid $pid"
@@ -302,8 +371,14 @@ start_instance() {
 # Usage: run_as_app <app> <args...>
 # Prints the app output on stdout and stderr and returns its exit code.
 # The app records its PID (`--app-pid-file`). After MTT_APP_TIMEOUT seconds
-# (default 60) run_as_app stops the app by that PID and returns 124.
-# stop_app_runs stops every app that is still running (call it from a trap).
+# (default 60) run_as_app waits up to MTT_PID_GRACE seconds (default 10) for
+# that file, stops the app by that PID and returns 124. The grace is the
+# protection. An app that is still silent after the grace keeps its run
+# directory only until the next stop_app_runs call in this process. The e2e
+# cleanup calls it at exit and then deletes the directory, so an app that starts
+# after that is not stopped (residual gap).
+# stop_app_runs stops every app that has a PID file (call it from a trap) and
+# deletes the run directories.
 # MTT_E2E_DIRECT=1 runs the binary in the calling process (CI runner, where the
 # shell holds the permission).
 APP_RUNS_DIR="${TMPDIR:?TMPDIR must be set}/mtt-runs.$$"
@@ -316,6 +391,16 @@ stop_app_in() {
   if pid_alive "$pid" && [ "$(ps -p "$pid" -o comm= 2>/dev/null)" = "$binary" ]; then
     terminate_pid "$pid" || true
   fi
+}
+
+# Waits until the PID file has content. Usage: wait_for_pid_file <file> <seconds>
+wait_for_pid_file() {
+  local file="$1" ticks=$(($2 * 10))
+  while [ ! -s "$file" ] && [ "$ticks" -gt 0 ]; do
+    sleep 0.1
+    ticks=$((ticks - 1))
+  done
+  [ -s "$file" ]
 }
 
 stop_app_runs() {
@@ -348,9 +433,13 @@ run_as_app() {
   while pid_alive "$open_pid"; do
     if [ "$waited" -ge "$limit" ]; then
       echo "$(basename "$app") did not finish in ${MTT_APP_TIMEOUT:-60} s (MTT_APP_TIMEOUT); stopping it" >&2
-      stop_app_in "$dir" "$binary"
+      if wait_for_pid_file "$dir/pid" "${MTT_PID_GRACE:-10}"; then
+        stop_app_in "$dir" "$binary"
+        rm -rf "$dir"
+      else
+        echo "$(basename "$app") wrote no pid file in ${MTT_PID_GRACE:-10} s (MTT_PID_GRACE); it may still start, and only a later stop_app_runs call in this process stops it" >&2
+      fi
       terminate_pid "$open_pid" || true
-      rm -rf "$dir"
       return 124
     fi
     sleep 0.1
