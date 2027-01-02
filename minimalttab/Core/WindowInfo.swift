@@ -11,6 +11,9 @@ struct WindowInfo: Equatable, Sendable, Identifiable {
   var isAppHidden: Bool
   var role: String?
   var subrole: String?
+  /// True for a list entry that stands for a running app with no switchable window
+  /// (`WindowInfo.appOnly`). It has no window to raise; choosing it reopens the app.
+  var isAppOnly = false
 }
 
 enum WindowRules {

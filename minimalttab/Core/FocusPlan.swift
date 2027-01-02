@@ -4,11 +4,13 @@ enum FocusStep: Equatable, Sendable {
   case raise
   case makeMain
   case activateApp
+  /// Sends the reopen event that a Dock click sends, so the app can open a window.
+  case reopenApp
 
   /// Steps that need the AX API. The others use `NSRunningApplication`.
   var usesAccessibility: Bool {
     switch self {
-    case .unhideApp: return false
+    case .unhideApp, .reopenApp: return false
     case .unminimize, .raise, .makeMain, .activateApp: return true
     }
   }
@@ -16,7 +18,8 @@ enum FocusStep: Equatable, Sendable {
 
 /// The steps that bring a window to the front, in order.
 func focusPlan(for window: WindowInfo) -> [FocusStep] {
-  (window.isAppHidden ? [.unhideApp] : [])
+  if window.isAppOnly { return (window.isAppHidden ? [.unhideApp] : []) + [.reopenApp] }
+  return (window.isAppHidden ? [.unhideApp] : [])
     + (window.isMinimized ? [.unminimize] : [])
     + [.raise, .makeMain, .activateApp]
 }

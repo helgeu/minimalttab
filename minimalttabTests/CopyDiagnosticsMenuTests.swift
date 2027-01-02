@@ -19,11 +19,13 @@ final class CopyDiagnosticsMenuTests: XCTestCase {
     let selector = Selector(("noop"))
     let content = StatusMenuContent(
       version: "1.0", permission: .allowed, loginStatus: .notRegistered, displayEntries: [],
-      canForgetSetups: false, updateItems: [], copyDiagnosticsState: state)
+      canForgetSetups: false, showAppsWithoutWindows: false, updateItems: [],
+      copyDiagnosticsState: state)
     let actions = StatusMenuActions(
       target: self, showAbout: selector, checkForUpdates: selector,
       toggleAutomaticChecks: selector, copyDiagnostics: selector, openSettings: selector,
-      toggleLogin: selector, chooseDisplay: selector, forgetSetups: selector)
+      toggleLogin: selector, chooseDisplay: selector, forgetSetups: selector,
+      toggleAppsWithoutWindows: selector)
     return makeStatusMenu(content, actions: actions)
   }
 
