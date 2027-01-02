@@ -36,11 +36,12 @@ jobs:
         run: scripts/install-xcodegen.sh
         env:
           GH_TOKEN: ${{ github.token }}
-      - uses: gittools/actions/gitversion/setup@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
-        with:
-          versionSpec: 7.0.x
+      - name: Install GitVersion
+        run: scripts/install-gitversion.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       - id: gitversion
-        uses: gittools/actions/gitversion/execute@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
+        run: echo "majorMinorPatch=$(gitversion --show-variable MajorMinorPatch)" >> "$GITHUB_OUTPUT"
       - name: Import signing certificate
         run: |
           set -euo pipefail
