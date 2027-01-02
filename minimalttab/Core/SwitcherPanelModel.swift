@@ -3,6 +3,8 @@ struct PanelRow: Equatable, Sendable, Identifiable {
   let pid: Int32
   let bundleID: String?
   let title: String
+  let appName: String
+  let isAppOnly: Bool
   let isMinimized: Bool
   let isAppHidden: Bool
   let isSelected: Bool
@@ -32,6 +34,8 @@ struct PanelModel: Equatable, Sendable {
   /// Windows in the list before the first row and after the last row.
   var above = 0
   var below = 0
+  /// All windows in the list, also those that no row shows.
+  var total: Int { rows.count + above + below }
   static let empty = PanelModel(rows: [])
 }
 
@@ -93,7 +97,8 @@ enum SwitcherList {
         let window = windows[index]
         return PanelRow(
           id: window.id, pid: window.pid, bundleID: window.bundleID,
-          title: WindowRules.displayTitle(window),
+          title: WindowRules.displayTitle(window), appName: window.appName,
+          isAppOnly: window.isAppOnly,
           isMinimized: window.isMinimized, isAppHidden: window.isAppHidden,
           isSelected: index == selected)
       },

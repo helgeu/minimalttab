@@ -12,6 +12,7 @@ final class SwitcherPanel {
   private let panel: NSPanel
   private let stack = NSStackView()
   private let icons = PanelIconCache()
+  private var lastAnnouncedID: UInt64?
 
   init() {
     panel = NSPanel(
@@ -24,6 +25,9 @@ final class SwitcherPanel {
     panel.hidesOnDeactivate = false
     panel.isReleasedWhenClosed = false
     panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+    panel.setAccessibilityLabel("MinimAltTab window switcher")
+    panel.setAccessibilityRole(.window)
+    panel.setAccessibilitySubrole(.floatingWindow)
     let effect = NSVisualEffectView()
     effect.material = .hudWindow
     effect.state = .active
@@ -55,6 +59,7 @@ final class SwitcherPanel {
       height: height)
     panel.setFrame(frame, display: true)
     panel.orderFrontRegardless()
+    announce(model, opening: true)
   }
 
   func update(_ model: PanelModel) {
@@ -68,6 +73,21 @@ final class SwitcherPanel {
         display: true)
     }
     render(model)
+    announce(model, opening: false)
+  }
+
+  private func announce(_ model: PanelModel, opening: Bool) {
+    guard NSWorkspace.shared.isVoiceOverEnabled,
+      let text = PanelAnnouncement.text(
+        for: model, opening: opening, lastSelectedID: lastAnnouncedID)
+    else { return }
+    lastAnnouncedID = model.rows.first(where: \.isSelected)?.id
+    NSAccessibility.post(
+      element: panel, notification: .announcementRequested,
+      userInfo: [
+        .announcement: text,
+        .priority: NSAccessibilityPriorityLevel.high.rawValue,
+      ])
   }
 
   private static func height(of model: PanelModel) -> CGFloat {
@@ -77,6 +97,7 @@ final class SwitcherPanel {
 
   func hide() {
     panel.orderOut(nil)
+    lastAnnouncedID = nil
   }
 
   private func render(_ model: PanelModel) {
@@ -110,11 +131,17 @@ final class SwitcherPanel {
     view.layer?.backgroundColor =
       row.isSelected ? NSColor.controlAccentColor.withAlphaComponent(0.85).cgColor : nil
     view.heightAnchor.constraint(equalToConstant: rowHeight).isActive = true
+    view.setAccessibilityElement(true)
+    view.setAccessibilityRole(.staticText)
+    view.setAccessibilityLabel(PanelAnnouncement.rowLabel(row))
+    view.setAccessibilitySelected(row.isSelected)
 
     let icon = NSImageView(image: icons.icon(for: row))
+    icon.setAccessibilityElement(false)
     icon.imageScaling = .scaleProportionallyUpOrDown
     let suffix = row.isMinimized ? " (minimized)" : row.isAppHidden ? " (hidden)" : ""
     let label = NSTextField(labelWithString: row.title + suffix)
+    label.setAccessibilityElement(false)
     label.lineBreakMode = .byTruncatingTail
     label.font = .systemFont(ofSize: 14)
     label.textColor = row.isSelected ? .white : .labelColor
