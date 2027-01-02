@@ -119,7 +119,8 @@ Every commit carries a footer `Agent-Role: <role>`. Roles: `implementer`,
 `reviewer`, `merger`, `retro`, `planner`, `orchestrator`, `owner`. The
 `commit-msg` hook and a CI check enforce it.
 
-- Haiku: implementation and merges.
+- Sonnet: implementation.
+- Haiku: merges.
 - Opus: planning, reviews, and retros. An Opus planning agent plans.
 - Beads items for the owner have titles that start with "Your decision:" or
   "Your action:".
