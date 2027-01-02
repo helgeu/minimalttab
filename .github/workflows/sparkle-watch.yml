@@ -2,7 +2,7 @@ name: sparkle-watch
 
 # Weekly check: is there a Sparkle release newer than the exactVersion in project.yml?
 # If so, the script opens or updates one issue "Sparkle X.Y.Z available".
-# Dependabot cannot do this: the .xcodeproj (and Package.resolved) is generated, not committed.
+# Renovate cannot do this either: the .xcodeproj (and Package.resolved) is generated, not committed.
 # Bead mtt-ale.23.8. Script: scripts/sparkle-watch.sh.
 on:
   schedule:
