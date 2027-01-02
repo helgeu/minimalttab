@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Compare the Sparkle version pinned in project.yml (exactVersion) with the latest
+# Compare the Sparkle version pinned in project.yml (revision + version comment) with the latest
 # Sparkle release. When the latest is newer, open or update ONE issue titled
 # "Sparkle X.Y.Z available". Used by .github/workflows/sparkle-watch.yml.
 #
@@ -87,13 +87,14 @@ sparkle_version_state() {
   echo same
 }
 
-# Usage: pinned_version <project.yml>. Prints the exactVersion of package Sparkle.
+# Usage: pinned_version <project.yml>. Prints the version of package Sparkle:
+# the comment "# version X.Y.Z" on the revision line (the revision pins the code).
 pinned_version() {
   awk '
     /^[[:space:]]*#/ { next }
     /^  Sparkle:/ { f = 1; next }
     f && /^  [^ ]/ { f = 0 }
-    f && /exactVersion:/ { gsub(/["'"'"']/, "", $2); print $2; exit }
+    f && /^    revision:/ && match($0, /# version [^ ]+/) { print substr($0, RSTART + 10, RLENGTH - 10); exit }
   ' "$1"
 }
 
@@ -104,7 +105,7 @@ Sparkle $latest is out. \`project.yml\` pins $pinned.
 
 Release notes: $url
 
-To update: change \`exactVersion\` of the package \`Sparkle\` in \`project.yml\`, then run \`scripts/check.sh\` and \`scripts/e2e.sh update\`.
+To update: change \`revision\` (the commit of the tag) and the \`# version\` comment of the package \`Sparkle\` in \`project.yml\`, then run \`scripts/check.sh\` and \`scripts/e2e.sh update\`.
 
 This issue comes from \`.github/workflows/sparkle-watch.yml\` (\`scripts/sparkle-watch.sh\`). Close it after you update Sparkle.
 EOF

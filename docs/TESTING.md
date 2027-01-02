@@ -458,7 +458,7 @@ cask, not the appcast.
 ## Sparkle version watch
 
 `.github/workflows/sparkle-watch.yml` runs every Monday (and by hand with `gh workflow run sparkle-watch.yml`).
-It runs `scripts/sparkle-watch.sh`: the script compares `exactVersion` of Sparkle in `project.yml` with
+It runs `scripts/sparkle-watch.sh`: the script compares the `# version` comment on the `revision` line of Sparkle in `project.yml` with
 the latest Sparkle release. If the release is newer, it opens one issue "Sparkle X.Y.Z available" (or
 updates the open one). Test it without a write call: `scripts/sparkle-watch.sh --dry-run`. The unit
 tests are `scripts/tests/sparkle-watch.test.sh` (stub `gh`). `SPARKLE_WATCH_LIVE=1 scripts/tests/sparkle-watch.test.sh` also checks the `gh issue list` author filter against the real `gh` (network, read only).
