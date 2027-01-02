@@ -22,6 +22,18 @@ final class DialogWindow: NSWindow {
   override func accessibilitySubrole() -> NSAccessibility.Subrole? { .dialog }
 }
 
+/// A text view that types "<esc>" when it gets the Esc key, so an e2e step can prove that
+/// Esc reached the app (mtt-ale.30). The stock text view types nothing for Esc.
+final class EscRecordingTextView: NSTextView {
+  override func keyDown(with event: NSEvent) {
+    if event.keyCode == 53 {
+      insertText("<esc>", replacementRange: selectedRange())
+    } else {
+      super.keyDown(with: event)
+    }
+  }
+}
+
 @MainActor
 final class FixtureDelegate: NSObject, NSApplicationDelegate {
   private var windows: [NSWindow] = []
@@ -37,14 +49,17 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
   }
 
   private func makeTextView() -> NSScrollView {
-    let scroll = NSTextView.scrollableTextView()
-    if let textView = scroll.documentView as? NSTextView {
-      textView.isRichText = false
-      textView.isAutomaticQuoteSubstitutionEnabled = false
-      textView.isAutomaticDashSubstitutionEnabled = false
-      textView.isAutomaticTextReplacementEnabled = false
-      textView.isAutomaticSpellingCorrectionEnabled = false
-    }
+    let scroll = NSScrollView(frame: .zero)
+    scroll.hasVerticalScroller = true
+    let textView = EscRecordingTextView(frame: .zero)
+    textView.autoresizingMask = [.width]
+    textView.isVerticallyResizable = true
+    textView.isRichText = false
+    textView.isAutomaticQuoteSubstitutionEnabled = false
+    textView.isAutomaticDashSubstitutionEnabled = false
+    textView.isAutomaticTextReplacementEnabled = false
+    textView.isAutomaticSpellingCorrectionEnabled = false
+    scroll.documentView = textView
     return scroll
   }
 
