@@ -74,8 +74,8 @@ out="$(clean_merge_chain "$tmp/work" "${A:0:7}" "$A")" && rc=0 || rc=$?
 if [ "$rc" = 1 ]; then ok "refuses when head is the approved head (no rule needed)"; else bad "same head (rc=$rc)"; fi
 
 # decide honours cleanMerge
-S="$(jq -n '{state:"OPEN",isDraft:false,mergeStateStatus:"CLEAN",body:"- [x] a",headRefOid:"bbbbbbb1111111",
-  comments:[{body:"## Review: m @ aaaaaaa — APPROVE\n- [x] ok",createdAt:"2026-12-29T11:00:00Z"}],
+S="$(jq -n '{state:"OPEN",isDraft:false,mergeStateStatus:"CLEAN",body:"- [x] a",author:"owner",reviewAuthors:["owner"],headRefOid:"bbbbbbb1111111",
+  comments:[{body:"## Review: m @ aaaaaaa — APPROVE\n- [x] ok",createdAt:"2026-12-29T11:00:00Z",author:"owner"}],
   checks:[{name:"lint",status:"COMPLETED",conclusion:"SUCCESS"},{name:"pr-title",status:"COMPLETED",conclusion:"SUCCESS"}]}')"
 if decide fast <<<"$S" >/dev/null 2>&1; then bad "decide accepted a stale review"; else ok "decide refuses a stale review"; fi
 if decide fast <<<"$(jq '.cleanMerge = true' <<<"$S")" >/dev/null 2>&1; then ok "decide accepts a stale review with cleanMerge"; else bad "decide cleanMerge"; fi

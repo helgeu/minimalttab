@@ -28,10 +28,11 @@ HEAD="abc1234def5678abc1234def5678abc1234def56"
 CHECKS='[{"name":"check","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"version","status":"COMPLETED","conclusion":"FAILURE"}]'
 
 # state <review-body> <pr-body> <merge-state> [checks-json] [head-oid]
+# The review comment and the PR are by "owner"; the allowed list is ["owner"].
 state() {
   jq -n --arg rb "$1" --arg pb "$2" --arg ms "$3" --argjson ch "${4:-$CHECKS}" --arg oid "${5:-$HEAD}" '{
-    state: "OPEN", mergeStateStatus: $ms, body: $pb, headRefOid: $oid,
-    comments: (if $rb == "" then [] else [{body: $rb, createdAt: "2026-12-29T11:00:00Z"}] end),
+    state: "OPEN", mergeStateStatus: $ms, body: $pb, headRefOid: $oid, author: "owner", reviewAuthors: ["owner"],
+    comments: (if $rb == "" then [] else [{body: $rb, createdAt: "2026-12-29T11:00:00Z", author: "owner"}] end),
     checks: $ch
   }'
 }
@@ -68,6 +69,17 @@ expect "empty check list, CLEAN" 1 "required check check is missing" "$(state "$
 expect "draft PR" 1 "PR is a draft" "$(state "$APPROVE" "$OK_BODY" CLEAN | jq '.isDraft = true')"
 expect "merge conflicts" 1 "merge conflicts" "$(state "$APPROVE" "$OK_BODY" DIRTY)"
 expect "BEHIND asks for an update" 0 "ACTION: update-branch" "$(state "$APPROVE" "$OK_BODY" BEHIND)"
+
+# Author rules (AGENTS.md "Merge gate"): the repo is public, so a header alone is not enough.
+as_author() { jq -c --arg a "$1" '.comments |= map(.author = $a)' <<<"$(state "${2:-$APPROVE}" "$OK_BODY" CLEAN)"; }
+expect "APPROVE with matching sha7 by a stranger is ignored" 1 "no review comment found from an allowed author" "$(as_author stranger)"
+expect "APPROVE by the allowed login is accepted" 0 "^OK" "$(as_author owner)"
+expect "comment with no author is ignored" 1 "no review comment found from an allowed author" "$(jq -c '.comments |= map(del(.author))' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
+expect "empty allowed list refuses" 1 "no review comment found" "$(jq -c '.reviewAuthors = []' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
+expect "missing allowed list refuses" 1 "no review comment found" "$(jq -c 'del(.reviewAuthors)' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
+expect "stranger APPROVE after the owner CHANGES REQUESTED does not win" 1 "not an exact APPROVE" "$(jq -c --arg a "$APPROVE" '.comments = [{body: "## Review: mtt-1 @ abc1234 — CHANGES REQUESTED", createdAt: "2026-12-29T10:00:00Z", author: "owner"}, {body: $a, createdAt: "2026-12-29T12:00:00Z", author: "stranger"}]' <<<"$(state "" "$OK_BODY" CLEAN)")"
+expect "PR body by a stranger does not count" 1 "PR author stranger is not in .github/review-authors" "$(jq -c '.author = "stranger"' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
+expect "PR with no author refuses" 1 "PR author unknown is not in" "$(jq -c 'del(.author)' <<<"$(state "$APPROVE" "$OK_BODY" CLEAN)")"
 
 # fast mode: required checks lint + pr-title, BEHIND is fine
 MODE=fast
@@ -119,18 +131,30 @@ echo "1 checked, $alerts with alerts, 0 skipped."
 FAKE
 chmod +x "$tmp/bin/gh" "$tmp/bin/vale-commit"
 cat >"$tmp/pr.json" <<'JSON'
-{"title":"build: x","state":"OPEN","mergeStateStatus":"CLEAN","body":"- [x] a","headRefName":"build/x",
+{"title":"build: x","state":"OPEN","mergeStateStatus":"CLEAN","body":"- [x] a","author":{"login":"owner"},"headRefName":"build/x",
  "headRefOid":"abc1234def5678abc1234def5678abc1234def56",
- "comments":[{"body":"## Review: mtt-1 @ abc1234 — APPROVE\n- [x] ok","createdAt":"2026-12-29T11:00:00Z"}],
+ "comments":[{"body":"## Review: mtt-1 @ abc1234 — APPROVE\n- [x] ok","createdAt":"2026-12-29T11:00:00Z","author":{"login":"owner"}}],
  "statusCheckRollup":[{"name":"check","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"pr-title","status":"COMPLETED","conclusion":"SUCCESS"},{"name":"lint","status":"COMPLETED","conclusion":"SUCCESS"}]}
 JSON
 echo "body" >"$tmp/body.md"
 echo strict >"$tmp/mode"
+printf '# allowed\nowner\n' >"$tmp/authors"
+export MTT_REVIEW_AUTHORS_FILE="$tmp/authors"
 out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" FAKE_VALE_IN="$tmp/vale-in" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)"
 if grep -q "dry run: would merge PR #1" <<<"$out"; then echo "ok   dry run"; pass=$((pass + 1)); else echo "FAIL dry run: $out"; failed=$((failed + 1)); fi
 if grep -q "vale-commit: squash message is clean" <<<"$out"; then echo "ok   dry run reports the vale check"; pass=$((pass + 1)); else echo "FAIL dry run vale line: $out"; failed=$((failed + 1)); fi
 want=$'build: x\n\nbody\n\nAgent-Role: merger'
 if [ "$(cat "$tmp/vale-in")" = "$want" ]; then echo "ok   vale-commit gets subject, body and merger trailer"; pass=$((pass + 1)); else echo "FAIL vale input: $(cat "$tmp/vale-in")"; failed=$((failed + 1)); fi
+
+# dry run: a review by a stranger is refused; an empty allow-list refuses
+rc=0
+sed 's/"author":{"login":"owner"}}\],/"author":{"login":"stranger"}}],/' "$tmp/pr.json" >"$tmp/pr-stranger.json"
+out="$(MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr-stranger.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "no review comment found from an allowed author" <<<"$out"; then echo "ok   dry run ignores a review by a stranger"; pass=$((pass + 1)); else echo "FAIL dry run stranger (rc=$rc): $out"; failed=$((failed + 1)); fi
+rc=0
+: >"$tmp/authors-empty"
+out="$(MTT_REVIEW_AUTHORS_FILE="$tmp/authors-empty" MTT_MODE_FILE="$tmp/mode" PATH="$tmp/bin:$PATH" FAKE_PR_JSON="$tmp/pr.json" scripts/merge.sh 1 --subject "build: x" --body-file "$tmp/body.md" --dry-run 2>&1)" || rc=$?
+if [ "$rc" = 1 ] && grep -q "cannot read the allowed review authors" <<<"$out"; then echo "ok   dry run refuses with an empty allow-list"; pass=$((pass + 1)); else echo "FAIL dry run empty list (rc=$rc): $out"; failed=$((failed + 1)); fi
 
 # vale alerts refuse, in a dry run and before anything merges
 rc=0

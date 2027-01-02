@@ -1,0 +1,3 @@
+# GitHub logins whose review comments and PR bodies the merge gate trusts. One per line.
+# merge.sh and resume.sh read this file from origin/main, never from a PR head.
+helgeu
