@@ -114,6 +114,7 @@ The orchestrator coordinates. It briefs agents, relays results, asks the owner,
 and keeps beads current. Agents do all investigation, code, docs, scripts,
 merges, and CI watching. The orchestrator agent's permissions enforce this role
 (`opencode.jsonc`).
+Before the orchestrator briefs an agent for a bead, the Why gate must be answered (owner rule 2027-01-02).
 
 Every commit carries a footer `Agent-Role: <role>`. Roles: `implementer`,
 `reviewer`, `merger`, `retro`, `planner`, `orchestrator`, `owner`. The

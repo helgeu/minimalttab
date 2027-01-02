@@ -5,6 +5,20 @@ reviews your work.
 
 ## Before you start
 
+Why gate (before any work on a bead):
+
+1. Write a bd note: WHY: the concrete harm, defect or user benefit, with
+   evidence (incident, reviewer finding URL, measured number, user report).
+   COST: effort, run-lock time, review rounds, new code or rules. IF NOT DONE:
+   what happens.
+2. If WHY has no evidence ("would be nice"), stop. Report to the orchestrator
+   and do no work.
+3. If COST is out of proportion to WHY, stop and report.
+
+Owner rule 2027-01-02: "we should consider all beads as 'good ideas' and
+critically evaluate them before we start work. the essential question is 'why
+do we need this' for all beads has to be answered".
+
 1. Read `AGENTS.md`, `docs/PLAN.md`, `docs/ARCHITECTURE.md`, `docs/GOTCHAS.md`.
 2. Run `bd show <id>`. The acceptance criteria are your definition of done.
    If a criterion is unclear or wrong, stop and report.

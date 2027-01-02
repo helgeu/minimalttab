@@ -238,7 +238,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
    30 s) instead of giving up after 60 s. Tests: `scripts/tests/owner-window.test.sh`.
 4. **Foreign instance.** If a MinimAltTab runs that this worktree did not start
    (for example the owner's test instance), `run.sh` and the `hotkey` scenario
-   refuse to start (exit 4). Leave it running. A human quits it from the menu bar.
+   refuse to start (`run.sh` exits 1; the `hotkey` scenario exits 4). Leave it running. A human quits it from the menu bar.
 5. **Fixture titles in reports.** Use only the fixture titles (Alpha, Beta,
    Gamma) in PRs, notes, and reports. Keep real window titles local.
 6. **Short scenarios.** The owner may be at the Mac, so keep each scenario short.
