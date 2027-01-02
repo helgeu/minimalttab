@@ -9,6 +9,9 @@ struct WindowCache: Equatable, Sendable {
   var apps: [Int32: AppRecord] = [:]
   var windows: [WindowInfo] = []
   var mru = MRUList()
+  /// Pids of the known apps, most recently activated first. It orders the apps that have
+  /// no window in the panel list.
+  var appOrder: [Int32] = []
 
   /// Windows, most recently used first.
   var orderedWindows: [WindowInfo] {
@@ -31,6 +34,7 @@ enum WindowChange: Equatable, Sendable {
   case appHidden(pid: Int32)
   case appUnhidden(pid: Int32)
   case windowFocused(pid: Int32, id: UInt64)
+  case appActivated(pid: Int32)
   case seeded(frontToBack: [UInt32])
 }
 
@@ -44,12 +48,14 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
   case .appLaunched(let record):
     var next = cache
     next.apps[record.pid] = record
+    if !cache.appOrder.contains(record.pid) { next.appOrder.append(record.pid) }
     next.windows = cache.windows.map { $0.pid == record.pid ? stamp($0, record) : $0 }
     return next
 
   case .appTerminated(let pid):
     var next = cache
     next.apps[pid] = nil
+    next.appOrder = cache.appOrder.filter { $0 != pid }
     next.windows = cache.windows.filter { $0.pid != pid }
     next.visibleSubroles = cache.visibleSubroles.filter { $0.value.pid != pid }
     next.mru = cache.mru.reconciled(with: next.windows.map(\.id))
@@ -66,6 +72,12 @@ func apply(_ cache: WindowCache, _ change: WindowChange) -> WindowCache {
 
   case .windowFocused(let pid, let id):
     return focusing(cache, pid: pid, id: id)
+
+  case .appActivated(let pid):
+    guard cache.apps[pid] != nil else { return cache }
+    var next = cache
+    next.appOrder = [pid] + cache.appOrder.filter { $0 != pid }
+    return next
 
   case .seeded(let frontToBack):
     return seeding(cache, frontToBack: frontToBack)

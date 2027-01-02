@@ -7,6 +7,7 @@ struct StatusMenuContent {
   let loginStatus: LoginItemStatus
   let displayEntries: [DisplayMenuEntry]
   let canForgetSetups: Bool
+  let showAppsWithoutWindows: Bool
   let updateItems: [UpdateMenuItem]
   let copyDiagnosticsState: CopyDiagnosticsState
 }
@@ -22,6 +23,7 @@ struct StatusMenuActions {
   let toggleLogin: Selector
   let chooseDisplay: Selector
   let forgetSetups: Selector
+  let toggleAppsWithoutWindows: Selector
 }
 
 @MainActor
@@ -31,6 +33,7 @@ func makeStatusMenu(_ content: StatusMenuContent, actions: StatusMenuActions) ->
   addHeaderItems(to: menu, content: content, actions: actions)
   addPermissionItems(to: menu, content: content, actions: actions)
   addDisplayItems(to: menu, content: content, actions: actions)
+  addListItems(to: menu, content: content, actions: actions)
   addLoginItems(to: menu, content: content, actions: actions)
   menu.addItem(
     NSMenuItem(
@@ -111,6 +114,18 @@ private func addDisplayItems(
   submenu.addItem(forget)
   displays.submenu = submenu
   menu.addItem(displays)
+}
+
+@MainActor
+private func addListItems(
+  to menu: NSMenu, content: StatusMenuContent, actions: StatusMenuActions
+) {
+  let apps = NSMenuItem(
+    title: AppsWithoutWindows.menuTitle, action: actions.toggleAppsWithoutWindows,
+    keyEquivalent: "")
+  apps.target = actions.target
+  apps.state = content.showAppsWithoutWindows ? .on : .off
+  menu.addItem(apps)
   menu.addItem(.separator())
 }
 

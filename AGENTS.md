@@ -74,9 +74,15 @@ scratch files"), not what to avoid.
   the scripts; they take the run lock (`docs/TESTING.md`).
 - **Paths.** Work in the repo, in `.worktrees/<name>` (one worktree per branch),
   and in `$TMPDIR`. Put scratch builds in the worktree `build/` folder.
-  Every path outside these folders causes an owner prompt. `$TMPDIR` is
-  private to each agent; hand results over through PR comments, bd notes, or
-  files in the worktree.
+  Every path outside these folders causes an owner prompt. The guard plugin
+  (`.opencode/plugins/guards/`) normally gives each agent session its own
+  `$TMPDIR`, `<system temp>/opencode-agents/<session>/`. When it cannot match a
+  command to its session, the folder is `cwd-<worktree name>`, shared by the
+  agents of that worktree. A worktree made before the plugin change keeps the
+  shared system temp folder. No `$TMPDIR` is secret: the guard allows the whole
+  system temp folder, so another agent can read it. Use unique file names, read
+  only your own `$TMPDIR`, and hand results over through PR comments, bd notes,
+  or files in the worktree.
 - **E2E by default.** Verify behaviour with `scripts/e2e.sh`.
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
 - **Briefs.** The orchestrator copies the safety block of `docs/ai/BRIEF.md`
@@ -87,7 +93,7 @@ scratch files"), not what to avoid.
   meaning. Say each point once.
 - **Claims about past actions.** Quote the source (your earlier message or
   command) first. If the claim was wrong, start with "I was wrong".
-- **Merge gate.** A Sonnet merge agent merges a PR on the orchestrator's
+- **Merge gate.** A Haiku merge agent merges a PR on the orchestrator's
   instruction, or GitHub auto-merge merges it. Merge only PRs with every
   acceptance item checked `[x]`, a reviewer APPROVE for the current head, and
   no unchecked items. Count a review comment only when its author is listed in
@@ -113,7 +119,7 @@ Every commit carries a footer `Agent-Role: <role>`. Roles: `implementer`,
 `reviewer`, `merger`, `retro`, `planner`, `orchestrator`, `owner`. The
 `commit-msg` hook and a CI check enforce it.
 
-- Sonnet: implementation and merges.
+- Haiku: implementation and merges.
 - Opus: planning, reviews, and retros. An Opus planning agent plans.
 - Beads items for the owner have titles that start with "Your decision:" or
   "Your action:".

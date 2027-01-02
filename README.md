@@ -91,6 +91,9 @@ Click the menu bar item.
   log lines of the last 15 minutes). It holds no window titles and no app names, so it is safe to
   paste into a public issue. Other apps can read the clipboard, so paste it soon.
 - **Show panel on**: Active display, Main display, or one named display. The choice is remembered per set of connected displays (the last 20 sets). A new set starts with Active display. "Forget other setups" clears the others.
+- **Show apps without windows**: checkmark item, off by default. When on, a running app that
+  has no window (for example Safari after you closed its last window) gets one row at the end of
+  the list. Choosing it activates the app and asks it to open a window, like a click on its Dock icon.
 - **Launch at login**: starts MinimAltTab when you log in. macOS can ask you to approve
   it in System Settings, General, Login Items & Extensions.
 - **Quit MinimAltTab** (Command+Q).

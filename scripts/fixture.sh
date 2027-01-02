@@ -27,8 +27,9 @@ send() {
 }
 
 # The fixture writes its text only to this path (set at launch, never by a command).
+# It sits in the shared temp folder, so "start" and "text" agree even when TMPDIR differs between two commands.
 text_file() {
-  echo "${TMPDIR:?TMPDIR must be set}mttFixture-text-$(printf %s "$ROOT" | cksum | cut -d' ' -f1).txt"
+  echo "${SHARED_TMPDIR%/}/mttFixture-text-$(printf %s "$ROOT" | cksum | cut -d' ' -f1).txt"
 }
 
 start() {

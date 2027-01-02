@@ -859,7 +859,9 @@ scenario_diagnostics() {
 # Windows that open while the app is busy (role reads fail with -25204) and are never
 # focused must still be in the cache and the panel.
 scenario_panel() {
+  START_INSTANCE_ARGS=(-showAppsWithoutWindows NO)
   start_instance_ready
+  START_INSTANCE_ARGS=()
   local app_pid pid lines count
   app_pid="$(recorded_instance)"
   fx start "Alpha,Beta"
@@ -1169,12 +1171,36 @@ scenario_orderout() {
   echo "e2e orderout: PASS"
 }
 
-# A running app with no window (Safari after its last window closed) has no row in the
-# panel (mtt-ale.42). The fixture stays running after its last window closes. The cache
-# keeps no entry for it, the panel opens and closes with Esc, and a new window returns.
+# Opens the panel with Option+Tab and closes it with Esc. Prints the rows of the new
+# `panel.shown` line that are not windows (listed minus raw), or "none" when there is no line.
+# Usage: panel_extra_rows <instance pid> <fixture pid>
+panel_extra_rows() {
+  local before after line raw listed
+  before="$(telemetry_log "$1" | grep -c 'evt=panel.shown' || true)"
+  ensure_fixture_front_any "$2"
+  send_keys opt-down tab esc opt-up
+  for _ in $(seq 1 40); do
+    after="$(telemetry_log "$1" | grep -c 'evt=panel.shown' || true)"
+    [ "$after" -gt "$before" ] && break
+    sleep 0.25
+  done
+  line="$(telemetry_log "$1" | grep 'evt=panel.shown' | tail -n 1)"
+  echo "  $line" >&2
+  raw="$(echo "$line" | sed -n 's/.* raw=\([0-9]*\) .*/\1/p')"
+  listed="$(echo "$line" | sed -n 's/.* listed=\([0-9]*\) .*/\1/p')"
+  if [ -n "$raw" ] && [ -n "$listed" ]; then echo $((listed - raw)); else echo none; fi
+}
+
+# A running app with no window (Safari after its last window closed). With the setting off
+# (default) it has no row in the panel (mtt-ale.42). With the setting on it has one row, and
+# the row goes away when the app opens a window (mtt-ale.43). The fixture stays running after
+# its last window closes. The launch argument `-showAppsWithoutWindows` sets the setting for
+# one run. No key or window robot selects the row: that is a hand test (docs/TESTING.md).
 scenario_nowindow() {
+  START_INSTANCE_ARGS=(-showAppsWithoutWindows NO)
   start_instance_ready
-  local app_pid pid count
+  START_INSTANCE_ARGS=()
+  local app_pid pid count extra extra_none extra_one
   app_pid="$(recorded_instance)"
   fx start "Alpha,Beta"
   pid="$(fixture_pid)"
@@ -1200,10 +1226,26 @@ scenario_nowindow() {
   count="$(cached_count)"
   soft_eq "${count:-none}" "none" "after the last window closed: no cache entry for the app"
   soft_eq "$(pid_alive "$pid" && echo running || echo gone)" "running" "the fixture app still runs with no window"
+  extra="$(panel_extra_rows "$app_pid" "$pid")"
+  soft_eq "$extra" "0" "setting off: the panel lists windows only"
   fx open Gamma
   sleep 2
   count="$(cached_count)"
   soft_eq "${count:-none}" "1" "after a new window opened: cached fixture windows"
+  echo "setting on: the app with no window has a row"
+  fx close Gamma
+  # The fixture keeps a closed window under its title, so the next window needs a new title.
+  START_INSTANCE_ARGS=(-showAppsWithoutWindows YES)
+  start_instance_ready
+  START_INSTANCE_ARGS=()
+  app_pid="$(recorded_instance)"
+  sleep 3
+  extra_none="$(panel_extra_rows "$app_pid" "$pid")"
+  soft_eq "$([ "${extra_none:-0}" -ge 1 ] 2>/dev/null && echo yes || echo no)" "yes" "setting on, fixture has no window: at least 1 app row (got $extra_none)"
+  fx open Delta
+  sleep 2
+  extra_one="$(panel_extra_rows "$app_pid" "$pid")"
+  soft_eq "$extra_one" "$(( ${extra_none//none/0} - 1 ))" "setting on, fixture opened a window: its app row is gone"
   [ "$FAILURES" = 0 ] || die "nowindow: $FAILURES assertion(s) failed"
   echo "e2e nowindow: PASS"
 }
