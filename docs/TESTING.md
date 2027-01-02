@@ -208,7 +208,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
 3. **Run lock (also the GUI lock).** `scripts/run.sh`, `scripts/stop.sh`,
    `scripts/fixture.sh` (except `pid`), and `scripts/e2e.sh` take one lock. The
    screen, keyboard and event tap are shared, so one GUI agent runs at a time.
-   The lock is: the directory `minimalttab-run.lock` in the shared temp folder (`${SHARED_TMPDIR}` in `scripts/lib.sh`; an agent shell has its own `$TMPDIR` below it, so the lock does not use `$TMPDIR` there) (file `owner` holds
+   The lock is: the directory `minimalttab-run.lock` in the shared temp folder (`${SHARED_TMPDIR}` in `scripts/lib.sh`; an agent shell normally has its own `$TMPDIR` below it, so the lock does not use `$TMPDIR` there) (file `owner` holds
    `<pid> <script>`). It is outside the worktrees, so all worktrees share it.
    A second caller waits (default 60 s, `MTT_LOCK_WAIT`) and then fails with
    a message. A lock whose owner PID is dead is stale; the next caller removes it.

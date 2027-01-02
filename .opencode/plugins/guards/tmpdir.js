@@ -23,6 +23,8 @@ export function pendingCommands(ttlMs = 60_000, now = Date.now) {
   return {
     remember(command, sessionID) {
       if (typeof command !== "string" || !sessionID) return
+      // Sweep every command, so an entry that is never taken does not stay for ever.
+      for (const [key, old] of queues) if (!fresh(old).length) queues.delete(key)
       const queue = fresh(queues.get(command) ?? [])
       queue.push({ sessionID, at: now() })
       queues.set(command, queue)
@@ -34,6 +36,7 @@ export function pendingCommands(ttlMs = 60_000, now = Date.now) {
       else queues.delete(command)
       return entry?.sessionID
     },
+    size: () => queues.size,
   }
 }
 

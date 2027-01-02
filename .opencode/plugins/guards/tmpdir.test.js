@@ -43,6 +43,18 @@ test("an entry for a command that never ran expires", () => {
   assert.equal(p.take("ls"), undefined)
 })
 
+test("remember drops expired entries of other commands", () => {
+  let t = 0
+  const p = pendingCommands(1000, () => t)
+  for (let i = 0; i < 50; i++) p.remember(`never runs ${i}`, "ses_a")
+  assert.equal(p.size(), 50)
+  t = 2000
+  p.remember("ls", "ses_b")
+  assert.equal(p.size(), 1)
+  assert.equal(p.take("ls"), "ses_b")
+  assert.equal(p.size(), 0)
+})
+
 // Start two agent sessions at the same time through the real plugin, with a fake context.
 async function startPlugin(base) {
   const hooks = {}

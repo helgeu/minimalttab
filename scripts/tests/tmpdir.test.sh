@@ -25,6 +25,19 @@ b="$(lock_of "${shared}opencode-agents/ses_b/")"
 check "$a" "$shared/minimalttab-run.lock|$shared/minimalttab-instance.lease" "agent A uses the shared lock folder"
 check "$a" "$b" "agent A and agent B use the same lock"
 
+# The cut is anchored at a "/opencode-agents/" path segment.
+check "$(lock_of "/x/my-opencode-agents/tmp/")" "/x/my-opencode-agents/tmp//minimalttab-run.lock|/x/my-opencode-agents/tmp//minimalttab-instance.lease" "a name that only ends in opencode-agents is not cut"
+check "$(lock_of "/x/T/opencode-agents/ses_a/opencode-agents/ses_b/")" "/x/T//minimalttab-run.lock|/x/T//minimalttab-instance.lease" "the first segment cuts"
+
+# fixture.sh text_file: the same path in two agent shells and in a plain shell.
+text_file_of() {
+  (TMPDIR="$1" bash -c 'source "$1/lib.sh"; eval "$(sed -n "/^text_file()/,/^}/p" "$1/fixture.sh")"; text_file' _ "$SCRIPTS")
+}
+tf_plain="$(text_file_of "$shared")"
+check "$(text_file_of "${shared}opencode-agents/ses_a/")" "$tf_plain" "fixture text file is the same for agent A and a plain shell"
+check "$(text_file_of "${shared}opencode-agents/ses_b/")" "$tf_plain" "fixture text file is the same for agent B"
+case "$tf_plain" in "${shared}"mttFixture-text-*.txt) ok "fixture text file sits in the shared folder" ;; *) bad "fixture text file path: $tf_plain" ;; esac
+
 # A copy inside the shared folder is refused, also for an agent with its own TMPDIR.
 mkdir -p "$TMP/T/copy/.git" "$TMP/T/opencode-agents/ses_a"
 out="$(TMPDIR="$TMP/T/opencode-agents/ses_a/" bash -c 'source "$1/lib.sh"; checkout_root_problem "$2"' _ "$SCRIPTS" "$TMP/T/copy")"

@@ -10,7 +10,9 @@ export APP="$ROOT/build/Build/Products/Debug/MinimAltTab Dev.app"
 # run lock, the instance lease, the copy check) use <shared>, the system
 # temp folder. Any other TMPDIR (owner shell, CI, tests) is its own shared folder.
 SHARED_TMPDIR="${TMPDIR:?TMPDIR must be set}"
-SHARED_TMPDIR="${SHARED_TMPDIR%%opencode-agents/*}"
+case "$SHARED_TMPDIR" in
+  */opencode-agents/*) SHARED_TMPDIR="${SHARED_TMPDIR%%/opencode-agents/*}/" ;;
+esac
 
 # Prints why <root> is not a supported checkout; prints nothing when it is.
 # Supported: a git checkout whose top folder is <root> and that is either the

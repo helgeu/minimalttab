@@ -75,12 +75,14 @@ scratch files"), not what to avoid.
 - **Paths.** Work in the repo, in `.worktrees/<name>` (one worktree per branch),
   and in `$TMPDIR`. Put scratch builds in the worktree `build/` folder.
   Every path outside these folders causes an owner prompt. The guard plugin
-  (`.opencode/plugins/guards/`) gives each agent session its own `$TMPDIR`,
-  `<system temp>/opencode-agents/<session>/`, so agents never share a scratch
-  folder. Read and write files only in your own `$TMPDIR`, not in the folder
-  above it (the system temp folder is shared). Hand results over through PR
-  comments, bd notes, or files in the worktree; another agent cannot read them
-  from your `$TMPDIR`.
+  (`.opencode/plugins/guards/`) normally gives each agent session its own
+  `$TMPDIR`, `<system temp>/opencode-agents/<session>/`. When it cannot match a
+  command to its session, the folder is `cwd-<worktree name>`, shared by the
+  agents of that worktree. A worktree made before the plugin change keeps the
+  shared system temp folder. No `$TMPDIR` is secret: the guard allows the whole
+  system temp folder, so another agent can read it. Use unique file names, read
+  only your own `$TMPDIR`, and hand results over through PR comments, bd notes,
+  or files in the worktree.
 - **E2E by default.** Verify behaviour with `scripts/e2e.sh`.
 - **Scope.** Do only the issue. Put new ideas in the backlog epic `mtt-ale`.
 - **Briefs.** The orchestrator copies the safety block of `docs/ai/BRIEF.md`
