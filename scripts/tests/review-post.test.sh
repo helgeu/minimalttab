@@ -99,7 +99,7 @@ source "$HERE/../merge.sh"
 for case_name in MATRIX RERUN; do
   echo "${!case_name}" >"$FAKE_CHECKS"
   rp=0; "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" >/dev/null 2>&1 || rp=$?
-  mg=0; jq -n --argjson ch "${!case_name}" '{state:"OPEN",mergeStateStatus:"CLEAN",body:"- [x] a",headRefOid:"'"$HEAD"'",comments:[{body:"## Review: m @ abc1234 — APPROVE",createdAt:"2026-12-29T11:00:00Z"}],checks:$ch}' | decide fast >/dev/null || mg=$?
+  mg=0; jq -n --argjson ch "${!case_name}" '{state:"OPEN",mergeStateStatus:"CLEAN",body:"- [x] a",author:"owner",reviewAuthors:["owner"],headRefOid:"'"$HEAD"'",comments:[{body:"## Review: m @ abc1234 — APPROVE",createdAt:"2026-12-29T11:00:00Z",author:"owner"}],checks:$ch}' | decide fast >/dev/null || mg=$?
   if [ "$rp" -eq "$mg" ]; then ok "review-post and merge.sh agree on $case_name (exit $rp)"; else bad "disagree on $case_name: review-post $rp, merge.sh $mg"; fi
 done
 echo "$MATRIX" >"$FAKE_CHECKS"
@@ -115,14 +115,14 @@ if FAKE_GH_HINT=1 "$RP" 7 APPROVE --name mtt-1 --body-file "$TMP/good.md" >/dev/
 # shellcheck source=scripts/merge.sh disable=SC1091
 source "$HERE/../merge.sh"
 state="$(jq -n --rawfile rb "$TMP/posted" --arg oid "$HEAD" --argjson ch "$GREEN" '{
-  state: "OPEN", mergeStateStatus: "CLEAN", body: "- [x] a", headRefOid: $oid,
-  comments: [{body: $rb, createdAt: "2026-12-29T11:00:00Z"}], checks: $ch}')"
+  state: "OPEN", mergeStateStatus: "CLEAN", body: "- [x] a", headRefOid: $oid, author: "owner", reviewAuthors: ["owner"],
+  comments: [{body: $rb, createdAt: "2026-12-29T11:00:00Z", author: "owner"}], checks: $ch}')"
 if out="$(decide fast <<<"$state")" && grep -qx OK <<<"$out"; then ok "merge.sh accepts the APPROVE header"; else bad "merge.sh accepts the APPROVE header: $out"; fi
 
 "$RP" 7 CHANGES_REQUESTED --name mtt-1 --body-file "$TMP/good.md" >/dev/null
 state="$(jq -n --rawfile rb "$TMP/posted" --arg oid "$HEAD" --argjson ch "$GREEN" '{
-  state: "OPEN", mergeStateStatus: "CLEAN", body: "- [x] a", headRefOid: $oid,
-  comments: [{body: $rb, createdAt: "2026-12-29T11:00:00Z"}], checks: $ch}')"
+  state: "OPEN", mergeStateStatus: "CLEAN", body: "- [x] a", headRefOid: $oid, author: "owner", reviewAuthors: ["owner"],
+  comments: [{body: $rb, createdAt: "2026-12-29T11:00:00Z", author: "owner"}], checks: $ch}')"
 if out="$(decide fast <<<"$state")"; then bad "merge.sh refuses CHANGES REQUESTED"; elif grep -q 'not an exact APPROVE' <<<"$out"; then ok "merge.sh refuses CHANGES REQUESTED as a verdict"; else bad "merge.sh refuses for the wrong reason: $out"; fi
 
 mkdir -p "$TMP/repo/sub"

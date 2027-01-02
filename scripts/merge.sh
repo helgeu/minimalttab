@@ -27,12 +27,15 @@ MERGE_BODY_TMP=""
 # A review for an earlier head is valid when state.cleanMerge is true (set by
 # clean_merge_chain; see AGENTS.md "Merge gate").
 # State shape:
-#   { state, isDraft, mergeStateStatus, body, headRefOid, cleanMerge,
-#     comments: [{body, createdAt}],
+#   { state, isDraft, mergeStateStatus, body, author, headRefOid, cleanMerge,
+#     reviewAuthors: [login],
+#     comments: [{body, createdAt, author}],
 #     checks: [{name, status, conclusion, at}] }
-# The review binds to the head commit through the sha7 in its header. Nobody
-# checks who wrote the comment: all agents share one gh account, so the sha7
-# is the guard, not the author.
+# The review binds to the head commit through the sha7 in its header. Only a
+# comment whose author is in reviewAuthors counts (.github/review-authors on
+# origin/main; the repo is public, so any user can post a header). The PR body
+# counts only when the PR author is in reviewAuthors. An empty or missing list
+# refuses everything.
 decide() {
   local out mode="${1:?mode required}"
   out="$(jq -r -L "$SCRIPT_DIR" --arg mode "$mode" '
@@ -43,11 +46,13 @@ decide() {
     def checked: (.body // "") | gsub("(?s)(```|~~~).*?(```|~~~)"; "")
       | test("(^|\n)[ \t]*(>[ \t]*)*([-*+]|[0-9]+\\.)[ \t]+\\[[xX]\\]");
     . as $s
-    | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
+    | ($s.reviewAuthors // []) as $allowed
+    | ([.comments[] | select(by($allowed) and is_review)] | sort_by(.createdAt) | last) as $r
     | [
         (if $s.state != "OPEN" then "REFUSE: PR is \($s.state), not OPEN" else empty end),
         (if $s.isDraft == true then "REFUSE: PR is a draft" else empty end),
-        (if $r == null then "REFUSE: no review comment found (needs a \"## Review: <id> @ <sha7> — APPROVE\" first line)"
+        (if ($s | by($allowed) | not) then "REFUSE: the PR author \($s.author // "unknown") is not in .github/review-authors, so the PR body checkboxes do not count" else empty end),
+        (if $r == null then "REFUSE: no review comment found from an allowed author (\($allowed | join(", "))); it needs a \"## Review: <id> @ <sha7> — APPROVE\" first line"
          elif ($r | verdict_ok | not) then "REFUSE: the latest review header is not an exact APPROVE: \($r | first_line)"
          elif ($r | sha7) != ($s.headRefOid[0:7]) and ($s.cleanMerge != true) then "REFUSE: the latest review is for \($r | sha7 | if . == "" then "no commit" else . end), but the head is \($s.headRefOid[0:7]); review again"
          else empty end),
@@ -97,7 +102,7 @@ clean_merge_chain() {
 # clean_merge_chain accepts the head. Usage: apply_clean_merge <pr>. Uses STATE_JSON.
 apply_clean_merge() {
   local pr="$1" a7 head reason
-  a7="$(jq -r -L "$SCRIPT_DIR" 'include "review"; [.comments[] | select(is_review)] | sort_by(.createdAt) | last | if . != null and verdict_ok then sha7 else "" end' <<<"$STATE_JSON")"
+  a7="$(jq -r -L "$SCRIPT_DIR" 'include "review"; (.reviewAuthors // []) as $allowed | [.comments[] | select(by($allowed) and is_review)] | sort_by(.createdAt) | last | if . != null and verdict_ok then sha7 else "" end' <<<"$STATE_JSON")"
   head="$(jq -r '.headRefOid' <<<"$STATE_JSON")"
   { [ -n "$a7" ] && [ "${head:0:7}" != "$a7" ]; } || return 0
   git -C "$MAIN" fetch -q origin main "pull/$pr/head" 2>/dev/null || { echo "merge: cannot fetch PR head; no clean-merge rule" >&2; return 0; }
@@ -127,10 +132,11 @@ read_mode() {
 
 fetch_state() {
   local pr="$1" raw
-  raw="$(gh pr view "$pr" --json title,state,isDraft,mergeStateStatus,body,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
-  jq -L "$SCRIPT_DIR" 'include "required-checks"; {
+  raw="$(gh pr view "$pr" --json title,state,isDraft,mergeStateStatus,body,author,headRefName,headRefOid,comments,statusCheckRollup)" || die "gh pr view failed"
+  jq -L "$SCRIPT_DIR" 'include "required-checks"; include "review"; {
     title, state, isDraft, mergeStateStatus, body, headRefName, headRefOid,
-    comments: [.comments[] | {body, createdAt}],
+    author: login,
+    comments: [.comments[] | {body, createdAt, author: login}],
     checks: normalize_checks
   }' <<<"$raw"
 }
@@ -240,6 +246,9 @@ run() {
   mode="$(read_mode)"
   echo "merge mode: $mode"
   fetch_state_settled "$pr"
+  local authors
+  authors="$("$SCRIPT_DIR/review-authors.sh")" || die "cannot read the allowed review authors"
+  STATE_JSON="$(jq --argjson a "$authors" '.reviewAuthors = $a' <<<"$STATE_JSON")"
   apply_clean_merge "$pr"
   local result rc=0
   result="$(decide "$mode" <<<"$STATE_JSON")" || rc=$?

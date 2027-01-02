@@ -5,6 +5,7 @@
 #   MTT_RESUME_MEMORIES  output of `bd memories --json` (object: key -> text)
 #   MTT_RESUME_PRS       output of `gh pr list --json number,title,headRefOid,isDraft,mergeable,mergeStateStatus,comments`
 #   MTT_RESUME_ISSUES    output of `bd list --json` (all open and in-progress issues)
+# Env (for tests): MTT_REVIEW_AUTHORS_FILE is a file of allowed review authors, one login per line (see review-authors.sh).
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -29,16 +30,19 @@ jq -r 'to_entries[] | select(.key | test("^resume")) | "- [\(.key)]\n  \(.value)
 
 echo
 echo "== Open PRs =="
-jq -r -L "$HERE" '
+AUTHORS="$("$HERE/review-authors.sh")" || AUTHORS="[]"
+jq -r -L "$HERE" --argjson allowed "$AUTHORS" '
   include "review";
   .[] | . as $p
-  | ([.comments[] | select(is_review)] | sort_by(.createdAt) | last) as $r
+  | ([$p.comments[] | select(by($allowed) and is_review)] | sort_by(.createdAt) | last) as $r
+  | ([$p.comments[] | select((by($allowed) | not) and is_review)] | length) as $ignored
   | ($p.headRefOid[0:7]) as $h
   | "#\($p.number) \($p.title)\n  head \($h)"
     + (if $p.isDraft then " | DRAFT" else "" end)
     + " | mergeable \($p.mergeable) | state \($p.mergeStateStatus)\n  review: "
     + (if $r == null then "none"
-       else "\($r | verdict) @ \($r | sha7) — " + (if ($r | sha7) == $h then "matches head" else "STALE, head is \($h)" end) end)' <<<"$PRS"
+       else "\($r | verdict) @ \($r | sha7) — " + (if ($r | sha7) == $h then "matches head" else "STALE, head is \($h)" end) end)
+    + (if $ignored > 0 then " | STRANGER-ignored: \($ignored) review comment(s) from authors not in .github/review-authors" else "" end)' <<<"$PRS"
 
 echo
 echo "== In progress =="

@@ -20,9 +20,15 @@ cat >"$T/mem.json" <<'J'
 J
 cat >"$T/prs.json" <<'J'
 [{"number":7,"title":"feat: x","headRefOid":"abc1234def","isDraft":true,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN",
-  "comments":[{"body":"## Review: r @ 1111111 — APPROVE\nok","createdAt":"2026-01-01T00:00:00Z"},
-              {"body":"## Review: r @ 2222222 — CHANGES REQUESTED\nno","createdAt":"2026-01-02T00:00:00Z"}]}]
+  "comments":[{"body":"## Review: r @ 1111111 — APPROVE\nok","createdAt":"2026-01-01T00:00:00Z","author":{"login":"owner"}},
+              {"body":"## Review: r @ 2222222 — CHANGES REQUESTED\nno","createdAt":"2026-01-02T00:00:00Z","author":{"login":"owner"}}]},
+ {"number":8,"title":"feat: y","headRefOid":"def5678abc","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN",
+  "comments":[{"body":"## Review: r @ def5678 — APPROVE\nok","createdAt":"2026-01-03T00:00:00Z","author":{"login":"stranger"}}]},
+ {"number":9,"title":"feat: z","headRefOid":"0009999abc","isDraft":false,"mergeable":"MERGEABLE","mergeStateStatus":"CLEAN",
+  "comments":[{"body":"## Review: r @ 0009999 — APPROVE\nok","createdAt":"2026-01-03T00:00:00Z","author":{"login":"owner"}}]}]
 J
+printf '# allowed\nowner\n' >"$T/authors"
+export MTT_REVIEW_AUTHORS_FILE="$T/authors"
 cat >"$T/issues.json" <<'J'
 [{"id":"x-1","title":"P work","status":"in_progress","labels":["process"]},
  {"id":"x-2","title":"F work","status":"in_progress"},
@@ -41,6 +47,9 @@ hasnt "UNRELATED text"
 has "#7 feat: x"
 has "head abc1234 | DRAFT | mergeable MERGEABLE | state CLEAN"
 has "CHANGES REQUESTED @ 2222222 — STALE, head is abc1234"
+has "review: none | STRANGER-ignored: 1 review comment(s)"
+has "review: APPROVE @ 0009999 — matches head"
+hasnt "APPROVE @ def5678"
 has "x-1 P work [process]"
 has "x-3 open Wait"
 has "process: 1, feature: 1"
@@ -56,7 +65,7 @@ hasnt "WARNING"
 R="$T/repo"
 mkdir -p "$R/scripts"
 git -C "$R" init -q
-cp "$HERE/../resume.sh" "$HERE/../review.jq" "$R/scripts/"
+cp "$HERE/../resume.sh" "$HERE/../review.jq" "$HERE/../review-authors.sh" "$R/scripts/"
 out="$(MTT_RESUME_MEMORIES="$T/mem.json" MTT_RESUME_PRS="$T/prs.json" MTT_RESUME_ISSUES="$T/issues.json" "$R/scripts/resume.sh")"
 has "Owner rule ALPHA text"
 [ "$fails" -eq 0 ] || exit 1
