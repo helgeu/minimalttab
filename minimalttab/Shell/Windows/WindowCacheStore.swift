@@ -60,6 +60,7 @@ final class WindowCacheStore {
       })
     let run = runGeneration.begin()
     NSWorkspace.shared.runningApplications.forEach(register)
+    if let front = frontmostPid() { dispatch(.appActivated(pid: front)) }
     observer.started(workers.count)
     DispatchQueue.main.asyncAfter(deadline: .now() + Self.seedDeadlineSeconds) { [weak self] in
       MainActor.assumeIsolated {
@@ -105,6 +106,7 @@ final class WindowCacheStore {
   /// The activated app may show windows of another Space. Read its list again, then its focus.
   /// `requestRefresh` waits 100 ms and merges calls, so quick switches give one read per app.
   private func appActivated(pid: Int32) {
+    dispatch(.appActivated(pid: pid))
     guard let worker = workers[pid] else { return }
     worker.requestRefresh()
     worker.requestFocusRead()

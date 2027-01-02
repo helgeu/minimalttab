@@ -71,8 +71,8 @@ extension AppWorker {
 
   func run(_ step: FocusStep, on window: AXUIElement, id: UInt64) {
     switch step {
-    case .unhideApp:
-      // The main thread unhides. `WindowFocuser` sends only steps with `usesAccessibility`.
+    case .unhideApp, .reopenApp:
+      // The main thread runs these. `WindowFocuser` sends only steps with `usesAccessibility`.
       return
     case .unminimize:
       let subscribed = deminiaturizeSubscribed.contains(id)

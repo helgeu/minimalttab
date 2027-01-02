@@ -28,7 +28,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     #if DEBUG
       if DemoWindows.isActive(CommandLine.arguments) { return { DemoWindows.list } }
     #endif
-    return PanelObserver.timed(by: sink) { [windowCache] in windowCache.cache.orderedWindows }
+    return PanelObserver.timed(by: sink) { [windowCache, appsSetting] in
+      windowCache.cache.panelList(includeAppsWithoutWindows: appsSetting.isOn)
+    }
   }
   private lazy var switcher = SwitcherController(
     panel: ObservedPanel(inner: SwitcherPanel(), sink: sink, trace: trace),
@@ -44,6 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
       },
       windowServerCounts: WindowStackOrder.layerZeroCountsByPid))
   private let displaySetting = PanelDisplaySetting(defaults: .standard)
+  private let appsSetting = AppsWithoutWindowsSetting(defaults: .standard)
   private let launched = Date()
   private var rebuildGate = MenuRebuildGate()
   private lazy var diagnosticsCopier = DiagnosticsCopier(
@@ -238,6 +241,11 @@ extension AppDelegate {
     rebuildMenu(permission)
   }
 
+  @objc func toggleAppsWithoutWindows() {
+    appsSetting.isOn.toggle()
+    rebuildMenu(permission)
+  }
+
   private var currentSetupKey: String {
     DisplaySetup.key(DisplayProvider.connected.map(\.id))
   }
@@ -277,6 +285,7 @@ extension AppDelegate {
         choice: displaySetting.choice(for: key), lastName: displaySetting.lastName(for: key),
         displays: DisplayProvider.connected),
       canForgetSetups: displaySetting.memory.hasOtherSetups(than: key),
+      showAppsWithoutWindows: appsSetting.isOn,
       updateItems: updates.items,
       copyDiagnosticsState: diagnosticsCopier.state)
     let actions = StatusMenuActions(
@@ -288,7 +297,8 @@ extension AppDelegate {
       openSettings: #selector(openPermissionSettings),
       toggleLogin: #selector(toggleLaunchAtLogin),
       chooseDisplay: #selector(chooseDisplay(_:)),
-      forgetSetups: #selector(forgetOtherSetups))
+      forgetSetups: #selector(forgetOtherSetups),
+      toggleAppsWithoutWindows: #selector(toggleAppsWithoutWindows))
     statusItem?.menu = makeStatusMenu(content, actions: actions)
     statusItem?.menu?.delegate = self
     #if DEBUG

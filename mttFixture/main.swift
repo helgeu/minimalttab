@@ -89,6 +89,15 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     }
   }
 
+  /// A Dock click, or `NSWorkspace.openApplication` on the running app, sends the reopen event.
+  /// With no visible window, the fixture opens one titled "Reopened".
+  func applicationShouldHandleReopen(
+    _ sender: NSApplication, hasVisibleWindows flag: Bool
+  ) -> Bool {
+    if !flag { windows.append(makeWindow(title: "Reopened", index: windows.count, key: true)) }
+    return true
+  }
+
   // A dialog: a titled window without minimize and zoom buttons, subrole AXDialog.
   private func openDialog() {
     let dialog = DialogWindow(

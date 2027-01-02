@@ -78,3 +78,16 @@ struct PanelDisplaySetting {
     memory = current
   }
 }
+
+/// Stores the "Show apps without windows" choice in UserDefaults. It is off until the user
+/// turns it on. A launch argument `-showAppsWithoutWindows YES` overrides it for one run
+/// (the e2e scenario uses this).
+struct AppsWithoutWindowsSetting {
+  static let key = "showAppsWithoutWindows"
+  let defaults: UserDefaults
+
+  var isOn: Bool {
+    get { defaults.bool(forKey: Self.key) }
+    nonmutating set { defaults.set(newValue, forKey: Self.key) }
+  }
+}
