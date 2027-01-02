@@ -7,6 +7,7 @@
 #        worktree.sh create <name> <branch>   (a fixed folder with a named branch, for example retros)
 #        worktree.sh remove <name>
 # Never uses -f. Branches from origin/main. Copies Local.xcconfig.
+# remove refuses while a process runs from the folder (its scripts must stop it first).
 set -euo pipefail
 MAIN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 # From inside a worktree, use the main checkout.
@@ -70,11 +71,22 @@ create() {
   echo "created $dir on branch $branch"
 }
 
+# PIDs of running processes whose executable lies inside <dir>.
+running_from() {
+  local dir pid comm
+  dir="$(cd "$1" && pwd -P)"
+  ps -axo pid=,comm= | while read -r pid comm; do
+    case "$comm" in "$dir"/*) echo "$pid" ;; esac
+  done
+}
+
 remove() {
-  local name="${1:-}" dir
+  local name="${1:-}" dir pids
   valid_name "$name"
   dir="$MAIN/.worktrees/$name"
   [ -d "$dir" ] || die "$dir does not exist"
+  pids="$(running_from "$dir" | tr '\n' ' ')"
+  [ -z "$pids" ] || die "not removing $dir: process(es) run from it (pid ${pids% }). Stop them first with scripts/stop.sh and scripts/fixture.sh quit from that worktree"
   local detached=0
   if [ -z "$(git -C "$dir" symbolic-ref -q HEAD || true)" ]; then detached=1; fi
   git -C "$MAIN" worktree remove "$dir"

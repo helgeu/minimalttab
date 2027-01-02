@@ -212,7 +212,7 @@ remove_pr_worktree() {
     "$MAIN/.worktrees/"*) name="${path#"$MAIN"/.worktrees/}" ;;
     *) echo "worktree $path is outside .worktrees; leaving it"; return 0 ;;
   esac
-  "$MAIN/scripts/worktree.sh" remove "$name"
+  "$MAIN/scripts/worktree.sh" remove "$name" || echo "warning: worktree $name stays (see above); the merge is done" >&2
 }
 
 run() {
