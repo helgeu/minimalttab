@@ -10,6 +10,22 @@ parts below. Copy the safety block verbatim.
 3. **Safety block.** See below.
 4. **Report.** The PR URL, per-criterion status, and anything that went wrong.
 
+## Why gate (every brief)
+
+Why gate (before any work on a bead):
+
+1. Write a bd note: WHY: the concrete harm, defect or user benefit, with
+   evidence (incident, reviewer finding URL, measured number, user report).
+   COST: effort, run-lock time, review rounds, new code or rules. IF NOT DONE:
+   what happens.
+2. If WHY has no evidence ("would be nice"), stop. Report to the orchestrator
+   and do no work.
+3. If COST is out of proportion to WHY, stop and report.
+
+Owner rule 2027-01-02: "we should consider all beads as 'good ideas' and
+critically evaluate them before we start work. the essential question is 'why
+do we need this' for all beads has to be answered".
+
 ## Safety block (copy verbatim)
 
 ```markdown

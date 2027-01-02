@@ -197,7 +197,7 @@ never go into either.
 | `status.icon.fallback` | error | none | The dog face image failed to load; the item shows the system symbol |
 | `hotkey.effect` | notice | `kind` (`show`, `select`, `commit`, `hide`), `step` (not for `hide`) | The tap sent one effect to the switcher |
 | `switch.end` | notice | `outcome` (`shown`, `cancelled`, `superseded`), `ms` | The `switch` interval ended. `ms` runs from the Option+Tab key-down to the end. Q2 uses only `outcome=shown`. `OSLogStore` returns no signposts, so the fold reads this line |
-| `panel.shown` | notice | `raw`, `listed`, `step`, `visible` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1). `visible`: rows drawn; the rest show as "↑/↓ N more" |
+| `panel.shown` | notice | `raw`, `listed`, `step`, `visible` | Panel visible. `raw`: windows in the cache. `listed`: rows after the Core filter (Q1); with "Show apps without windows" on, it can be larger than `raw` (app rows). `visible`: rows drawn; the rest show as "↑/↓ N more" |
 | `focus` | notice | `pid`, `steps` | Focus plan run |
 | `focus.target.gone` | notice | `pid` | Window closed before focus |
 | `focus.unminimize` | debug | `pid`, `subscribed` (`true`, `false`), `outcome` (`done`, `timed_out`), `ms` | The wait for an un-minimized window ended. `subscribed=false`: the app gave no deminiaturize subscription (Finder, AX error -25207), so the wait read the state in 50 ms slices. `ms` is the wait after the un-minimize call (mtt-jar.13). Read it with `log show --debug` |
@@ -364,7 +364,8 @@ For full system context: `sudo log collect --last 10m`.
     `ax.read.failed`, `ax.subscribe.failed`, or `ax.unresponsive` for that
     pid.
   - Pid in `per_app` with the right count, but `listed` < `raw` in
-    `panel.shown`: the Core filter dropped the window.
+    `panel.shown`: the Core filter dropped the window (with "Show apps without
+    windows" on, `listed` can exceed `raw`; count only window rows).
 - **Q2:** Copy Diagnostics gives `minimalttab_switch_panel_seconds` p50 and
   p95. For one slow switch, record with Instruments (Points of Interest) and
   read the `list` and `render` children.
