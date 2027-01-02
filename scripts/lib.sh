@@ -348,7 +348,7 @@ START_INSTANCE_ARGS=()
 start_instance() {
   local pid="" wait_s="${MTT_START_WAIT:-30}"
   stop_own_instance
-  require_no_foreign_instance
+  require_no_foreign_instance || return 1
   if [ "${#START_INSTANCE_ARGS[@]}" -gt 0 ]; then open "$APP" --args "${START_INSTANCE_ARGS[@]}"; else open "$APP"; fi
   for _ in $(seq 1 $((wait_s * 10))); do
     pid="$(own_binary_instance)"
@@ -372,10 +372,13 @@ start_instance() {
 # Prints the app output on stdout and stderr and returns its exit code.
 # The app records its PID (`--app-pid-file`). After MTT_APP_TIMEOUT seconds
 # (default 60) run_as_app waits up to MTT_PID_GRACE seconds (default 10) for
-# that file, stops the app by that PID and returns 124. An app that is still
-# silent after the grace keeps its run directory, so stop_app_runs can stop it
-# later.
-# stop_app_runs stops every app that is still running (call it from a trap).
+# that file, stops the app by that PID and returns 124. The grace is the
+# protection. An app that is still silent after the grace keeps its run
+# directory only until the next stop_app_runs call in this process. The e2e
+# cleanup calls it at exit and then deletes the directory, so an app that starts
+# after that is not stopped (residual gap).
+# stop_app_runs stops every app that has a PID file (call it from a trap) and
+# deletes the run directories.
 # MTT_E2E_DIRECT=1 runs the binary in the calling process (CI runner, where the
 # shell holds the permission).
 APP_RUNS_DIR="${TMPDIR:?TMPDIR must be set}/mtt-runs.$$"
@@ -434,7 +437,7 @@ run_as_app() {
         stop_app_in "$dir" "$binary"
         rm -rf "$dir"
       else
-        echo "$(basename "$app") wrote no pid file in ${MTT_PID_GRACE:-10} s (MTT_PID_GRACE); stop_app_runs stops it if it starts later" >&2
+        echo "$(basename "$app") wrote no pid file in ${MTT_PID_GRACE:-10} s (MTT_PID_GRACE); it may still start, and only a later stop_app_runs call in this process stops it" >&2
       fi
       terminate_pid "$open_pid" || true
       return 124

@@ -266,5 +266,22 @@ git -C "$tmp/ff-main" switch -q main
 out="$(MAIN="$tmp/ff-main" main_checkout_ff 2>&1)"
 if grep -q "by 1 commits (before)" <<<"$out" && grep -q "by 0 commits (after)" <<<"$out" && [ "$(ff_head)" != "$before" ]; then echo "ok   ff prints behind-count before and after"; pass=$((pass + 1)); else echo "FAIL ff clean: $out"; failed=$((failed + 1)); fi
 
+# remove_pr_worktree: a refused removal is a warning (the merge is done), not a failure
+git init -q -b main "$tmp/rw"
+git -C "$tmp/rw" -c user.name=t -c user.email=t@t -c core.hooksPath=/dev/null commit -q --allow-empty -m one
+git -C "$tmp/rw" worktree add -q "$tmp/rw/.worktrees/fix-b" -b fix/b
+mkdir "$tmp/rw/scripts"
+rw="$(cd "$tmp/rw" && pwd -P)"
+printf '#!/usr/bin/env bash\necho "worktree: not removing (stub)" >&2\nexit 1\n' >"$tmp/rw/scripts/worktree.sh"
+chmod +x "$tmp/rw/scripts/worktree.sh"
+rc=0
+out="$(MAIN="$rw" remove_pr_worktree fix/b 2>&1)" || rc=$?
+if [ "$rc" = 0 ] && grep -q "warning: worktree fix-b stays" <<<"$out" && grep -q "not removing (stub)" <<<"$out"; then echo "ok   a refused worktree removal only warns"; pass=$((pass + 1)); else echo "FAIL remove_pr_worktree refusal (rc=$rc): $out"; failed=$((failed + 1)); fi
+# shellcheck disable=SC2016  # $2 expands when the stub runs
+printf '#!/usr/bin/env bash\necho "removed $2"\n' >"$tmp/rw/scripts/worktree.sh"
+rc=0
+out="$(MAIN="$rw" remove_pr_worktree fix/b 2>&1)" || rc=$?
+if [ "$rc" = 0 ] && grep -q "removed fix-b" <<<"$out" && ! grep -q warning <<<"$out"; then echo "ok   a removed worktree prints no warning"; pass=$((pass + 1)); else echo "FAIL remove_pr_worktree ok (rc=$rc): $out"; failed=$((failed + 1)); fi
+
 echo "$pass passed, $failed failed"
 [ "$failed" = 0 ]

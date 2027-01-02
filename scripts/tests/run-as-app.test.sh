@@ -52,7 +52,8 @@ sleep 2
 check "$(alive)" "no" "late start inside the grace: the app is stopped"
 check "$(count_entries "$APP_RUNS_DIR")" "0" "late start inside the grace: run folder removed"
 
-# 2. The app is still silent after the grace: the run folder stays, stop_app_runs stops the app later.
+# 2. The app is still silent after the grace: the run folder stays until a later stop_app_runs call
+# in the same process (the e2e cleanup then deletes it: a residual gap, see lib.sh).
 rm -f "$LAUNCHED"
 rc=0
 FAKE_OPEN_DELAY=6 MTT_APP_TIMEOUT=1 MTT_PID_GRACE=1 run_as_app "$FAKE_APP" x 2>"$TMPDIR/err" || rc=$?

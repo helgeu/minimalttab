@@ -10,11 +10,13 @@ export TMPDIR
 STUBS="$TMPDIR/stubs"
 mkdir -p "$STUBS"
 APPS="$TMPDIR/apps.pid"
-export APPS
+OTHERS="$TMPDIR/others.pid"
+OTHER_BINARY="/x/.worktrees/other/build/Build/Products/Debug/MinimAltTab Dev.app/Contents/MacOS/MinimAltTab Dev"
+export APPS OTHERS OTHER_BINARY
 # shellcheck source=scripts/lib.sh
 source "$HERE/../lib.sh"
 INSTANCE_FILE="$TMPDIR/instance.pid"
-trap 'for p in $(cat "$APPS" 2>/dev/null || true); do pid_alive "$p" && terminate_pid "$p" || true; done; rm -rf "$TMPDIR"' EXIT
+trap 'for p in $(cat "$APPS" "$OTHERS" 2>/dev/null || true); do pid_alive "$p" && terminate_pid "$p" || true; done; rm -rf "$TMPDIR"' EXIT
 
 # `open`: the app starts FAKE_DELAY seconds later (one stub process per launch, listed in $APPS).
 cat >"$STUBS/open" <<'S'
@@ -23,14 +25,15 @@ cat >"$STUBS/open" <<'S'
 S
 cat >"$STUBS/pgrep" <<'S'
 #!/usr/bin/env bash
-for p in $(cat "$APPS" 2>/dev/null || true); do
+for p in $(cat "$APPS" "$OTHERS" 2>/dev/null || true); do
   /bin/ps -p "$p" >/dev/null 2>&1 && echo "$p"
 done
 exit 0
 S
+# ps: a PID in $OTHERS runs the Debug binary of another worktree; every other PID runs ours.
 cat >"$STUBS/ps" <<'S'
 #!/usr/bin/env bash
-echo "$APP_BINARY"
+if grep -qx "$2" "$OTHERS" 2>/dev/null; then echo "$OTHER_BINARY"; else echo "$APP_BINARY"; fi
 S
 chmod +x "$STUBS/open" "$STUBS/pgrep" "$STUBS/ps"
 PATH="$STUBS:$PATH"
@@ -83,6 +86,25 @@ check "$(alive_count)" "2" "two unrecorded apps run"
 stop_own_instance 2>/dev/null
 check "$(alive_count)" "0" "both late apps stopped"
 
-# 4. Nothing runs: stop_own_instance is a quiet success.
+# 4. A Debug instance of another worktree is left alone; only our binary path is stopped.
+sleep 300 &
+other=$!
+echo "$other" >"$OTHERS"
+sleep 300 &
+ours=$!
+echo "$ours" >"$APPS"
+stop_own_instance 2>/dev/null
+check "$(pid_alive "$ours" && echo alive || echo stopped)" "stopped" "stop_own_instance stops our binary"
+check "$(pid_alive "$other" && echo alive || echo stopped)" "alive" "stop_own_instance leaves another worktree's instance alone"
+rc=0
+out="$(start_instance 2>&1)" || rc=$?
+check "$rc" "1" "start_instance refuses next to another worktree's instance"
+has "$out" "not started by this worktree" "start_instance names the foreign instance"
+check "$(pid_alive "$other" && echo alive || echo stopped)" "alive" "start_instance leaves another worktree's instance alone"
+terminate_pid "$other"
+: >"$OTHERS"
+: >"$APPS"
+
+# 5. Nothing runs: stop_own_instance is a quiet success.
 check "$(stop_own_instance 2>&1; echo "rc=$?")" "rc=0" "nothing to stop: quiet success"
 [ "$fails" -eq 0 ]

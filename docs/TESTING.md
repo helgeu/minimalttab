@@ -35,8 +35,11 @@ only what a robot cannot judge. A failed e2e scenario becomes a bug issue.
    returns it. The app also writes its PID. After `MTT_APP_TIMEOUT` seconds
    (default 60) the script waits up to `MTT_PID_GRACE` seconds (default 10) for
    that PID file, stops the app by that PID and returns 124; `e2e.sh`
-   also stops running apps when it exits (Ctrl-C or a failed check), including an app
-   that started after the grace. `MTT_E2E_DIRECT=1` runs the binary in the calling process (CI).
+   also stops running apps that have a PID file when it exits (Ctrl-C or a failed check).
+   The grace is the protection for a slow launch. An app that is still silent after the
+   grace is not stopped when `e2e.sh` exits: the cleanup runs `stop_app_runs` once and
+   then deletes the run folders (residual gap). The helper app has no other backstop;
+   for the MinimAltTab instance the next `scripts/stop.sh` stops a late start by its exact binary path. `MTT_E2E_DIRECT=1` runs the binary in the calling process (CI).
 4. Check the permission:
    ```bash
    source scripts/lib.sh; run_e2e trusted    # {"trusted":true}, exit 0
@@ -248,7 +251,9 @@ Scenarios filter by `processID`, so lines of other instances never count.
    (default 30) for the app and prints the facts when it times out (binary, code
    signature valid or not, `Local.xcconfig`; never the identity). `stop_own_instance`
    (`stop.sh` and the e2e cleanup) stops the recorded instance and every running instance of this
-   worktree's exact binary path, also one that started after the timeout.
+   worktree's exact binary path, also one that started after the timeout. In the main
+   checkout this also stops a Dev app that the owner started by hand from that same build
+   path (same owner, same folder). An instance of another worktree is never touched.
    `scripts/worktree.sh remove` refuses while a process runs from that folder: stop it first
    with `scripts/stop.sh` and `scripts/fixture.sh quit` from that worktree. Tests:
    `scripts/tests/start-instance.test.sh`, `scripts/tests/run-as-app.test.sh`, `scripts/tests/worktree.test.sh`.
