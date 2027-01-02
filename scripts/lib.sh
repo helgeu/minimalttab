@@ -5,16 +5,25 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 readonly ROOT
 export APP="$ROOT/build/Build/Products/Debug/MinimAltTab Dev.app"
 
+# The guard plugin gives each agent shell its own TMPDIR,
+# <shared>/opencode-agents/<session>/. Things that all agents must share (the
+# run lock, the instance lease, the copy check) use <shared>, the system
+# temp folder. Any other TMPDIR (owner shell, CI, tests) is its own shared folder.
+SHARED_TMPDIR="${TMPDIR:?TMPDIR must be set}"
+case "$SHARED_TMPDIR" in
+  */opencode-agents/*) SHARED_TMPDIR="${SHARED_TMPDIR%%/opencode-agents/*}/" ;;
+esac
+
 # Prints why <root> is not a supported checkout; prints nothing when it is.
 # Supported: a git checkout whose top folder is <root> and that is either the
 # main checkout (.git is a folder) or a worktree of scripts/worktree.sh (.git is
 # a file and <root> sits in <main>/.worktrees). A folder inside the scratch
-# folder ($TMPDIR by default) is a copy and is refused, even with a .git folder.
+# folder (the shared temp folder by default) is a copy and is refused, even with a .git folder.
 # Usage: checkout_root_problem <root> [scratch]
 checkout_root_problem() {
   local root top common main scratch
   root="$(cd "$1" && pwd -P)"
-  scratch="${2:-${TMPDIR:-}}"
+  scratch="${2:-$SHARED_TMPDIR}"
   if [ -n "$scratch" ]; then scratch="$(cd "$scratch" 2>/dev/null && pwd -P || true)"; fi
   if [ -n "$scratch" ] && [ "$scratch" != / ]; then
     case "$root/" in
@@ -89,14 +98,14 @@ export E2E_TOOL="$E2E_APP/Contents/MacOS/mtte2e"
 # outside the worktrees, so all worktrees share it. Nobody stops a process that
 # it did not start: the instance PID is recorded per worktree and checked.
 
-RUN_LOCK_DIR="${TMPDIR:?TMPDIR must be set}/minimalttab-run.lock"
+RUN_LOCK_DIR="$SHARED_TMPDIR/minimalttab-run.lock"
 export INSTANCE_FILE="$ROOT/build/instance.pid"
 export APP_BINARY="$APP/Contents/MacOS/MinimAltTab Dev"
 export FIXTURE_PID_FILE="$ROOT/build/fixture.pid"
 # Instance lease: "<pid> <worktree>" of the app that a script started. It sits
 # next to the run lock, so all worktrees see it. start_instance writes it;
 # stop_own_instance removes it; a lease of a dead PID is stale.
-INSTANCE_LEASE="${TMPDIR:?TMPDIR must be set}/minimalttab-instance.lease"
+INSTANCE_LEASE="$SHARED_TMPDIR/minimalttab-instance.lease"
 
 pid_alive() {
   [ -n "${1:-}" ] && kill -0 "$1" 2>/dev/null
