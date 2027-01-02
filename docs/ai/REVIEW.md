@@ -58,6 +58,34 @@ that take the run lock.
 - Commits follow Conventional Commits; subject = what, body = why.
 - Check the `docs/ai/IMPLEMENT.md` toolchain citation.
 
+## Mutation check
+
+A mutation check shows that a test sees a change. Change the code in a small
+way (a mutant). The test must then fail.
+
+- **Core level (no app).** Use a scratch copy in `$TMPDIR`, change the code, and run
+  the unit test there. This path needs no GUI and starts no process.
+- **e2e level.** Never run e2e from a copy. `scripts/e2e.sh` and the run scripts
+  refuse a copy (exit 6). Use `scripts/mutate.sh`:
+  1. Stop your own app: `scripts/stop.sh`. A foreign instance blocks e2e.
+  2. Run the scenario without the patch first. It must pass.
+  3. Write the mutant as a unified diff in `$TMPDIR` (for example
+     `$TMPDIR/mutant.patch`). Hunk counts may be wrong; `git apply --recount` fixes them.
+  4. Run `scripts/mutate.sh <scenario> $TMPDIR/mutant.patch [<sha>]`. The script makes
+     a detached worktree `mutate-<pid>` at `<sha>` (default: your HEAD), applies the
+     patch, builds, runs the scenario, stops its processes, and removes the worktree.
+  5. Quote the last line in the review:
+     - `MUTATE: KILLED`: the scenario failed with the patch. The test sees the change.
+       Read the output: the failed check must match the mutant.
+     - `MUTATE: SURVIVED`: the scenario passed with the patch. The test misses the change.
+       Report it as a finding.
+     - `MUTATE: INCONCLUSIVE`: no verdict (the patch does not apply, the build fails, or
+       the run was blocked, disturbed or timed out). Write "no result", not KILLED or SURVIVED.
+- If the script prints "warning: ... stays", a process still runs from that worktree.
+  Stop it with the scripts of that worktree (`.worktrees/mutate-<pid>/scripts/stop.sh`
+  and `.../scripts/fixture.sh quit`), then run `scripts/worktree.sh remove mutate-<pid>`.
+  Stop a process only by its recorded PID.
+
 ## Output
 
 Post the verdict only through `scripts/review-post.sh`. Do not use
