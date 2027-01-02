@@ -30,8 +30,9 @@ parts below. Copy the safety block verbatim.
   branch or folder exists, stop and report.
 - Ask the orchestrator before any load or stress test; the owner must say OK first.
 - Claims about past actions: quote the source first.
-- `$TMPDIR` is private to each agent; hand results over through PR comments,
-  bd notes, or files in the worktree.
+- The guard plugin gives each agent session its own `$TMPDIR`. Stay inside it:
+  the folder above it is the shared system temp folder. Hand results over
+  through PR comments, bd notes, or files in the worktree.
 - End every commit message with the footer line `Agent-Role: <role>` (your
   role: implementer, reviewer, merger, retro, planner, orchestrator, or owner). The
   `commit-msg` hook checks it. Add it with `git commit --trailer "Agent-Role: <role>"`.

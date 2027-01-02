@@ -207,16 +207,16 @@ Scenarios filter by `processID`, so lines of other instances never count.
 3. **Run lock (also the GUI lock).** `scripts/run.sh`, `scripts/stop.sh`,
    `scripts/fixture.sh` (except `pid`), and `scripts/e2e.sh` take one lock. The
    screen, keyboard and event tap are shared, so one GUI agent runs at a time.
-   The lock is: the directory `${TMPDIR}minimalttab-run.lock` (file `owner` holds
+   The lock is: the directory `minimalttab-run.lock` in the shared temp folder (`${SHARED_TMPDIR}` in `scripts/lib.sh`; an agent shell has its own `$TMPDIR` below it, so the lock does not use `$TMPDIR` there) (file `owner` holds
    `<pid> <script>`). It is outside the worktrees, so all worktrees share it.
    A second caller waits (default 60 s, `MTT_LOCK_WAIT`) and then fails with
    a message. A lock whose owner PID is dead is stale; the next caller removes it.
    If a lock stays and its owner is alive but stuck, read the owner in
-   `${TMPDIR}minimalttab-run.lock/owner` and ask who runs it. Delete the lock
+   `minimalttab-run.lock/owner` in the shared temp folder and ask who runs it. Delete the lock
    only after the owner process has ended.
    **Instance lease.** `scripts/run.sh` releases the run lock when it ends, but the
    app that it started keeps running. `start_instance` also writes
-   `${TMPDIR}minimalttab-instance.lease` (`<pid> <worktree>`); `stop.sh` removes it. A
+   `minimalttab-instance.lease` in the shared temp folder (`<pid> <worktree>`); `stop.sh` removes it. A
    lease of a dead PID is stale and the next caller ignores it. `scripts/e2e.sh`
    takes the run lock only when no foreign instance runs. While one runs, e2e holds no lock
    (the holder needs it to stop its app), names the holder worktree, and polls
@@ -225,7 +225,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
    the owner when to test and starts `scripts/owner-window.sh --minutes N
    [--start <worktree>]` through an agent (N is 1 to 60). It takes the lock
    (waits for a holder and prints who), keeps a live process as owner, writes
-   the end time to `${TMPDIR}minimalttab-run.lock/window-end`, and with
+   the end time to `minimalttab-run.lock/window-end` in the shared temp folder, and with
    `--start` runs the worktree `run.sh` under the lock. Start it detached:
    `nohup scripts/owner-window.sh --minutes 10 >"$TMPDIR/owner-window.log" 2>&1 &`.
    End it early with `scripts/owner-window.sh --end` (it stops the holder by
@@ -244,7 +244,7 @@ Scenarios filter by `processID`, so lines of other instances never count.
 8. **Only the main checkout and `.worktrees` run e2e.** `e2e.sh`, `run.sh`, `stop.sh`
    and `fixture.sh` call `require_checkout_root` (`scripts/lib.sh`). It refuses (exit 6)
    a folder that is not the top of a git checkout, a worktree outside
-   `<main>/.worktrees`, and any folder inside `$TMPDIR` (a copy). A copy has no owner
+   `<main>/.worktrees`, and any folder inside the shared temp folder (a copy). A copy has no owner
    folder, so no script could stop the processes that it starts. Test: `scripts/tests/checkout-root.test.sh`.
    To run a changed tree, use `scripts/mutate.sh` (see "Mutation check" in `docs/ai/REVIEW.md`).
 9. **No orphan after a slow start.** `start_instance` waits `MTT_START_WAIT` seconds

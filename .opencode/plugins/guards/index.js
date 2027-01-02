@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process"
-import { realpathSync } from "node:fs"
+import { mkdirSync, realpathSync } from "node:fs"
 import { promisify } from "node:util"
 import { check, sessionStartText } from "./rules.js"
+import { pendingCommands, shellTmpdir } from "./tmpdir.js"
 
 const run = promisify(execFile)
 
@@ -31,6 +32,8 @@ export default {
 
     const main = canonical(ctx.location.project?.canonical ?? cwd)
     const tmp = process.env.TMPDIR ? canonical(process.env.TMPDIR) : ""
+    const base = process.env.TMPDIR
+    const pending = pendingCommands()
     const isSubagent = new Map()
     // Implementer and reviewer agents run as subagent sessions. The owner and orchestrator run top-level.
     const subagent = async (event) => {
@@ -52,6 +55,19 @@ export default {
       const guard = (await subagent(event)) ? { main, tmp, cwd } : null
       const message = check(event.tool, event.input, roots, guard)
       if (message) throw new Error(message)
+      if (event.tool === "shell") pending.remember(event.input?.command, event.sessionID)
+    })
+
+    // Each agent shell gets its own TMPDIR under the system temp folder (a retro found agents sharing it).
+    await ctx.shell.hook("create.before", (event) => {
+      if (!base) return
+      try {
+        const dir = shellTmpdir(base, pending.take(event.command), event.cwd)
+        mkdirSync(dir, { recursive: true, mode: 0o700 })
+        event.env.TMPDIR = dir
+      } catch (error) {
+        console.warn(`minimalttab.guards: per-agent TMPDIR failed, the shell keeps the shared TMPDIR: ${error?.message ?? error}`)
+      }
     })
 
     const seen = new Set()
