@@ -271,6 +271,35 @@ extension WindowCacheTests {
     XCTAssertEqual(windowCache.mru.order, [2, 3])
   }
 
+  // An app with no windows (Safari after its last window closed) is a running app with
+  // no entry in the window list. The panel lists windows only (mtt-ale.42).
+  func testAppWithNoWindowsHasNoEntryInList() {
+    let windowCache = apply(twoApps(), .windowsReplaced(pid: 20, []))
+    XCTAssertNotNil(windowCache.apps[20])
+    XCTAssertEqual(windowCache.orderedWindows.map(\.id), [1, 2])
+    XCTAssertFalse(windowCache.orderedWindows.contains { $0.pid == 20 })
+  }
+
+  func testLaunchedAppWithNoWindowsHasNoEntryInList() {
+    let windowCache = apply(WindowCache(), .appLaunched(mruApp(10)))
+    XCTAssertNotNil(windowCache.apps[10])
+    XCTAssertTrue(windowCache.orderedWindows.isEmpty)
+  }
+
+  func testAppWithOnlyRejectedWindowsHasNoEntryInList() {
+    let dialog = WindowInfo(
+      id: 9, windowID: nil, pid: 20, bundleID: nil, appName: "", title: "",
+      isMinimized: false, isAppHidden: false, role: "AXWindow", subrole: "AXDialog")
+    let windowCache = apply(twoApps(), .windowsReplaced(pid: 20, [dialog]))
+    XCTAssertFalse(windowCache.orderedWindows.contains { $0.pid == 20 })
+  }
+
+  func testAppGetsAnEntryAgainWhenItOpensAWindow() {
+    var windowCache = apply(twoApps(), .windowsReplaced(pid: 20, []))
+    windowCache = apply(windowCache, .windowsReplaced(pid: 20, [mruWindow(5, pid: 20)]))
+    XCTAssertEqual(windowCache.orderedWindows.map(\.id), [1, 2, 5])
+  }
+
   func testTerminateRemovesAppFromMRU() {
     let windowCache = apply(twoApps(), .appTerminated(pid: 10))
     XCTAssertEqual(windowCache.mru.order, [3])
