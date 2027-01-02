@@ -75,12 +75,18 @@ way (a mutant). The test must then fail.
      a detached worktree `mutate-<pid>` at `<sha>` (default: your HEAD), applies the
      patch, builds, runs the scenario, stops its processes, and removes the worktree.
   5. Quote the last line in the review:
-     - `MUTATE: KILLED`: the scenario failed with the patch. The test sees the change.
+     - `MUTATE: KILLED`: the scenario failed with the patch and passed again without it.
+       On a failure the script reverses the patch and runs the scenario once more; exit 1
+       also comes from a held run lock or a failed start. The test sees the change.
        Read the output: the failed check must match the mutant.
      - `MUTATE: SURVIVED`: the scenario passed with the patch. The test misses the change.
        Report it as a finding.
      - `MUTATE: INCONCLUSIVE`: no verdict (the patch does not apply, the build fails, or
-       the run was blocked, disturbed or timed out). Write "no result", not KILLED or SURVIVED.
+       the run was blocked, disturbed or timed out, or it also fails without the patch).
+       Write "no result", not KILLED or SURVIVED.
+- Keep a mutant to app code. The cleanup runs `stop.sh` and `fixture.sh` of the patched
+  tree, so a mutant that edits `scripts/` can break its own cleanup. Then stop the processes
+  by hand (see below).
 - If the script prints "warning: ... stays", a process still runs from that worktree.
   Stop it with the scripts of that worktree (`.worktrees/mutate-<pid>/scripts/stop.sh`
   and `.../scripts/fixture.sh quit`), then run `scripts/worktree.sh remove mutate-<pid>`.

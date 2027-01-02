@@ -26,7 +26,7 @@ stub() {
 }
 stub build.sh 'exit "${STUB_BUILD_CODE:-0}"'
 stub build-harness.sh 'exit 0'
-stub e2e.sh 'echo "e2e $* saw $(cat src.txt)" >>"$STUB_LOG"; exit "${STUB_E2E_CODE:-0}"'
+stub e2e.sh 'echo "e2e $* saw $(cat src.txt)" >>"$STUB_LOG"; if [ "$(grep -c "^e2e" "$STUB_LOG")" -ge 2 ]; then exit "${STUB_BASELINE_CODE:-0}"; fi; exit "${STUB_E2E_CODE:-0}"'
 stub stop.sh 'echo "stop" >>"$STUB_LOG"'
 stub fixture.sh 'echo "fixture $*" >>"$STUB_LOG"'
 git -C "$seed" add -A
@@ -67,9 +67,19 @@ has "$(cat "$tmp/log")" "fixture quit" "the worktree's own fixture quit ran"
 check "$(worktrees)" "0" "the worktree is removed"
 check "$(cat "$root/src.txt")" "alpha" "the original tree is unchanged"
 
-run_mutate "$good" STUB_E2E_CODE=1
-check "$RC" "0" "e2e fails: exit 0"
-has "$LAST" "MUTATE: KILLED smoke" "e2e fails: KILLED"
+check "$(grep -c '^e2e' "$tmp/log")" "1" "e2e passes: no baseline run"
+
+run_mutate "$good" STUB_E2E_CODE=1 STUB_BASELINE_CODE=0
+check "$RC" "0" "e2e fails, baseline passes: exit 0"
+has "$LAST" "MUTATE: KILLED smoke" "e2e fails, baseline passes: KILLED"
+check "$(grep '^e2e' "$tmp/log")" "e2e smoke saw beta
+e2e smoke saw alpha" "KILLED: the second run is without the patch"
+
+run_mutate "$good" STUB_E2E_CODE=1 STUB_BASELINE_CODE=1
+check "$RC" "3" "e2e fails, baseline fails: exit 3"
+has "$LAST" "MUTATE: INCONCLUSIVE smoke" "e2e fails, baseline fails: INCONCLUSIVE"
+has "$LAST" "also fails without the patch" "e2e fails, baseline fails: names the reason"
+check "$(worktrees)" "0" "baseline fails: the worktree is removed"
 
 run_mutate "$good" STUB_E2E_CODE=5
 check "$RC" "3" "e2e disturbed (5): exit 3"
