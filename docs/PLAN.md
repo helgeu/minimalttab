@@ -98,11 +98,11 @@ Start parallel agents only after `mtt-zp3.15` (the process rules) is merged.
 
 - Orchestrator: coordinates only. See `AGENTS.md` "Orchestrator role".
 - Planner (Opus 5.5): plans and writes acceptance criteria.
-- Implementer (Sonnet 5.5, `github-copilot/claude-sonnet-5.5`): one beads issue
+- Implementer (Haiku 4.5, `github-copilot/claude-haiku-4.5`): one beads issue
   per session. Follows `docs/ai/IMPLEMENT.md`.
 - Reviewer (Opus 5.5, `github-copilot/claude-opus-5.5`): always a new session.
   Follows `docs/ai/REVIEW.md`.
-- Merger (Sonnet 5.5): merges on the orchestrator's instruction, under the
+- Merger (Haiku 4.5): merges on the orchestrator's instruction, under the
   `AGENTS.md` "Merge gate".
 - Fix loop: findings go back to the implementer. A new reviewer session checks
   the fix.
