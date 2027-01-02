@@ -8,7 +8,49 @@ on:
 permissions:
   contents: read
 
+# A new push to a PR branch cancels the older run of that branch. A push to main gets its own group
+# (the run id), so no main run is ever cancelled or replaced.
+concurrency:
+  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      mac: ${{ steps.filter.outputs.mac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: filter
+        name: Decide whether the Mac check must run
+        # main always runs the Mac check. A PR runs it only when scripts/ci-changes.sh says so.
+        # When this step fails, the check job runs anyway (see its `if`).
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" != pull_request ]; then
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+            echo "Mac check: runs (event $EVENT)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          files="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')"
+          if printf '%s\n' "$files" | scripts/ci-changes.sh | tee -a "$GITHUB_STEP_SUMMARY"; then
+            echo "mac=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "mac=false" >> "$GITHUB_OUTPUT"
+          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+
   lint:
     name: lint
     runs-on: ubuntu-latest
@@ -54,6 +96,9 @@ jobs:
 
   check:
     name: check
+    needs: changes
+    # Skipped only when `changes` succeeded and found no Swift or build file. A failed `changes` job runs the check.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.mac == 'true') }}
     runs-on: xcode-27
     timeout-minutes: 30
     env:
