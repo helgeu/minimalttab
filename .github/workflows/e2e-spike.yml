@@ -90,6 +90,15 @@ jobs:
           /usr/bin/log show --last 20m --style compact \
             --predicate 'subsystem == "io.github.helgeu.minimalttab"' > build/ci/app-log.txt 2>&1 || true
           echo "smoke=${{ steps.smoke.outcome }} hotkey=${{ steps.hotkey.outcome }} windows=${{ steps.windows.outcome }} mru=${{ steps.mru.outcome }} record=${{ steps.record.outcome }} switch=${{ steps.switch.outcome }} startup=${{ steps.startup.outcome }}" | tee build/ci/summary.txt
+      - name: Fail when a scenario failed
+        if: always()
+        env:
+          OUTCOMES: >-
+            smoke=${{ steps.smoke.outcome }} hotkey=${{ steps.hotkey.outcome }}
+            windows=${{ steps.windows.outcome }} mru=${{ steps.mru.outcome }}
+            record=${{ steps.record.outcome }} switch=${{ steps.switch.outcome }}
+            startup=${{ steps.startup.outcome }}
+        run: scripts/ci-scenario-summary.sh $OUTCOMES
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

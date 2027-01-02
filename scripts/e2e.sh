@@ -353,7 +353,7 @@ scenario_hotkey() {
   want_all="$want_all"$'\n'$'show step=1\nhide'
   sleep 0.3
   assert_eq "$(hotkey_log "$app_pid")" "$want_all" "log of Option+Tab, Esc (no commit)"
-  assert_eq "$(fx text)" "$text_before" "Esc swallowed: the text is unchanged"
+  assert_eq "$(fx text)" "$text_before" "Esc swallowed: the fixture got no Esc (its text view types <esc>)"
   e2e modifiers
   assert_eq "$(e2e modifiers --field option)" "false" "option key stuck"
   echo "e2e hotkey: PASS"
