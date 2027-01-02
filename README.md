@@ -5,6 +5,9 @@ It runs in the menu bar. It has no Dock icon. It can check GitHub for updates, o
 
 <p align="center"><img src="docs/assets/app-icon.png" alt="MinimAltTab app icon" width="128"></p>
 
+<p align="center"><img src="docs/assets/panel.jpg" alt="The MinimAltTab panel listing 15 open windows, one per row, with the second row selected" width="720"></p>
+<p align="center"><em>The panel shows one row for each open window. The selected row is blue.</em></p>
+
 ## Install
 
 You need macOS 14 or later. The app runs on Apple silicon and on Intel Macs.
