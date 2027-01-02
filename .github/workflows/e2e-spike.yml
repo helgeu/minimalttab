@@ -14,22 +14,17 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     env:
-      XCODEGEN_VERSION: 2.44.1
       MTT_ADHOC_SIGN: "1"
       MTT_LOCK_WAIT: "5"
       MTT_E2E_DIRECT: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_27.3.app
       - name: Install xcodegen
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          gh release download "$XCODEGEN_VERSION" -R yonaskolb/XcodeGen -p xcodegen.zip -D "$RUNNER_TEMP"
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
-          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/bin/." "$RUNNER_TEMP/bin/"
-          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/share" "$RUNNER_TEMP/share"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        run: scripts/install-xcodegen.sh
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Environment evidence

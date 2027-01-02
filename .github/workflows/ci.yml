@@ -15,17 +15,20 @@ jobs:
     timeout-minutes: 10
     env:
       GITLEAKS_VERSION: 8.30.1
+      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
       SHELLCHECK_VERSION: 0.11.0
       SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Install gitleaks and shellcheck
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
           gh release download "v$GITLEAKS_VERSION" -R gitleaks/gitleaks \
             -p "gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -D "$RUNNER_TEMP"
+          echo "$GITLEAKS_SHA256  $RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" | shasum -a 256 -c -
           tar -xzf "$RUNNER_TEMP/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -C "$RUNNER_TEMP/bin" gitleaks
           gh release download "v$SHELLCHECK_VERSION" -R koalaman/shellcheck \
             -p "shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz" -D "$RUNNER_TEMP"
@@ -54,22 +57,16 @@ jobs:
     runs-on: xcode-27
     timeout-minutes: 30
     env:
-      XCODEGEN_VERSION: 2.44.1
       CODE_SIGNING_ALLOWED: "NO"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - name: Select Xcode
         run: sudo xcode-select -s /Applications/Xcode_27.3.app
       - name: Install tools
-        run: |
-          mkdir -p "$RUNNER_TEMP/bin"
-          gh release download "$XCODEGEN_VERSION" -R yonaskolb/XcodeGen -p xcodegen.zip -D "$RUNNER_TEMP"
-          unzip -q "$RUNNER_TEMP/xcodegen.zip" -d "$RUNNER_TEMP/xcodegen"
-          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/bin/." "$RUNNER_TEMP/bin/"
-          cp -R "$RUNNER_TEMP/xcodegen/xcodegen/share" "$RUNNER_TEMP/share"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+        run: scripts/install-xcodegen.sh
         env:
           GH_TOKEN: ${{ github.token }}
       - name: Show versions
@@ -87,6 +84,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          persist-credentials: false
           fetch-depth: 0
       - uses: gittools/actions/gitversion/setup@389fe43e6b0189b98c40c43553070ac029304635 # v5.0.0
         with:
