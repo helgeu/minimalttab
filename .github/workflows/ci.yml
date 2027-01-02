@@ -99,11 +99,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
       - name: Install expect and xmllint
         run: sudo apt-get install -y expect libxml2-utils
+      - name: Install Vale
+        run: scripts/install-vale.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
       - name: Show versions
         run: |
           gitleaks version
           expect -v
           shellcheck --version
+          vale --version
       - name: Lint
         run: scripts/check.sh --lint
         env:

@@ -72,4 +72,8 @@ if [[ "$mode" != "--swift" ]]; then
   done
   step "guard plugin tests"
   node --test .opencode/plugins/guards/rules.test.js .opencode/plugins/guards/tmpdir.test.js
+  step "docs alert tests"
+  node --test scripts/docs-alerts.test.mjs
+  step "docs check"
+  scripts/docs-check.sh
 fi
