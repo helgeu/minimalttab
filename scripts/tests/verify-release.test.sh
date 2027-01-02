@@ -105,6 +105,26 @@ if [ "$rc" -ne 1 ] || ! has_out "FAIL: strings not found"; then
   echo "FAIL: a missing strings tool must fail the demo check (exit $rc)" >&2; fails=$((fails + 1))
 fi
 
+# A strings that exists but fails must fail the check (macOS without the Command Line Tools).
+SBIN="$TMP/strbin"; mkdir -p "$SBIN"
+for tool in codesign plutil; do cp "$BIN/$tool" "$SBIN/$tool"; done
+printf '#!/bin/sh\nexit 1\n' >"$SBIN/strings"; chmod +x "$SBIN/strings"
+for tool in grep cat; do ln -sf "$(command -v $tool)" "$SBIN/$tool"; done
+rc=0; ( PATH="$SBIN"; verify_no_demo_flag "$TMP/app" ) >"$TMP/out" 2>&1 || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: strings failed on"; then
+  echo "FAIL: a failing strings must fail the demo check (exit $rc)" >&2; fails=$((fails + 1))
+fi
+printf '#!/bin/sh\necho "--demo-windows"\n' >"$SBIN/strings"
+rc=0; ( PATH="$SBIN"; verify_no_demo_flag "$TMP/app" ) >"$TMP/out" 2>&1 || rc=$?
+if [ "$rc" -ne 1 ] || ! has_out "FAIL: binary contains the string --demo-windows"; then
+  echo "FAIL: a strings that prints the demo flag must fail (exit $rc)" >&2; fails=$((fails + 1))
+fi
+printf '#!/bin/sh\necho "harmless text"\n' >"$SBIN/strings"
+rc=0; ( PATH="$SBIN"; verify_no_demo_flag "$TMP/app" ) >"$TMP/out" 2>&1 || rc=$?
+if [ "$rc" -ne 0 ] || ! has_out "ok: no --demo-windows string in the binary"; then
+  echo "FAIL: a strings with clean output must pass (exit $rc)" >&2; fails=$((fails + 1))
+fi
+
 rm -rf "$FW/Versions/B/XPCServices"; mkdir -p "$FW/Versions/B/XPCServices"
 rc=0; run_verify || rc=$?
 if [ "$rc" -ne 1 ] || ! has_out "FAIL: Sparkle XPCServices present"; then

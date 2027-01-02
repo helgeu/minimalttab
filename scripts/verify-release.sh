@@ -47,13 +47,15 @@ verify_sparkle() {
 # flag below; see DemoWindows.flag (one verbatim literal).
 DEMO_FLAG="--demo-windows"
 verify_no_demo_flag() {
-  local bin found=0 hits
+  local bin found=0 text rc
   if ! command -v strings >/dev/null 2>&1; then echo "FAIL: strings not found; cannot check for $DEMO_FLAG"; return 1; fi
   for bin in "$1"/Contents/MacOS/*; do
     [ -f "$bin" ] || continue
     found=1
-    hits="$(strings -a "$bin" | grep -cF -- "$DEMO_FLAG" || true)"
-    if [ "$hits" -gt 0 ]; then echo "FAIL: binary contains the string $DEMO_FLAG"; return 1; fi
+    if ! text="$(strings -a "$bin")"; then echo "FAIL: strings failed on $bin"; return 1; fi
+    rc=0; grep -qF -- "$DEMO_FLAG" <<<"$text" || rc=$?
+    if [ "$rc" -eq 0 ]; then echo "FAIL: binary contains the string $DEMO_FLAG"; return 1; fi
+    if [ "$rc" -ne 1 ]; then echo "FAIL: grep failed on the strings of $bin"; return 1; fi
   done
   if [ "$found" -eq 0 ]; then echo "FAIL: no executable in Contents/MacOS"; return 1; fi
   echo "ok: no $DEMO_FLAG string in the binary"
