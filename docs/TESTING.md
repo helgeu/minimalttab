@@ -276,6 +276,16 @@ Scenarios filter by `processID`, so lines of other instances never count.
 | Stuck Option key | Run `source scripts/lib.sh; run_e2e modifiers`. The helper releases keys itself; a crash is a helper bug. |
 | Fixture left over | `scripts/fixture.sh quit` stops the fixture of this worktree by PID. |
 
+## Docs check
+
+`scripts/docs-check.sh` runs Vale on the lines that your change adds to `README.md`, `AGENTS.md` and `docs/**/*.md`. `check.sh` and the CI `lint` job run it. Old lines never block a change.
+
+1. Each alert shows `file:line`, the rule, the text and a fix hint. Fix the sentence. Use short, active sentences of at most 25 words.
+2. The rules are in `.vale/vale.ini`. The reasons for each rule are in `.vale/README.md`.
+3. Text that must stay word for word (an owner quote, a command line, a list of file names) goes between `<!-- vale off -->` and `<!-- vale on -->`.
+4. Do not use the markers on prose that an agent writes. A reviewer treats that as a finding.
+5. `scripts/docs-check.sh --all` checks every tracked Markdown file. Use it to plan a clean-up.
+
 ## Compiler warning gate
 
 `scripts/check.sh` fails on any compiler warning from our files (`minimalttab/`,
