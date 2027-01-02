@@ -73,22 +73,22 @@ cat >"$scratch/project.yml" <<'EOF'
 packages:
   Other:
     url: https://example.com/other
-    exactVersion: 9.9.9
+    revision: ddd # version 9.9.9
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-    exactVersion: 2.11.2
+    revision: 436ee087635f9632a2337e3f8ad0d91a6daeff65 # version 2.11.2
 targets:
   app:
-    exactVersion: 7.7.7
+    revision: eee # version 7.7.7
 EOF
 cat >"$scratch/comments.yml" <<'EOF'
 packages:
-  # exactVersion: 1.0.0
+  # revision: ccc # version 1.0.0
   Sparkle:
     url: https://github.com/sparkle-project/Sparkle
-  # exactVersion: 3.0.0
-    #   exactVersion: 4.0.0
-    exactVersion: 2.11.2 # exactVersion: 5.0.0
+  # revision: aaa # version 3.0.0
+    #   revision: bbb # version 4.0.0
+    revision: 436ee087635f9632a2337e3f8ad0d91a6daeff65 # version 2.11.2
 EOF
 got="$(pinned_version "$scratch/comments.yml")"
 if [ "$got" = "2.11.2" ]; then ok "pinned_version skips comment lines"; else bad "pinned_version with comments (got $got)"; fi
@@ -96,6 +96,10 @@ got="$(pinned_version "$scratch/project.yml")"
 if [ "$got" = "2.11.2" ]; then ok "pinned_version reads the Sparkle block"; else bad "pinned_version (got $got)"; fi
 got="$(pinned_version project.yml)"
 if [[ "$got" =~ $VERSION_RE ]]; then ok "pinned_version reads the real project.yml ($got)"; else bad "real project.yml (got '$got')"; fi
+
+rev="$(awk '/^  Sparkle:/ {f=1; next} f && /^  [^ ]/ {f=0} f && /^    revision:/ {print $2}' project.yml)"
+if [[ "$rev" =~ ^[0-9a-f]{40}$ ]]; then ok "real project.yml pins Sparkle by a 40-hex revision"; else bad "Sparkle revision (got '$rev')"; fi
+if awk '/^  Sparkle:/ {f=1; next} f && /^  [^ ]/ {f=0} f && /^    (exactVersion|version|branch|from|minVersion):/ {found=1} END {exit !found}' project.yml; then bad "Sparkle also has a floating requirement"; else ok "Sparkle has no other requirement key"; fi
 
 # ---- main flow with a stub gh ----------------------------------------------
 mkdir -p "$scratch/bin"
