@@ -8,10 +8,11 @@ on:
 permissions:
   contents: read
 
-# A new push to a PR branch cancels the older run of that branch. A push to main gets its own group
-# (the run id), so no main run is ever cancelled or replaced.
+# A new push to a PR cancels the older run of that PR (the PR number, so two fork PRs with the same
+# branch name do not meet). A push to main gets its own group (the run id), so no main run is ever
+# cancelled or replaced.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-run-{0}', github.run_id) }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -30,8 +31,9 @@ jobs:
           persist-credentials: false
       - id: filter
         name: Decide whether the Mac check must run
-        # main always runs the Mac check. A PR runs it only when scripts/ci-changes.sh says so.
-        # When this step fails, the check job runs anyway (see its `if`).
+        # main always runs the Mac check. A PR skips it only when scripts/ci-changes.sh exits with exactly 1
+        # and the file list is complete. Any other result (status, error, short list) runs the check.
+        # Tested by scripts/tests/ci-filter-step.test.sh, which runs this block.
         run: |
           set -euo pipefail
           if [ "$EVENT" != pull_request ]; then
@@ -39,11 +41,26 @@ jobs:
             echo "Mac check: runs (event $EVENT)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          files="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[] | .filename, (.previous_filename // empty)')"
-          if printf '%s\n' "$files" | scripts/ci-changes.sh | tee -a "$GITHUB_STEP_SUMMARY"; then
+          rows="$(gh api --paginate "repos/$REPO/pulls/$PR_NUMBER/files" --jq '.[] | [.filename, (.previous_filename // "")] | @tsv')"
+          total="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq .changed_files)"
+          names="$RUNNER_TEMP/changed-files.txt"
+          printf '%s\n' "$rows" | awk -F'\t' 'NF { print $1; if ($2 != "") print $2 }' > "$names"
+          listed="$(printf '%s\n' "$rows" | awk 'NF { n++ } END { print n + 0 }')"
+          if [ "$listed" != "$total" ]; then
+            echo "The file list is incomplete (listed $listed, changed_files $total); the Mac check runs."
             echo "mac=true" >> "$GITHUB_OUTPUT"
-          else
+            echo "Mac check: runs (incomplete file list)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          rc=0
+          out="$(scripts/ci-changes.sh < "$names" 2>&1)" || rc=$?
+          echo "$out"
+          echo "$out" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$rc" = 1 ]; then
             echo "mac=false" >> "$GITHUB_OUTPUT"
+          else
+            [ "$rc" = 0 ] || echo "::warning::scripts/ci-changes.sh exited with status $rc; the Mac check runs"
+            echo "mac=true" >> "$GITHUB_OUTPUT"
           fi
         env:
           GH_TOKEN: ${{ github.token }}

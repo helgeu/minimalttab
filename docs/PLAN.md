@@ -136,9 +136,10 @@ The Mac `check` job of `ci.yml` is skipped on a PR when no Swift or build file c
 (`scripts/ci-changes.sh`; docs, workflows other than `ci.yml`, and scripts that the Mac
 job does not run). GitHub reports a skipped job as a passing check, and `merge.sh`
 accepts `SKIPPED` in both modes (`scripts/required-checks.jq`). So strict mode stays
-safe: the filter skips the job only when it has nothing to build. If the `changes` job
-fails, the `check` job runs. A push to `main` always runs it. A new push to a PR branch
-cancels the older `ci.yml` run of that branch (and the older `pr-title` run); runs on
+safe: the filter skips the job only when `ci-changes.sh` exits with exactly 1 and the list of
+PR files is complete (the files API lists 3000 files at most, so the list is compared with
+`changed_files`). Any other result of the filter, and a failed `changes` job, runs the `check` job. A push to `main` always runs it. A new push to a PR branch
+cancels the older `ci.yml` run of that PR (and the older `pr-title` run); runs on
 `main` and the `release` workflow are never cancelled.
 
 ## Bootstrap note

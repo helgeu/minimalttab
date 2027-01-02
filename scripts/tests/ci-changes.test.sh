@@ -38,6 +38,17 @@ expect "Swift file last in a long list" 0 docs/a.md scripts/merge.sh README.md m
 expect "no files (fail safe)" 0
 expect "blank lines only (fail safe)" 0 "" ""
 
+# A long list with a Swift path first: the script must read all of stdin, so the writer gets no SIGPIPE (141).
+big_list() {
+  awk 'BEGIN { print "minimalttab/A.swift"; for (i = 0; i < 3500; i++) print "docs/some/long/path/number-" i "-aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.md" }'
+}
+rc=0
+big_list | scripts/ci-changes.sh >/dev/null 2>&1 || rc=$?
+if [ "$rc" = 0 ]; then echo "ok   3500 paths, Swift first: run, no SIGPIPE in the pipeline"; else echo "FAIL 3500 paths, Swift first (pipeline status $rc)"; failed=1; fi
+rc=0
+big_list | tail -n +2 | scripts/ci-changes.sh >/dev/null 2>&1 || rc=$?
+if [ "$rc" = 1 ]; then echo "ok   3500 docs paths: skip (1)"; else echo "FAIL 3500 docs paths (status $rc)"; failed=1; fi
+
 # shellcheck disable=SC2016 # the sed pattern holds the literal text $mode
 # Drift check: each script that the Mac job runs (check.sh --swift block, ci.yml `check` job, and the
 # scripts those call) must make the filter answer "run".
